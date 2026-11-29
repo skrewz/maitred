@@ -845,17 +845,19 @@
 
         // forestHeading names a forest row: the tracker's title where
         // the forest has a tracker and the root's otherwise, sans any
-        // leading ideation or tracker doodle and sans any repository-
-        // number reference inside the title, so the heading states the
-        // forest's name rather than restating an address its links
-        // already carry. A title the strip leaves empty falls back to
-        // the repository rather than an empty heading
+        // leading ideation or tracker doodle and sans any whole
+        // repository-number reference inside the title — one sitting
+        // inside a URL or half-matching a name is left alone, so a
+        // reference strips wholly or not at all — so the heading
+        // states the forest's name rather than restating an address
+        // its links already carry. A title the strip leaves empty
+        // falls back to the repository rather than an empty heading
         // (§forgejo/observability/the-outcomes-view, s-git/maitred#289).
         function forestHeading(f) {
             const title = (f.tracker ?? f.root)?.title ?? '';
             const stripped = String(title)
                 .replace(/^[\u{1F9D0}\u{1F4CB}]\s*/u, '')
-                .replace(/\(?\s*[\w.\-]+\/[\w.\-]+#\d+\s*\)?\s*/g, ' ')
+                .replace(/(?<![\w./-])\(?\s*[\p{L}\p{N}][\p{L}\p{N}.-]*\/[\p{L}\p{N}][\p{L}\p{N}.-]*#\d+\s*\)?\s*/gu, ' ')
                 .replace(/\s+/g, ' ')
                 .trim();
             return stripped || String(f.repository ?? '');

@@ -1206,23 +1206,46 @@ async function testOutcomesPage(page, results) {
     'An unchanged payload renders no new rows'
   ));
 
-  // One tall row per forest, each carrying its ideation and tracker
-  // links, exercised through the page's own renderer on a synthetic
-  // payload: the mock organisation holds no outcomes repository, so
-  // the live instance cannot produce a forest here
-  // (§forgejo/observability/the-outcomes-view).
+  // One tall row per forest, opening with a heading naming its
+  // forest — the tracker's title where the forest has a tracker and
+  // the ideation root's otherwise, sans any leading 🧐 or 📋 and sans
+  // any whole repository-number reference inside the title, rendered
+  // slightly larger than the purple repository line it replaces
+  // (§forgejo/observability/the-outcomes-view, s-git/maitred#289) —
+  // and carrying its ideation and tracker links, exercised through
+  // the page's own renderer on a synthetic payload: the mock
+  // organisation holds no outcomes repository, so the live instance
+  // cannot produce a forest here. A title the strip leaves empty
+  // wears the repository rather than an empty heading, and the strip
+  // leaves a reference-shaped fragment alone when it sits inside a
+  // URL or only half-matches a name.
   const synthetic = await page.evaluate(() => {
     renderOutcomes({
       engine_status: 'enabled',
       forests: [
         {
           repository: 'o/out',
-          root: { number: 5, repository: 'o/out', title: 'Ideation root', state: 'open', html_url: 'https://forge.example.com/o/out/issues/5' },
-          tracker: { number: 6, repository: 'o/out', title: 'Outcome tracker', state: 'open', html_url: 'https://forge.example.com/o/out/issues/6' },
+          root: { number: 5, repository: 'o/out', title: '🧐 Ideation root (o/out#5)', state: 'open', html_url: 'https://forge.example.com/o/out/issues/5' },
+          tracker: { number: 6, repository: 'o/out', title: '📋 Outcome tracker (o/out#6)', state: 'open', html_url: 'https://forge.example.com/o/out/issues/6' },
         },
         {
           repository: 'a/x',
-          root: { number: 1, repository: 'a/x', title: 'Root without its gate', state: 'open', html_url: 'https://forge.example.com/a/x/issues/1' },
+          root: { number: 1, repository: 'a/x', title: '🧐 Root without its gate (a/x#1)', state: 'open', html_url: 'https://forge.example.com/a/x/issues/1' },
+          tracker: null,
+        },
+        {
+          repository: 'o/blank',
+          root: { number: 8, repository: 'o/blank', title: '🧐', state: 'closed', html_url: 'https://forge.example.com/o/blank/issues/8' },
+          tracker: null,
+        },
+        {
+          repository: 'u/see',
+          root: { number: 9, repository: 'u/see', title: 'See https://example.com/u/see#9 for details', state: 'closed', html_url: 'https://forge.example.com/u/see/issues/9' },
+          tracker: null,
+        },
+        {
+          repository: 'u/nam',
+          root: { number: 10, repository: 'u/nam', title: 'Port ünïcode/repo#10 to the new thing', state: 'closed', html_url: 'https://forge.example.com/u/nam/issues/10' },
           tracker: null,
         },
       ],
@@ -1233,16 +1256,23 @@ async function testOutcomesPage(page, results) {
       firstRowLinks: [...rows[0]?.querySelectorAll('a') ?? []].map(a => a.getAttribute('href')),
       minHeight: rows.map(r => parseFloat(getComputedStyle(r).minHeight) || 0),
       texts: rows.map(r => r.textContent),
+      titles: rows.map(r => r.querySelector('.outcomes-title')?.textContent ?? ''),
+      titleSize: rows[0] ? parseFloat(getComputedStyle(rows[0].querySelector('.outcomes-title') ?? document.body).fontSize) : 0,
+      // This view no longer renders the repository line, so its size
+      // is read off the stylesheet rule the held-back view renders
+      // through — the assertion then pins the size relationship the
+      // spec states rather than one absolute.
+      repoSize: parseFloat([...document.styleSheets].flatMap(s => [...s.cssRules]).find(r => r.selectorText === '.outcomes-repo')?.style.fontSize) || 0,
     };
   });
-  results.push(assert(synthetic.rowCount === 2, `One row per forest (got: ${synthetic.rowCount})`));
+  results.push(assert(synthetic.rowCount === 5, `One row per forest (got: ${synthetic.rowCount})`));
   results.push(assert(
     synthetic.firstRowLinks.includes('https://forge.example.com/o/out/issues/5')
       && synthetic.firstRowLinks.includes('https://forge.example.com/o/out/issues/6'),
     `A forest row links its ideation root and its tracker (got: ${synthetic.firstRowLinks.join(', ')})`
   ));
   results.push(assert(
-    synthetic.minHeight.length === 2 && synthetic.minHeight.every(h => h >= 320),
+    synthetic.minHeight.length === 5 && synthetic.minHeight.every(h => h >= 320),
     `Rows are tall enough for the chart promised underneath (min-heights: ${synthetic.minHeight.join(', ')})`
   ));
   results.push(assert(
@@ -1253,63 +1283,29 @@ async function testOutcomesPage(page, results) {
     /no tracker/i.test(synthetic.texts[1] ?? ''),
     `A tracker's absence is stated, not dropped (got: "${synthetic.texts[1]?.trim()}")`
   ));
-
-  // A row opens with a heading naming its forest — the tracker's
-  // title where the forest has a tracker and the ideation root's
-  // otherwise, sans any leading 🧐 or 📋 and sans any repository-number
-  // reference inside the title — rendered slightly larger than the
-  // purple repository line it replaces, so the view says each
-  // forest's name once rather than restating addresses its links
-  // already carry (§forgejo/observability/the-outcomes-view,
-  // s-git/maitred#289). A title the strip leaves empty wears the
-  // repository rather than an empty heading.
-  const headings = await page.evaluate(() => {
-    renderOutcomes({
-      engine_status: 'enabled',
-      forests: [
-        {
-          repository: 'o/out',
-          root: { number: 5, repository: 'o/out', title: '🧐 Run the thing (o/out#5)', state: 'closed', html_url: 'https://forge.example.com/o/out/issues/5' },
-          tracker: null,
-        },
-        {
-          repository: 'o/out',
-          root: { number: 6, repository: 'o/out', title: '🧐 Superseded idea', state: 'closed', html_url: 'https://forge.example.com/o/out/issues/6' },
-          tracker: { number: 7, repository: 'o/out', title: '📋 Run the other thing (o/out#7)', state: 'open', html_url: 'https://forge.example.com/o/out/issues/7' },
-        },
-        {
-          repository: 'o/blank',
-          root: { number: 8, repository: 'o/blank', title: '🧐', state: 'closed', html_url: 'https://forge.example.com/o/blank/issues/8' },
-          tracker: null,
-        },
-      ],
-    });
-    const rows = [...document.querySelectorAll('#outcomes-list .outcomes-row')];
-    return {
-      texts: rows.map(r => r.querySelector('.outcomes-title')?.textContent ?? ''),
-      repoLines: rows.map(r => r.querySelector('.outcomes-repo')).filter(Boolean).length,
-      size: rows[0] ? parseFloat(getComputedStyle(rows[0].querySelector('.outcomes-title') ?? document.body).fontSize) : 0,
-    };
-  });
   results.push(assert(
-    headings.texts[0] === 'Run the thing',
-    `A root without its tracker is headed by its title, sans the 🧐 and the repository reference (got: "${headings.texts[0]}")`
+    synthetic.titles[0] === 'Outcome tracker',
+    `A forest with its tracker is headed by the tracker's title, sans the 📋 and its repository reference (got: "${synthetic.titles[0]}")`
   ));
   results.push(assert(
-    headings.texts[1] === 'Run the other thing',
-    `A forest with its tracker is headed by the tracker's title, sans the 📋 (got: "${headings.texts[1]}")`
+    synthetic.titles[1] === 'Root without its gate',
+    `A root without its tracker is headed by its title, sans the 🧐 and its repository reference (got: "${synthetic.titles[1]}")`
   ));
   results.push(assert(
-    headings.texts[2] === 'o/blank',
-    `A title the strip leaves empty wears the repository, not an empty heading (got: "${headings.texts[2]}")`
+    synthetic.titles[2] === 'o/blank',
+    `A title the strip leaves empty wears the repository, not an empty heading (got: "${synthetic.titles[2]}")`
   ));
   results.push(assert(
-    headings.repoLines === 0,
-    `The heading replaces the purple repository line (repo lines left: ${headings.repoLines})`
+    synthetic.titles[3] === 'See https://example.com/u/see#9 for details',
+    `The strip leaves a reference-shaped fragment inside a URL alone (got: "${synthetic.titles[3]}")`
   ));
   results.push(assert(
-    headings.size > 16,
-    `The heading renders larger than the 1rem repository line it replaces (font-size: ${headings.size}px)`
+    synthetic.titles[4] === 'Port to the new thing',
+    `A non-ASCII reference strips wholly or not at all, never in halves (got: "${synthetic.titles[4]}")`
+  ));
+  results.push(assert(
+    synthetic.repoSize > 0 && synthetic.titleSize > synthetic.repoSize,
+    `The heading renders larger than the repository line it replaces, whatever that line is sized at (heading: ${synthetic.titleSize}px, repository line: ${synthetic.repoSize}px)`
   ));
 
   // The heading is a pair of tabs — Current forests and Past forests,
