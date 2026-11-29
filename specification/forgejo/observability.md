@@ -404,14 +404,17 @@ into a pair of tabs — **Current forests** and **Past forests**, each
 carrying its count — and renders **one row per forest** of the tab the
 reader chose. The row opens with a **heading** naming its forest: the
 tracker's issue title where the forest has a tracker, the ideation
-root's title where it has none — with any leading 🧐 or 📋 and any
-repository-number reference (`owner/repo#number`) stripped, the strip
-matching by shape rather than against the forge it runs on, so a
-title quoting a single-slash path with a numeric anchor —
-docs/todo.md#12 — loses that span too, and so the row states the
-forest's name rather than restating an address its links already
-carry, and rendered slightly larger than the repository line it
-replaces (s-git/maitred#289). A forest whose chosen title is empty
+root's title where it has none, with any leading 🧐 or 📋 and any
+whole repository-number reference (`owner/repo#number`) stripped —
+the parenthesis or punctuation wrapped around that reference going
+with it. The heading renders slightly larger than the repository
+line it replaces, so the row states the forest's name rather than
+restating an address its links already carry (s-git/maitred#289).
+The strip matches references by shape rather than against the forge
+it runs on, so a title quoting a single-slash path with a numeric
+anchor — docs/todo.md#12 — loses that span too, while a reference
+markup holds — inside a URL, or as the bracketed text of a link — is
+left whole. A forest whose chosen title is empty
 after that strip wears its repository in the heading slot rather than
 an empty line. The row then carries the ideation root as a link
 carrying its state, and the tracker as a link carrying its state — or

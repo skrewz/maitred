@@ -1209,17 +1209,20 @@ async function testOutcomesPage(page, results) {
   // One tall row per forest, opening with a heading naming its
   // forest — the tracker's title where the forest has a tracker and
   // the ideation root's otherwise, sans any leading 🧐 or 📋 and sans
-  // any whole repository-number reference inside the title, rendered
-  // slightly larger than the purple repository line it replaces
+  // any whole repository-number reference inside the title, its
+  // wrapping marks going with it, rendered slightly larger than the
+  // purple repository line it replaces
   // (§forgejo/observability/the-outcomes-view, s-git/maitred#289) —
   // and carrying its ideation and tracker links, exercised through
   // the page's own renderer on a synthetic payload: the mock
   // organisation holds no outcomes repository, so the live instance
   // cannot produce a forest here. A title the strip leaves empty
   // wears the repository rather than an empty heading, and the strip
-  // leaves a reference-shaped fragment alone when it sits inside a
-  // URL or only half-matches a name; matched by shape, a title quoting
-  // a `path/file.ext#12` does lose that span.
+  // leaves a reference whole where markup holds it — a URL, or the
+  // bracketed text of a link; matched by shape, a title quoting a
+  // `path/file.ext#12` does lose that span. Whitespace is collapsed
+  // before the strip runs, so a reference the title set aside with a
+  // long run of spaces strips as wholly as any other.
   const synthetic = await page.evaluate(() => {
     renderOutcomes({
       engine_status: 'enabled',
@@ -1254,6 +1257,21 @@ async function testOutcomesPage(page, results) {
           root: { number: 11, repository: 'd/path', title: 'See docs/todo.md#12 for details', state: 'closed', html_url: 'https://forge.example.com/d/path/issues/11' },
           tracker: null,
         },
+        {
+          repository: 'p/mark',
+          root: { number: 12, repository: 'p/mark', title: 'Ship the thing (o/out#7).', state: 'closed', html_url: 'https://forge.example.com/p/mark/issues/12' },
+          tracker: null,
+        },
+        {
+          repository: 'l/link',
+          root: { number: 13, repository: 'l/link', title: 'See [o/out#7](https://example.com/o/out/issues/7) for details', state: 'closed', html_url: 'https://forge.example.com/l/link/issues/13' },
+          tracker: null,
+        },
+        {
+          repository: 'w/wsp',
+          root: { number: 14, repository: 'w/wsp', title: `Fix (${' '.repeat(20)}o/out#5) handling`, state: 'closed', html_url: 'https://forge.example.com/w/wsp/issues/14' },
+          tracker: null,
+        },
       ],
     });
     const rows = [...document.querySelectorAll('#outcomes-list .outcomes-row')];
@@ -1279,14 +1297,14 @@ async function testOutcomesPage(page, results) {
       })(),
     };
   });
-  results.push(assert(synthetic.rowCount === 6, `One row per forest (got: ${synthetic.rowCount})`));
+  results.push(assert(synthetic.rowCount === 9, `One row per forest (got: ${synthetic.rowCount})`));
   results.push(assert(
     synthetic.firstRowLinks.includes('https://forge.example.com/o/out/issues/5')
       && synthetic.firstRowLinks.includes('https://forge.example.com/o/out/issues/6'),
     `A forest row links its ideation root and its tracker (got: ${synthetic.firstRowLinks.join(', ')})`
   ));
   results.push(assert(
-    synthetic.minHeight.length === 6 && synthetic.minHeight.every(h => h >= 320),
+    synthetic.minHeight.length === 9 && synthetic.minHeight.every(h => h >= 320),
     `Rows are tall enough for the chart promised underneath (min-heights: ${synthetic.minHeight.join(', ')})`
   ));
   results.push(assert(
@@ -1321,12 +1339,24 @@ async function testOutcomesPage(page, results) {
     synthetic.titles[5] === 'See for details',
     `The strip matches a reference by shape, so a title quoting a path with a numeric anchor loses that span too — a stated limit, not a silent one (got: "${synthetic.titles[5]}")`
   ));
+  results.push(assert(
+    synthetic.titles[6] === 'Ship the thing',
+    `A stripped reference takes the parenthesis and punctuation that wrapped it along, leaving no stray mark (got: "${synthetic.titles[6]}")`
+  ));
+  results.push(assert(
+    synthetic.titles[7] === 'See [o/out#7](https://example.com/o/out/issues/7) for details',
+    `A reference in the bracketed text of a link is left whole, as one inside a URL is (got: "${synthetic.titles[7]}")`
+  ));
+  results.push(assert(
+    synthetic.titles[8] === 'Fix handling',
+    `Whitespace is collapsed before the strip runs, so a reference set aside by a long run of spaces still strips wholly (got: "${synthetic.titles[8]}")`
+  ));
   // The strip's sweep over a stranger-authored title — one re-read on
   // every 5 s poll — stays linear in its length. Timing forestHeading
   // directly pins both long-title shapes where a quadratic strip
-  // shows up: a run of letters and a run of whitespace, each before a
-  // reference that can only fail (see forestHeading for the mechanism
-  // this bounds).
+  // shows up: a run of letters the lookbehind must reject and a run
+  // of whitespace the collapse ahead of the strip removes (see
+  // forestHeading for the mechanism this bounds).
   const stripMillis = await page.evaluate(() => {
     const start = performance.now();
     forestHeading({ root: { title: 'ü'.repeat(50000) + '/' + 'ü'.repeat(50000) + '#' } });
