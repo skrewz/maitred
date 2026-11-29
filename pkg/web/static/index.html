@@ -827,6 +827,17 @@
             return /^https?:\/\//i.test(s) ? s : '';
         }
 
+        // issueRef spells the address a reference carries, the one
+        // `owner/repo#number` string issueLink writes into its labels
+        // and forestHeading gives up from a title. It lives in a single
+        // function so the two cannot spell the address differently and
+        // the heading quietly stops recognising it. An issue with no
+        // number, and a forest's absent tracker, have no address to
+        // spell: a default is not a fact.
+        function issueRef(obj) {
+            return obj?.number == null ? '' : `${obj.repository ?? ''}#${obj.number}`;
+        }
+
         // issueLink renders one issue or pull request reference — its
         // repository, number and title — as a link when the forge's
         // URL is one a link can carry, and as plain text when it is
@@ -835,34 +846,30 @@
         // every reference on this page pays, so a fix to it is one
         // edit and not two places that drift.
         function issueLink(obj) {
-            // A reference with no number says nothing rather than
-            // printing a bare '#': a default is not a fact.
-            const number = obj.number == null ? '' : '#' + escapeHtml(String(obj.number));
-            const text = `${escapeHtml(obj.repository)}${number} \u2014 ${escapeHtml(obj.title ?? '')}`;
+            const text = `${escapeHtml(issueRef(obj))} \u2014 ${escapeHtml(obj.title ?? '')}`;
             const href = safeUrl(obj.html_url);
             return href ? `<a href="${escapeHtml(href)}" rel="noreferrer">${text}</a>` : `<span>${text}</span>`;
         }
 
         // forestHeading names a forest row: the tracker's title where
         // the forest has a tracker and the root's otherwise, sans any
-        // leading ideation or tracker doodle and sans any whole reference
-        // to this forest's own root and tracker — the very
-        // `owner/repo#number` addresses issueLink spells into the row's
-        // links, from the same fields it spells them from, so a heading
-        // never loses the words that name some other repository. Each
-        // reference is matched as an escaped literal rather than by a
-        // shape, so a
-        // title quoting another repository, or a path with a numeric
-        // anchor like docs/todo.md#12, keeps those words, and no address
-        // can match as the prefix of a longer one. Such a reference takes
-        // the parenthesis standing against it and any possessive and
-        // punctuation behind it, the possessive before the punctuation it
-        // wears. The strip reads the characters touching a reference, not
-        // the span holding it, so a reference still strips wholly or not
-        // at all: one a URL, the bracketed text of a link, inline code,
-        // an autolink or a quotation presses against is left whole, while
-        // one an opening bracket set some words away from goes, taking
-        // the mark it touches and leaving that bracket standing — a limit
+        // leading ideation or tracker doodle and sans any whole
+        // reference to this forest's own root and tracker — the very
+        // addresses issueRef spells into the row's links, spelled by
+        // that one function so heading and links cannot drift apart.
+        // Each is matched as an escaped literal rather than by a
+        // shape, so a title quoting another repository, or a path
+        // with a numeric anchor like docs/todo.md#12, keeps those
+        // words, and no address can match as the prefix of a longer
+        // one. Such a reference takes the parenthesis standing against
+        // it and any possessive and punctuation behind it, the
+        // possessive before the punctuation it wears. The strip reads
+        // the characters touching a reference, not the span holding
+        // it, so a reference still strips wholly or not at all: one a
+        // URL, the bracketed text of a link, inline code, an autolink
+        // or a quotation presses against is left whole, while one an
+        // opening bracket set some words away from goes, taking the
+        // mark it touches and leaving that bracket standing — a limit
         // the fixtures pin rather than one a reader meets in a row.
         // Whitespace is collapsed before the strip runs, so a reference
         // a run of spaces sets aside still goes wholly, and the literal
@@ -870,17 +877,20 @@
         // re-read on every poll — to go quadratic over: the sweep is one
         // scan of it. A title the strip leaves empty falls back to the
         // repository rather than an empty heading
-        // (§forgejo/observability/the-outcomes-view, s-git/maitred#289).
+        // (§forgejo/observability/the-outcomes-view,
+        // s-git/maitred#289).
         function forestHeading(f) {
             const title = String((f.tracker ?? f.root)?.title ?? '')
                 .replace(/^[\u{1F9D0}\u{1F4CB}]\s*/u, '')
                 .replace(/\s+/g, ' ');
-            const own = [f.root, f.tracker]
-                .filter(issue => issue?.repository && issue.number != null)
-                .map(({ repository, number }) => `${repository}#${number}`.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
-            const pattern = own.length === 0 ? null : new RegExp(
+            const own = [issueRef(f.root), issueRef(f.tracker)]
+                .filter(ref => ref !== '')
+                .map(ref => ref.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+            // An empty alternation would match at every position, so a
+            // forest with no address of its own keeps its title whole.
+            const pattern = new RegExp(
                 `(?<![\\p{L}\\p{N}\\p{Pi}\\p{Pf}.\\/\\-\\[<\`"'])\\(?\\s?(?:${own.join('|')})(?!\\.?\\d)\\s?\\)?(?:[\\u2019']s?)?[.,;:!?]?\\s?`, 'gu');
-            const stripped = pattern ? title.replace(pattern, ' ') : title;
+            const stripped = own.length ? title.replace(pattern, ' ') : title;
             return stripped.replace(/\s+/g, ' ').trim() || String(f.repository ?? '');
         }
 
