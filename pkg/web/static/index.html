@@ -845,40 +845,43 @@
 
         // forestHeading names a forest row: the tracker's title where
         // the forest has a tracker and the root's otherwise, sans any
-        // leading ideation or tracker doodle and sans any whole
-        // repository-number reference inside the title — along with the
-        // parenthesis, punctuation or possessive standing against it.
-        // The strip reads the characters touching a reference, not the
-        // span holding it, so a reference still strips wholly or not at
-        // all: one a URL, the bracketed text of a link, inline code, an
-        // autolink or a quotation presses against is left whole, while
+        // leading ideation or tracker doodle and sans any whole reference
+        // to this forest's own root and tracker — the very
+        // `owner/repo#number` addresses issueLink spells into the row's
+        // links, from the same fields it spells them from, so a heading
+        // never loses the words that name some other repository. Each
+        // reference is matched as an escaped literal rather than by a
+        // shape, so a
+        // title quoting another repository, or a path with a numeric
+        // anchor like docs/todo.md#12, keeps those words, and no address
+        // can match as the prefix of a longer one. Such a reference takes
+        // the parenthesis standing against it and any possessive and
+        // punctuation behind it, the possessive before the punctuation it
+        // wears. The strip reads the characters touching a reference, not
+        // the span holding it, so a reference still strips wholly or not
+        // at all: one a URL, the bracketed text of a link, inline code,
+        // an autolink or a quotation presses against is left whole, while
         // one an opening bracket set some words away from goes, taking
-        // the mark it touches and leaving that bracket standing — a
-        // limit the fixtures pin rather than one a reader meets in a
-        // row. The strip matches by shape rather than against this
-        // forge, so a title quoting a single-slash path with a numeric
-        // anchor — docs/todo.md#12 — loses that span too. Whitespace is
-        // collapsed before the strip runs, which is what keeps its
-        // sweep over a stranger-authored title — one re-read on every
-        // poll — linear: the pattern then crosses at most one space,
-        // so no run of them can turn its optional pieces into a
-        // backtrack, and the lookbehind keeps every start outside a run
-        // of letters, digits, the name characters . / - and the marks
-        // that hold a reference: [ < ` and quotation marks. So the
-        // heading states the forest's name rather than restating an
-        // address its links already carry. A title the strip leaves
-        // empty falls back to the repository rather than an empty
-        // heading
+        // the mark it touches and leaving that bracket standing — a limit
+        // the fixtures pin rather than one a reader meets in a row.
+        // Whitespace is collapsed before the strip runs, so a reference
+        // a run of spaces sets aside still goes wholly, and the literal
+        // leaves no quantifier for a stranger-authored title — one
+        // re-read on every poll — to go quadratic over: the sweep is one
+        // scan of it. A title the strip leaves empty falls back to the
+        // repository rather than an empty heading
         // (§forgejo/observability/the-outcomes-view, s-git/maitred#289).
         function forestHeading(f) {
-            const title = (f.tracker ?? f.root)?.title ?? '';
-            const stripped = String(title)
+            const title = String((f.tracker ?? f.root)?.title ?? '')
                 .replace(/^[\u{1F9D0}\u{1F4CB}]\s*/u, '')
-                .replace(/\s+/g, ' ')
-                .replace(/(?<![\p{L}\p{N}\p{Pi}\p{Pf}.\/\-\[<`"'])\(?\s?[\p{L}\p{N}][\p{L}\p{N}.-]*\/[\p{L}\p{N}][\p{L}\p{N}.-]*#\d+\s?\)?(?:[\u2019']s?)?[.,;:!?]?\s?/gu, ' ')
-                .replace(/\s+/g, ' ')
-                .trim();
-            return stripped || String(f.repository ?? '');
+                .replace(/\s+/g, ' ');
+            const own = [f.root, f.tracker]
+                .filter(issue => issue?.repository && issue.number != null)
+                .map(({ repository, number }) => `${repository}#${number}`.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+            const pattern = own.length === 0 ? null : new RegExp(
+                `(?<![\\p{L}\\p{N}\\p{Pi}\\p{Pf}.\\/\\-\\[<\`"'])\\(?\\s?(?:${own.join('|')})(?!\\.?\\d)\\s?\\)?(?:[\\u2019']s?)?[.,;:!?]?\\s?`, 'gu');
+            const stripped = pattern ? title.replace(pattern, ' ') : title;
+            return stripped.replace(/\s+/g, ' ').trim() || String(f.repository ?? '');
         }
 
         // issueCell renders one link of a forest row: the issue with

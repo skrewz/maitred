@@ -332,9 +332,9 @@ also serves that view as a page at `/outcomes` (reachable from the
 header), where a pair of tabs — **Current forests** and **Past
 forests**, each carrying its count — chooses the list: one tall row per
 forest, opening with a heading naming the forest — its tracker's or
-root's title, stripped of its leading 🧐 or 📋 and any repository
-reference its links already carry — linking out to its ideation root
-and its tracker with their states, drawing each forest's picture —
+root's title, stripped of its leading 🧐 or 📋 and of the repository
+references its own links already carry — linking out to its ideation
+root and its tracker with their states, drawing each forest's picture —
 the Mermaid source the payload carries — underneath those links with the
 region's recency stamp beneath it, where a click of the drawing opens it
 full screen (Escape or a click outside closes it) and a source that will

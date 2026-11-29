@@ -404,23 +404,25 @@ into a pair of tabs — **Current forests** and **Past forests**, each
 carrying its count — and renders **one row per forest** of the tab the
 reader chose. The row opens with a **heading** naming its forest: the
 tracker's issue title where the forest has a tracker, the ideation
-root's title where it has none, with any leading 🧐 or 📋 and any whole
-repository-number reference (`owner/repo#number`) stripped — the
-parenthesis, punctuation or possessive standing against that reference
-going with it. The heading renders slightly larger than the repository
-line it replaces, so the row states the forest's name rather than
-restating an address its links already carry (s-git/maitred#289). The
-strip matches references by shape rather than against the forge it
-runs on, so a title quoting a single-slash path with a numeric anchor
-— docs/todo.md#12 — loses that span too. It reads the characters
-touching a reference, not the span holding it: one a URL, a link's
-text, inline code, an autolink or a quotation presses against is left
-whole, while one an opening bracket set some words away from goes and
-leaves that bracket standing. A forest whose chosen title is empty
-after that strip wears its repository in the heading slot rather than
-an empty line. The row then carries the ideation root as a link
-carrying its state, and the tracker as a link carrying its state — or
-the absence of one, stated in the row rather than dropped. The row
+root's title where it has none, with any leading 🧐 or 📋 and any
+whole reference to this forest's own root or tracker
+(`owner/repo#number`) stripped — the parenthesis standing against such a
+reference, and any possessive and punctuation behind it, the possessive
+before the punctuation it wears, going with it. The heading renders
+slightly larger than the repository line it replaces, so the row states
+the forest's name rather than restating an address its links already
+carry (s-git/maitred#289). The strip takes the references the payload
+states, not any reference-shaped span, so a title naming another
+repository keeps those words and a path with a numeric anchor —
+docs/todo.md#12 — keeps its own. It reads the characters touching a
+reference, not the span holding it: one a URL, a link's text, inline
+code, an autolink or a quotation presses against is left whole, while one
+an opening bracket set some words away from goes and leaves that bracket
+standing. A forest whose chosen title is empty after that strip wears its
+repository in the heading slot rather than an empty line. The row then
+carries the ideation root as a link carrying its state, and the tracker
+as a link carrying its state — or the absence of one, stated in the row
+rather than dropped. The row
 draws the forest's picture underneath its links — see **Drawing the
 picture** below — and states the region's recency stamp beneath it,
 verbatim, the timezone abbreviation being the tracker's to choose

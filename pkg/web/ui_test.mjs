@@ -1209,23 +1209,24 @@ async function testOutcomesPage(page, results) {
   // One tall row per forest, opening with a heading naming its
   // forest — the tracker's title where the forest has a tracker and
   // the ideation root's otherwise, sans any leading 🧐 or 📋 and sans
-  // any whole repository-number reference inside the title, its
-  // wrapping marks going with it, rendered slightly larger than the
-  // purple repository line it replaces
+  // any whole reference to this forest's own root and tracker, its
+  // marks going with it, rendered slightly larger than the purple
+  // repository line it replaces
   // (§forgejo/observability/the-outcomes-view, s-git/maitred#289) —
   // and carrying its ideation and tracker links, exercised through
   // the page's own renderer on a synthetic payload: the mock
   // organisation holds no outcomes repository, so the live instance
-  // cannot produce a forest here. A title the strip leaves empty
-  // wears the repository rather than an empty heading, and the strip
-  // leaves a reference whole where a mark stands against it — a URL, a
-  // link's text, inline code, an autolink or a quotation — and takes
-  // the parenthesis, punctuation or possessive standing against one it
-  // does strip; matched by shape, a title quoting a `path/file.ext#12`
-  // does lose that span, and a bracket holding a clause around one
-  // keeps its own mark. Whitespace is collapsed before the strip runs,
-  // so a reference the title set aside with a long run of spaces
-  // strips as wholly as any other.
+  // cannot produce a forest here. A title the strip leaves empty wears
+  // the repository rather than an empty heading, and the strip leaves a
+  // reference whole where a mark stands against it — a URL, a link's
+  // text, inline code, an autolink or a quotation — and takes the
+  // parenthesis, possessive and punctuation standing against one it
+  // does strip. References are the ones the payload states, so a title
+  // naming another repository or quoting a `path/file.ext#12` keeps
+  // those words, and a bracket holding a clause around one keeps its
+  // own mark. Whitespace is collapsed before the strip runs, so a
+  // reference the title set aside with a long run of spaces strips as
+  // wholly as any other.
   const synthetic = await page.evaluate(() => {
     renderOutcomes({
       engine_status: 'enabled',
@@ -1251,8 +1252,8 @@ async function testOutcomesPage(page, results) {
           tracker: null,
         },
         {
-          repository: 'u/nam',
-          root: { number: 10, repository: 'u/nam', title: 'Port ünïcode/repo#10 to the new thing', state: 'closed', html_url: 'https://forge.example.com/u/nam/issues/10' },
+          repository: 'p/cross',
+          root: { number: 10, repository: 'p/cross', title: 'Back out p/cross#10 and other-team/lib#77', state: 'closed', html_url: 'https://forge.example.com/p/cross/issues/10' },
           tracker: null,
         },
         {
@@ -1262,42 +1263,57 @@ async function testOutcomesPage(page, results) {
         },
         {
           repository: 'p/mark',
-          root: { number: 12, repository: 'p/mark', title: 'Ship the thing (o/out#7).', state: 'closed', html_url: 'https://forge.example.com/p/mark/issues/12' },
+          root: { number: 12, repository: 'p/mark', title: 'Ship the thing (p/mark#12).', state: 'closed', html_url: 'https://forge.example.com/p/mark/issues/12' },
           tracker: null,
         },
         {
           repository: 'l/link',
-          root: { number: 13, repository: 'l/link', title: 'See [o/out#7](https://example.com/o/out/issues/7) for details', state: 'closed', html_url: 'https://forge.example.com/l/link/issues/13' },
+          root: { number: 13, repository: 'l/link', title: 'See [l/link#13](https://example.com/l/link/issues/13) for details', state: 'closed', html_url: 'https://forge.example.com/l/link/issues/13' },
           tracker: null,
         },
         {
           repository: 'w/wsp',
-          root: { number: 14, repository: 'w/wsp', title: `Fix (${' '.repeat(20)}o/out#5) handling`, state: 'closed', html_url: 'https://forge.example.com/w/wsp/issues/14' },
+          root: { number: 14, repository: 'w/wsp', title: `Fix (${' '.repeat(20)}w/wsp#14) handling`, state: 'closed', html_url: 'https://forge.example.com/w/wsp/issues/14' },
           tracker: null,
         },
         {
           repository: 'm/mark',
-          root: { number: 15, repository: 'm/mark', title: 'See `o/out#7`, <o/out#7> or "o/out#7" for details', state: 'closed', html_url: 'https://forge.example.com/m/mark/issues/15' },
+          root: { number: 15, repository: 'm/mark', title: 'See `m/mark#15`, <m/mark#15> or "m/mark#15" for details', state: 'closed', html_url: 'https://forge.example.com/m/mark/issues/15' },
           tracker: null,
         },
         {
           repository: 'm/near',
-          root: { number: 16, repository: 'm/near', title: 'See `x`, <y> and o/out#7 now', state: 'closed', html_url: 'https://forge.example.com/m/near/issues/16' },
+          root: { number: 16, repository: 'm/near', title: 'See `x`, <y> and m/near#16 now', state: 'closed', html_url: 'https://forge.example.com/m/near/issues/16' },
           tracker: null,
         },
         {
           repository: 'p/clause',
-          root: { number: 17, repository: 'p/clause', title: 'Add retry (see o/out#7) to the walk', state: 'closed', html_url: 'https://forge.example.com/p/clause/issues/17' },
+          root: { number: 17, repository: 'p/clause', title: 'Add retry (see p/clause#17) to the walk', state: 'closed', html_url: 'https://forge.example.com/p/clause/issues/17' },
           tracker: null,
         },
         {
           repository: 'p/poss',
-          root: { number: 18, repository: 'p/poss', title: `Roll back o/out#7’s and o/out#8's migrations`, state: 'closed', html_url: 'https://forge.example.com/p/poss/issues/18' },
-          tracker: null,
+          root: { number: 18, repository: 'p/poss', title: 'Roll back p/poss#18 to the walk', state: 'closed', html_url: 'https://forge.example.com/p/poss/issues/18' },
+          tracker: { number: 19, repository: 'p/poss', title: `Roll back p/poss#18’s and p/poss#19's migrations`, state: 'closed', html_url: 'https://forge.example.com/p/poss/issues/19' },
         },
         {
           repository: 'p/possmark',
-          root: { number: 19, repository: 'p/possmark', title: `Roll back o/out#7's, not o/out#8's, code`, state: 'closed', html_url: 'https://forge.example.com/p/possmark/issues/19' },
+          root: { number: 20, repository: 'p/possmark', title: 'Roll back p/possmark#20 to the walk', state: 'closed', html_url: 'https://forge.example.com/p/possmark/issues/20' },
+          tracker: { number: 21, repository: 'p/possmark', title: `Roll back p/possmark#20's, not p/possmark#21's, code`, state: 'closed', html_url: 'https://forge.example.com/p/possmark/issues/21' },
+        },
+        {
+          repository: 'v/ver',
+          root: { number: 22, repository: 'v/ver', title: 'Bump 2.0 after v/ver#22.5 lands', state: 'closed', html_url: 'https://forge.example.com/v/ver/issues/22' },
+          tracker: null,
+        },
+        {
+          repository: 'ü/nam',
+          root: { number: 23, repository: 'ü/nam', title: 'Port ü/nam#23 to the new thing', state: 'closed', html_url: 'https://forge.example.com/ü/nam/issues/23' },
+          tracker: null,
+        },
+        {
+          repository: 'a.b/c',
+          root: { number: 3, repository: 'a.b/c', title: 'Ship axb/c#3 and a.b/c#3 now', state: 'closed', html_url: 'https://forge.example.com/a.b/c/issues/3' },
           tracker: null,
         },
       ],
@@ -1325,14 +1341,14 @@ async function testOutcomesPage(page, results) {
       })(),
     };
   });
-  results.push(assert(synthetic.rowCount === 14, `One row per forest (got: ${synthetic.rowCount})`));
+  results.push(assert(synthetic.rowCount === 17, `One row per forest (got: ${synthetic.rowCount})`));
   results.push(assert(
     synthetic.firstRowLinks.includes('https://forge.example.com/o/out/issues/5')
       && synthetic.firstRowLinks.includes('https://forge.example.com/o/out/issues/6'),
     `A forest row links its ideation root and its tracker (got: ${synthetic.firstRowLinks.join(', ')})`
   ));
   results.push(assert(
-    synthetic.minHeight.length === 14 && synthetic.minHeight.every(h => h >= 320),
+    synthetic.minHeight.length === 17 && synthetic.minHeight.every(h => h >= 320),
     `Rows are tall enough for the chart promised underneath (min-heights: ${synthetic.minHeight.join(', ')})`
   ));
   results.push(assert(
@@ -1357,22 +1373,22 @@ async function testOutcomesPage(page, results) {
   ));
   results.push(assert(
     synthetic.titles[3] === 'See https://example.com/u/see#9 for details',
-    `The strip leaves a reference-shaped fragment inside a URL alone (got: "${synthetic.titles[3]}")`
+    `A reference this forest is, held inside a URL, is left whole (got: "${synthetic.titles[3]}")`
   ));
   results.push(assert(
-    synthetic.titles[4] === 'Port to the new thing',
-    `A non-ASCII reference strips wholly or not at all, never in halves (got: "${synthetic.titles[4]}")`
+    synthetic.titles[4] === 'Back out and other-team/lib#77',
+    `A title naming this forest strips that address and keeps the words naming another (got: "${synthetic.titles[4]}")`
   ));
   results.push(assert(
-    synthetic.titles[5] === 'See for details',
-    `The strip matches a reference by shape, so a title quoting a path with a numeric anchor loses that span too — a stated limit, not a silent one (got: "${synthetic.titles[5]}")`
+    synthetic.titles[5] === 'See docs/todo.md#12 for details',
+    `A path with a numeric anchor is not a reference to this forest, so it keeps its words (got: "${synthetic.titles[5]}")`
   ));
   results.push(assert(
     synthetic.titles[6] === 'Ship the thing',
     `A stripped reference takes the parenthesis and punctuation that wrapped it along, leaving no stray mark (got: "${synthetic.titles[6]}")`
   ));
   results.push(assert(
-    synthetic.titles[7] === 'See [o/out#7](https://example.com/o/out/issues/7) for details',
+    synthetic.titles[7] === 'See [l/link#13](https://example.com/l/link/issues/13) for details',
     `A reference in the bracketed text of a link is left whole, as one inside a URL is (got: "${synthetic.titles[7]}")`
   ));
   results.push(assert(
@@ -1380,7 +1396,7 @@ async function testOutcomesPage(page, results) {
     `Whitespace is collapsed before the strip runs, so a reference set aside by a long run of spaces still strips wholly (got: "${synthetic.titles[8]}")`
   ));
   results.push(assert(
-    synthetic.titles[9] === 'See `o/out#7`, <o/out#7> or "o/out#7" for details',
+    synthetic.titles[9] === 'See `m/mark#15`, <m/mark#15> or "m/mark#15" for details',
     `A reference inline code, an autolink or a quotation holds is left whole, as one a URL or a link's text holds is (got: "${synthetic.titles[9]}")`
   ));
   results.push(assert(
@@ -1406,21 +1422,23 @@ async function testOutcomesPage(page, results) {
     synthetic.titles[13] === 'Roll back not code',
     `A stripped possessive takes punctuation behind it too, leaving no dangling comma (got: "${synthetic.titles[13]}")`
   ));
-  // The strip's sweep over a stranger-authored title — one re-read on
-  // every 5 s poll — stays linear in its length. Timing forestHeading
-  // directly pins both long-title shapes where a quadratic strip
-  // shows up: a run of letters the lookbehind must reject and a run
-  // of whitespace the collapse ahead of the strip removes (see
-  // forestHeading for the mechanism this bounds).
-  const stripMillis = await page.evaluate(() => {
-    const start = performance.now();
-    forestHeading({ root: { title: 'ü'.repeat(50000) + '/' + 'ü'.repeat(50000) + '#' } });
-    forestHeading({ root: { title: ' '.repeat(100000) + 'a/b#' } });
-    return performance.now() - start;
-  });
+  // A reference is matched as an escaped literal, so a number cannot
+  // stand as the prefix of a longer one and a version number after the
+  // address keeps the whole span standing (§forgejo/observability).
   results.push(assert(
-    stripMillis < 500,
-    `Titles long enough to expose a quadratic strip render in linear time — see forestHeading (two titles: ${stripMillis.toFixed(1)}ms)`
+    synthetic.titles[14] === 'Bump 2.0 after v/ver#22.5 lands',
+    `A number behind this forest's address is not part of it, so a version keeps its words (got: "${synthetic.titles[14]}")`
+  ));
+  results.push(assert(
+    synthetic.titles[15] === 'Port to the new thing',
+    `A non-ASCII repository name strips wholly, its characters escaped into the literal (got: "${synthetic.titles[15]}")`
+  ));
+  // The reference is escaped into a literal, so a repository name's own
+  // characters are data rather than a pattern: only the address spelled
+  // exactly matches, not one a single character apart.
+  results.push(assert(
+    synthetic.titles[16] === 'Ship axb/c#3 and now',
+    `A repository name's dot matches a dot, not any character (got: "${synthetic.titles[16]}")`
   ));
   results.push(assert(
     synthetic.repoSize > 0 && synthetic.titleSize > synthetic.repoSize,
