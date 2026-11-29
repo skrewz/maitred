@@ -1282,11 +1282,19 @@ async function testOutcomesPage(page, results) {
       titles: rows.map(r => r.querySelector('.outcomes-title')?.textContent ?? ''),
       renderMillis,
       titleSize: rows[0] ? parseFloat(getComputedStyle(rows[0].querySelector('.outcomes-title') ?? document.body).fontSize) : 0,
-      // This view no longer renders the repository line, so its size
-      // is read off the stylesheet rule the held-back view renders
-      // through — the assertion then pins the size relationship the
-      // spec states rather than one absolute.
-      repoSize: parseFloat([...document.styleSheets].flatMap(s => [...s.cssRules]).find(r => r.selectorText === '.outcomes-repo')?.style.fontSize) || 0,
+      // This view no longer renders a repository line, so a probe
+      // wearing that class stands in for it: both sides of the
+      // comparison below are then computed pixels, and the assertion
+      // pins the size relationship the spec states rather than one
+      // absolute (§forgejo/observability/the-outcomes-view).
+      repoSize: (() => {
+        const probe = document.createElement('div');
+        probe.className = 'outcomes-repo';
+        document.body.append(probe);
+        const size = parseFloat(getComputedStyle(probe).fontSize);
+        probe.remove();
+        return size || 0;
+      })(),
     };
   });
   results.push(assert(synthetic.rowCount === 7, `One row per forest (got: ${synthetic.rowCount})`));
