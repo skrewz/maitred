@@ -1219,19 +1219,8 @@ async function testOutcomesPage(page, results) {
   // wears the repository rather than an empty heading, and the strip
   // leaves a reference-shaped fragment alone when it sits inside a
   // URL or only half-matches a name; matched by shape, a title quoting
-  // a `path/file.ext#12` does lose that span, and one long enough to
-  // make the strip's backtracking expensive — a stranger's title, read
-  // again on every poll — renders in the time a linear scan takes.
+  // a `path/file.ext#12` does lose that span.
   const synthetic = await page.evaluate(() => {
-    // A title no operator would write: two runs of a non-ASCII letter
-    // either side of a slash, ending in a bare # so the strip can only
-    // fail — after backtracking across both runs. Every position inside
-    // a run is a start it will attempt, so a lookbehind that knows only
-    // ASCII word characters makes this render quadratic in the title's
-    // length, and the view re-renders every 5 s
-    // (§forgejo/observability/the-outcomes-view).
-    const longNonAscii = 'ü'.repeat(50000) + '/' + 'ü'.repeat(50000) + '#';
-    const renderStart = performance.now();
     renderOutcomes({
       engine_status: 'enabled',
       forests: [
@@ -1265,14 +1254,8 @@ async function testOutcomesPage(page, results) {
           root: { number: 11, repository: 'd/path', title: 'See docs/todo.md#12 for details', state: 'closed', html_url: 'https://forge.example.com/d/path/issues/11' },
           tracker: null,
         },
-        {
-          repository: 'l/ong',
-          root: { number: 12, repository: 'l/ong', title: longNonAscii, state: 'closed', html_url: 'https://forge.example.com/l/ong/issues/12' },
-          tracker: null,
-        },
       ],
     });
-    const renderMillis = performance.now() - renderStart;
     const rows = [...document.querySelectorAll('#outcomes-list .outcomes-row')];
     return {
       rowCount: rows.length,
@@ -1280,7 +1263,6 @@ async function testOutcomesPage(page, results) {
       minHeight: rows.map(r => parseFloat(getComputedStyle(r).minHeight) || 0),
       texts: rows.map(r => r.textContent),
       titles: rows.map(r => r.querySelector('.outcomes-title')?.textContent ?? ''),
-      renderMillis,
       titleSize: rows[0] ? parseFloat(getComputedStyle(rows[0].querySelector('.outcomes-title') ?? document.body).fontSize) : 0,
       // This view no longer renders a repository line, so a probe
       // wearing that class stands in for it: both sides of the
@@ -1297,14 +1279,14 @@ async function testOutcomesPage(page, results) {
       })(),
     };
   });
-  results.push(assert(synthetic.rowCount === 7, `One row per forest (got: ${synthetic.rowCount})`));
+  results.push(assert(synthetic.rowCount === 6, `One row per forest (got: ${synthetic.rowCount})`));
   results.push(assert(
     synthetic.firstRowLinks.includes('https://forge.example.com/o/out/issues/5')
       && synthetic.firstRowLinks.includes('https://forge.example.com/o/out/issues/6'),
     `A forest row links its ideation root and its tracker (got: ${synthetic.firstRowLinks.join(', ')})`
   ));
   results.push(assert(
-    synthetic.minHeight.length === 7 && synthetic.minHeight.every(h => h >= 320),
+    synthetic.minHeight.length === 6 && synthetic.minHeight.every(h => h >= 320),
     `Rows are tall enough for the chart promised underneath (min-heights: ${synthetic.minHeight.join(', ')})`
   ));
   results.push(assert(
@@ -1339,9 +1321,21 @@ async function testOutcomesPage(page, results) {
     synthetic.titles[5] === 'See for details',
     `The strip matches a reference by shape, so a title quoting a path with a numeric anchor loses that span too — a stated limit, not a silent one (got: "${synthetic.titles[5]}")`
   ));
+  // The strip's sweep over a stranger-authored title — one re-read on
+  // every 5 s poll — stays linear in its length. Timing forestHeading
+  // directly pins both long-title shapes where a quadratic strip
+  // shows up: a run of letters and a run of whitespace, each before a
+  // reference that can only fail (see forestHeading for the mechanism
+  // this bounds).
+  const stripMillis = await page.evaluate(() => {
+    const start = performance.now();
+    forestHeading({ root: { title: 'ü'.repeat(50000) + '/' + 'ü'.repeat(50000) + '#' } });
+    forestHeading({ root: { title: ' '.repeat(100000) + 'a/b#' } });
+    return performance.now() - start;
+  });
   results.push(assert(
-    synthetic.titles[6].length === 100002 && synthetic.renderMillis < 5000,
-    `A stranger's 100 KB title renders in linear time rather than hanging the poll (heading: ${synthetic.titles[6].length} chars, render: ${synthetic.renderMillis.toFixed(1)}ms)`
+    stripMillis < 500,
+    `Titles long enough to expose a quadratic strip render in linear time — see forestHeading (two titles: ${stripMillis.toFixed(1)}ms)`
   ));
   results.push(assert(
     synthetic.repoSize > 0 && synthetic.titleSize > synthetic.repoSize,
