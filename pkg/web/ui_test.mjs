@@ -1218,11 +1218,11 @@ async function testOutcomesPage(page, results) {
   // organisation holds no outcomes repository, so the live instance
   // cannot produce a forest here. A title the strip leaves empty
   // wears the repository rather than an empty heading, and the strip
-  // leaves a reference whole where markup holds it — a URL, or the
-  // bracketed text of a link; matched by shape, a title quoting a
-  // `path/file.ext#12` does lose that span. Whitespace is collapsed
-  // before the strip runs, so a reference the title set aside with a
-  // long run of spaces strips as wholly as any other.
+  // leaves a reference whole where markup holds it — a URL, a link's
+  // text, inline code, an autolink or a quotation; matched by shape, a
+  // title quoting a `path/file.ext#12` does lose that span. Whitespace
+  // is collapsed before the strip runs, so a reference the title set
+  // aside with a long run of spaces strips as wholly as any other.
   const synthetic = await page.evaluate(() => {
     renderOutcomes({
       engine_status: 'enabled',
@@ -1272,6 +1272,16 @@ async function testOutcomesPage(page, results) {
           root: { number: 14, repository: 'w/wsp', title: `Fix (${' '.repeat(20)}o/out#5) handling`, state: 'closed', html_url: 'https://forge.example.com/w/wsp/issues/14' },
           tracker: null,
         },
+        {
+          repository: 'm/mark',
+          root: { number: 15, repository: 'm/mark', title: 'See `o/out#7`, <o/out#7> or "o/out#7" for details', state: 'closed', html_url: 'https://forge.example.com/m/mark/issues/15' },
+          tracker: null,
+        },
+        {
+          repository: 'm/near',
+          root: { number: 16, repository: 'm/near', title: 'See `x`, <y> and o/out#7 now', state: 'closed', html_url: 'https://forge.example.com/m/near/issues/16' },
+          tracker: null,
+        },
       ],
     });
     const rows = [...document.querySelectorAll('#outcomes-list .outcomes-row')];
@@ -1297,14 +1307,14 @@ async function testOutcomesPage(page, results) {
       })(),
     };
   });
-  results.push(assert(synthetic.rowCount === 9, `One row per forest (got: ${synthetic.rowCount})`));
+  results.push(assert(synthetic.rowCount === 11, `One row per forest (got: ${synthetic.rowCount})`));
   results.push(assert(
     synthetic.firstRowLinks.includes('https://forge.example.com/o/out/issues/5')
       && synthetic.firstRowLinks.includes('https://forge.example.com/o/out/issues/6'),
     `A forest row links its ideation root and its tracker (got: ${synthetic.firstRowLinks.join(', ')})`
   ));
   results.push(assert(
-    synthetic.minHeight.length === 9 && synthetic.minHeight.every(h => h >= 320),
+    synthetic.minHeight.length === 11 && synthetic.minHeight.every(h => h >= 320),
     `Rows are tall enough for the chart promised underneath (min-heights: ${synthetic.minHeight.join(', ')})`
   ));
   results.push(assert(
@@ -1350,6 +1360,14 @@ async function testOutcomesPage(page, results) {
   results.push(assert(
     synthetic.titles[8] === 'Fix handling',
     `Whitespace is collapsed before the strip runs, so a reference set aside by a long run of spaces still strips wholly (got: "${synthetic.titles[8]}")`
+  ));
+  results.push(assert(
+    synthetic.titles[9] === 'See `o/out#7`, <o/out#7> or "o/out#7" for details',
+    `A reference inline code, an autolink or a quotation holds is left whole, as one a URL or a link's text holds is (got: "${synthetic.titles[9]}")`
+  ));
+  results.push(assert(
+    synthetic.titles[10] === 'See `x`, <y> and now',
+    `Marks that hold no reference do not keep a whole one from stripping (got: "${synthetic.titles[10]}")`
   ));
   // The strip's sweep over a stranger-authored title — one re-read on
   // every 5 s poll — stays linear in its length. Timing forestHeading

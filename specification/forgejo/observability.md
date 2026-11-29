@@ -413,8 +413,8 @@ restating an address its links already carry (s-git/maitred#289).
 The strip matches references by shape rather than against the forge
 it runs on, so a title quoting a single-slash path with a numeric
 anchor — docs/todo.md#12 — loses that span too, while a reference
-markup holds — inside a URL, or as the bracketed text of a link — is
-left whole. A forest whose chosen title is empty
+markup holds — inside a URL, a link's text, inline code, an autolink
+or a quotation — is left whole. A forest whose chosen title is empty
 after that strip wears its repository in the heading slot rather than
 an empty line. The row then carries the ideation root as a link
 carrying its state, and the tracker as a link carrying its state — or
