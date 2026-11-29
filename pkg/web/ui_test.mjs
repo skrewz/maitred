@@ -1757,6 +1757,9 @@ async function testOutcomesChart(page, results) {
       // underneath the picture; a cell's fallback mark is rendering
       // state, not structure, so it is dropped here.
       firstOrder: [...rows[0]?.children ?? []].map(c => c.className.split(' ')[0]),
+      // The row's first line is a heading, not a styled div — the
+      // same discipline as the dashboard's repo headings.
+      firstTag: rows[0]?.firstElementChild?.tagName ?? '',
     };
   }, chartSource);
   results.push(assert(drawn.cellCount === 2, `A row with a picture builds one chart cell (cells: ${drawn.cellCount} of 3 rows)`));
@@ -1793,8 +1796,8 @@ async function testOutcomesChart(page, results) {
     `The recency stamp prints verbatim beneath the picture (got: ${JSON.stringify(drawn.stamps)})`
   ));
   results.push(assert(
-    drawn.firstOrder.join('>') === 'outcomes-title>trigger-meta>outcomes-chart>outcomes-stamp',
-    `The row is heading, links, picture, stamp (got: ${drawn.firstOrder.join(' > ')})`
+    drawn.firstOrder.join('>') === 'outcomes-title>trigger-meta>outcomes-chart>outcomes-stamp' && drawn.firstTag === 'H3',
+    `The row is heading (an h3), links, picture, stamp (got: ${drawn.firstTag} at ${drawn.firstOrder.join(' > ')})`
   ));
 
   // The source is text a stranger could have written, so it reaches

@@ -111,13 +111,13 @@
         .outcomes-row { background: #1e293b; border-radius: 0.5rem; padding: 1.25rem; margin-bottom: 1rem; border-left: 3px solid #a78bfa; min-height: 320px; }
         .outcomes-repo, .outcomes-title { font-family: 'SF Mono', 'Fira Code', monospace; color: #a78bfa; margin-bottom: 0.75rem; }
         .outcomes-repo { font-size: 1rem; }
-        /* A forest row's heading — its forest's name, stripped of the
-           doodles and repository references its links already carry —
-           is sized slightly larger than the plain repository line
-           (§forgejo/observability/the-outcomes-view, s-git/maitred#289).
-           The held-back view keeps the plain repository line
-           (§forgejo/observability/the-held-back-view). */
-        .outcomes-title { font-size: 1.25rem; overflow-wrap: anywhere; }
+        /* The heading is sized slightly larger than the plain
+           repository line it replaces here (§forgejo/observability/
+           the-outcomes-view, s-git/maitred#289); .outcomes-repo
+           survives for the held-back view (§forgejo/observability/
+           the-held-back-view). margin-block-start keeps the h3's
+           default top margin off the row's first line. */
+        .outcomes-title { font-size: 1.25rem; margin-block-start: 0; }
         .outcomes-row a { color: #38bdf8; text-decoration: none; }
         .outcomes-row a:hover { text-decoration: underline; }
         .outcomes-warning { margin-top: 0.75rem; font-size: 0.8rem; color: #fde68a; }
@@ -1136,7 +1136,7 @@
             }
             list.innerHTML = rows.map(f => `
                 <div class="outcomes-row${f.root?.state === 'open' ? ' uncommissioned' : ''}">
-                    <div class="outcomes-title">${escapeHtml(forestHeading(f))}</div>
+                    <h3 class="outcomes-title">${escapeHtml(forestHeading(f))}</h3>
                     <div class="trigger-meta">
                         ${issueCell('Ideation', f.root, 'no open ideation root')}
                         ${issueCell('Tracker', f.tracker, 'no tracker \u2014 this root blocks no outcome issue')}
