@@ -1254,6 +1254,64 @@ async function testOutcomesPage(page, results) {
     `A tracker's absence is stated, not dropped (got: "${synthetic.texts[1]?.trim()}")`
   ));
 
+  // A row opens with a heading naming its forest — the tracker's
+  // title where the forest has a tracker and the ideation root's
+  // otherwise, sans any leading 🧐 or 📋 and sans any repository-number
+  // reference inside the title — rendered slightly larger than the
+  // purple repository line it replaces, so the view says each
+  // forest's name once rather than restating addresses its links
+  // already carry (§forgejo/observability/the-outcomes-view,
+  // s-git/maitred#289). A title the strip leaves empty wears the
+  // repository rather than an empty heading.
+  const headings = await page.evaluate(() => {
+    renderOutcomes({
+      engine_status: 'enabled',
+      forests: [
+        {
+          repository: 'o/out',
+          root: { number: 5, repository: 'o/out', title: '🧐 Run the thing (o/out#5)', state: 'closed', html_url: 'https://forge.example.com/o/out/issues/5' },
+          tracker: null,
+        },
+        {
+          repository: 'o/out',
+          root: { number: 6, repository: 'o/out', title: '🧐 Superseded idea', state: 'closed', html_url: 'https://forge.example.com/o/out/issues/6' },
+          tracker: { number: 7, repository: 'o/out', title: '📋 Run the other thing (o/out#7)', state: 'open', html_url: 'https://forge.example.com/o/out/issues/7' },
+        },
+        {
+          repository: 'o/blank',
+          root: { number: 8, repository: 'o/blank', title: '🧐', state: 'closed', html_url: 'https://forge.example.com/o/blank/issues/8' },
+          tracker: null,
+        },
+      ],
+    });
+    const rows = [...document.querySelectorAll('#outcomes-list .outcomes-row')];
+    return {
+      texts: rows.map(r => r.querySelector('.outcomes-title')?.textContent ?? ''),
+      repoLines: rows.map(r => r.querySelector('.outcomes-repo')).filter(Boolean).length,
+      size: rows[0] ? parseFloat(getComputedStyle(rows[0].querySelector('.outcomes-title') ?? document.body).fontSize) : 0,
+    };
+  });
+  results.push(assert(
+    headings.texts[0] === 'Run the thing',
+    `A root without its tracker is headed by its title, sans the 🧐 and the repository reference (got: "${headings.texts[0]}")`
+  ));
+  results.push(assert(
+    headings.texts[1] === 'Run the other thing',
+    `A forest with its tracker is headed by the tracker's title, sans the 📋 (got: "${headings.texts[1]}")`
+  ));
+  results.push(assert(
+    headings.texts[2] === 'o/blank',
+    `A title the strip leaves empty wears the repository, not an empty heading (got: "${headings.texts[2]}")`
+  ));
+  results.push(assert(
+    headings.repoLines === 0,
+    `The heading replaces the purple repository line (repo lines left: ${headings.repoLines})`
+  ));
+  results.push(assert(
+    headings.size > 16,
+    `The heading renders larger than the 1rem repository line it replaces (font-size: ${headings.size}px)`
+  ));
+
   // The heading is a pair of tabs — Current forests and Past forests,
   // each carrying its count — and the chosen tab renders its own list
   // in the same row shape: a past forest links its closed root and
@@ -1690,7 +1748,10 @@ async function testOutcomesChart(page, results) {
       // the pair is pinned on the cell that warns — the one whose
       // source refused to draw — rather than the row that drew cleanly.
       fallbackCellRepo: cells[1]?.dataset.chartRepo ?? '',
-      fallbackRowRepo: rows[1]?.querySelector('.outcomes-repo')?.textContent ?? '',
+      // The row no longer wears its repository as a line of its own,
+      // so the pair is pinned on the row's links, which still spell
+      // the repository out in full.
+      fallbackRowText: rows[1]?.textContent ?? '',
       // A refused render must leave no error drawing of Mermaid's own
       // anywhere on the page.
       strayErrors: document.querySelectorAll('svg.error').length
@@ -1724,8 +1785,8 @@ async function testOutcomesChart(page, results) {
     'A row carrying no picture builds no chart cell'
   ));
   results.push(assert(
-    drawn.fallbackCellRepo === drawn.fallbackRowRepo && drawn.fallbackCellRepo !== '',
-    `The fallen-back cell carries the forest the row states, so the warn has a name to read (cell: "${drawn.fallbackCellRepo}", row: "${drawn.fallbackRowRepo}")`
+    drawn.fallbackCellRepo !== '' && drawn.fallbackRowText.includes(drawn.fallbackCellRepo),
+    `The fallen-back cell carries the forest the row names in its links, so the warn has a name to read (cell: "${drawn.fallbackCellRepo}")`
   ));
   results.push(assert(
     drawn.strayErrors === 0,
@@ -1736,8 +1797,8 @@ async function testOutcomesChart(page, results) {
     `The recency stamp prints verbatim beneath the picture (got: ${JSON.stringify(drawn.stamps)})`
   ));
   results.push(assert(
-    drawn.firstOrder.join('>') === 'outcomes-repo>trigger-meta>outcomes-chart>outcomes-stamp',
-    `The row is repository, links, picture, stamp (got: ${drawn.firstOrder.join(' > ')})`
+    drawn.firstOrder.join('>') === 'outcomes-title>trigger-meta>outcomes-chart>outcomes-stamp',
+    `The row is heading, links, picture, stamp (got: ${drawn.firstOrder.join(' > ')})`
   ));
 
   // The source is text a stranger could have written, so it reaches
@@ -1748,7 +1809,7 @@ async function testOutcomesChart(page, results) {
       engine_status: 'enabled',
       forests: [{
         repository: 'x/inject',
-        root: { number: 1, repository: 'x/inject', title: 'Root', state: 'open', html_url: 'https://forge.example.com/x/inject/issues/1' },
+        root: { number: 1, repository: 'x/inject', title: 'Root <img src=x onerror=alert(1)>', state: 'open', html_url: 'https://forge.example.com/x/inject/issues/1' },
         tracker: null,
         chart: '<img src=x onerror="alert(1)">',
         chart_revisited: '<b>just now</b>',
@@ -1766,7 +1827,7 @@ async function testOutcomesChart(page, results) {
   ));
   results.push(assert(
     injected.imgs === 0 && injected.bolds === 0 && injected.text.includes('<img'),
-    `A hostile source and stamp render as text, never as markup (imgs: ${injected.imgs}, bolds: ${injected.bolds})`
+    `A hostile source, stamp and heading title render as text, never as markup (imgs: ${injected.imgs}, bolds: ${injected.bolds}, text: "${injected.text.slice(0, 40)}")`
   ));
 
   // The click-out: a click of the drawing opens a full-screen copy of

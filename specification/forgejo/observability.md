@@ -402,10 +402,17 @@ reader's screen is the room it needs (s-git/maitred#249). The page
 polls the endpoint on a timer, turns the **Current forests** heading
 into a pair of tabs — **Current forests** and **Past forests**, each
 carrying its count — and renders **one row per forest** of the tab the
-reader chose: the repository the
-forest grew in, the ideation root as a link carrying its state, and
-the tracker as a link carrying its state — or the absence of one,
-stated in the row rather than dropped. The row draws the forest's
+reader chose. The row opens with a **heading** naming its forest: the
+tracker's issue title where the forest has a tracker, the ideation
+root's title where it has none — with any leading 🧐 or 📋 and any
+repository-number reference (`owner/repo#number`) stripped, so the row
+states the forest's name rather than restating an address its links
+already carry, and rendered slightly larger than the repository line
+it replaces (s-git/maitred#289). A forest whose chosen title is empty
+after that strip wears its repository in the heading slot rather than
+an empty line. The row then carries the ideation root as a link
+carrying its state, and the tracker as a link carrying its state — or
+the absence of one, stated in the row rather than dropped. The row draws the forest's
 picture underneath its links — see **Drawing the picture** below — and
 states the region's recency stamp beneath it, verbatim, the timezone
 abbreviation being the tracker's to choose rather than the page's.

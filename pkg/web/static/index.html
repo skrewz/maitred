@@ -109,7 +109,15 @@
         #outcomes-view { max-width: none; }
         .outcomes-tabs { display: flex; gap: 0.25rem; }
         .outcomes-row { background: #1e293b; border-radius: 0.5rem; padding: 1.25rem; margin-bottom: 1rem; border-left: 3px solid #a78bfa; min-height: 320px; }
-        .outcomes-repo { font-family: 'SF Mono', 'Fira Code', monospace; font-size: 1rem; color: #a78bfa; margin-bottom: 0.75rem; }
+        .outcomes-repo, .outcomes-title { font-family: 'SF Mono', 'Fira Code', monospace; color: #a78bfa; margin-bottom: 0.75rem; }
+        .outcomes-repo { font-size: 1rem; }
+        /* A forest row's heading — its forest's name, stripped of the
+           doodles and repository references its links already carry —
+           is sized slightly larger than the plain repository line
+           (§forgejo/observability/the-outcomes-view, s-git/maitred#289).
+           The held-back view keeps the plain repository line
+           (§forgejo/observability/the-held-back-view). */
+        .outcomes-title { font-size: 1.25rem; overflow-wrap: anywhere; }
         .outcomes-row a { color: #38bdf8; text-decoration: none; }
         .outcomes-row a:hover { text-decoration: underline; }
         .outcomes-warning { margin-top: 0.75rem; font-size: 0.8rem; color: #fde68a; }
@@ -835,6 +843,24 @@
             return href ? `<a href="${escapeHtml(href)}" rel="noreferrer">${text}</a>` : `<span>${text}</span>`;
         }
 
+        // forestHeading names a forest row: the tracker's title where
+        // the forest has a tracker and the root's otherwise, sans any
+        // leading ideation or tracker doodle and sans any repository-
+        // number reference inside the title, so the heading states the
+        // forest's name rather than restating an address its links
+        // already carry. A title the strip leaves empty falls back to
+        // the repository rather than an empty heading
+        // (§forgejo/observability/the-outcomes-view, s-git/maitred#289).
+        function forestHeading(f) {
+            const title = (f.tracker ?? f.root)?.title ?? '';
+            const stripped = String(title)
+                .replace(/^[\u{1F9D0}\u{1F4CB}]\s*/u, '')
+                .replace(/\(?\s*[\w.\-]+\/[\w.\-]+#\d+\s*\)?\s*/g, ' ')
+                .replace(/\s+/g, ' ')
+                .trim();
+            return stripped || String(f.repository ?? '');
+        }
+
         // issueCell renders one link of a forest row: the issue with
         // its state badge, or its absence stated — a root without its
         // tracker is exactly what a human needs to see, so the row is
@@ -1028,6 +1054,8 @@
         // row per forest, each linking out to its ideation root and
         // its tracker with their states, drawing the forest's picture
         // underneath those links and the region's stamp beneath it.
+        // The row opens with a heading naming its forest — forestHeading
+        // (§forgejo/observability/the-outcomes-view, s-git/maitred#289).
         // A row whose root is open is uncommissioned — commissioning
         // being the root's closure — and wears the dim the CSS hangs on
         // `.uncommissioned` (§forgejo/decisions/commissioning,
@@ -1106,7 +1134,7 @@
             }
             list.innerHTML = rows.map(f => `
                 <div class="outcomes-row${f.root?.state === 'open' ? ' uncommissioned' : ''}">
-                    <div class="outcomes-repo">${escapeHtml(f.repository)}</div>
+                    <div class="outcomes-title">${escapeHtml(forestHeading(f))}</div>
                     <div class="trigger-meta">
                         ${issueCell('Ideation', f.root, 'no open ideation root')}
                         ${issueCell('Tracker', f.tracker, 'no tracker \u2014 this root blocks no outcome issue')}
