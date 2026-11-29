@@ -1222,8 +1222,9 @@ async function testOutcomesPage(page, results) {
   // link's text, inline code, an autolink or a quotation — and takes
   // the parenthesis, punctuation or possessive standing against one it
   // does strip; matched by shape, a title quoting a `path/file.ext#12`
-  // does lose that span. Whitespace is collapsed before the strip
-  // runs, so a reference the title set aside with a long run of spaces
+  // does lose that span, and a bracket holding a clause around one
+  // keeps its own mark. Whitespace is collapsed before the strip runs,
+  // so a reference the title set aside with a long run of spaces
   // strips as wholly as any other.
   const synthetic = await page.evaluate(() => {
     renderOutcomes({
@@ -1285,6 +1286,11 @@ async function testOutcomesPage(page, results) {
           tracker: null,
         },
         {
+          repository: 'p/clause',
+          root: { number: 17, repository: 'p/clause', title: 'Add retry (see o/out#7) to the walk', state: 'closed', html_url: 'https://forge.example.com/p/clause/issues/17' },
+          tracker: null,
+        },
+        {
           repository: 'p/poss',
           root: { number: 18, repository: 'p/poss', title: `Roll back o/out#7’s and o/out#8's migrations`, state: 'closed', html_url: 'https://forge.example.com/p/poss/issues/18' },
           tracker: null,
@@ -1314,14 +1320,14 @@ async function testOutcomesPage(page, results) {
       })(),
     };
   });
-  results.push(assert(synthetic.rowCount === 12, `One row per forest (got: ${synthetic.rowCount})`));
+  results.push(assert(synthetic.rowCount === 13, `One row per forest (got: ${synthetic.rowCount})`));
   results.push(assert(
     synthetic.firstRowLinks.includes('https://forge.example.com/o/out/issues/5')
       && synthetic.firstRowLinks.includes('https://forge.example.com/o/out/issues/6'),
     `A forest row links its ideation root and its tracker (got: ${synthetic.firstRowLinks.join(', ')})`
   ));
   results.push(assert(
-    synthetic.minHeight.length === 12 && synthetic.minHeight.every(h => h >= 320),
+    synthetic.minHeight.length === 13 && synthetic.minHeight.every(h => h >= 320),
     `Rows are tall enough for the chart promised underneath (min-heights: ${synthetic.minHeight.join(', ')})`
   ));
   results.push(assert(
@@ -1376,8 +1382,16 @@ async function testOutcomesPage(page, results) {
     synthetic.titles[10] === 'See `x`, <y> and now',
     `Marks that hold no reference do not keep a whole one from stripping (got: "${synthetic.titles[10]}")`
   ));
+  // The strip reads the characters touching a reference, not the span
+  // holding it, so a bracket that opens a clause around one stays.
+  // This is the limit stated in forestHeading and in the spec, pinned
+  // here so a reader learns it from a test (§forgejo/observability).
   results.push(assert(
-    synthetic.titles[11] === 'Roll back and migrations',
+    synthetic.titles[11] === 'Add retry (see to the walk',
+    `A reference a bracket holds at a distance from its mark strips, leaving that mark standing — a stated limit, not a silent one (got: "${synthetic.titles[11]}")`
+  ));
+  results.push(assert(
+    synthetic.titles[12] === 'Roll back and migrations',
     `A stripped reference takes a possessive with it, typographic or straight, leaving no clitic behind (got: "${synthetic.titles[12]}")`
   ));
   // The strip's sweep over a stranger-authored title — one re-read on
