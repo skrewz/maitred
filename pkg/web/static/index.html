@@ -848,16 +848,23 @@
         // leading ideation or tracker doodle and sans any whole
         // repository-number reference inside the title — one sitting
         // inside a URL or half-matching a name is left alone, so a
-        // reference strips wholly or not at all — so the heading
-        // states the forest's name rather than restating an address
-        // its links already carry. A title the strip leaves empty
-        // falls back to the repository rather than an empty heading
+        // reference strips wholly or not at all. The strip matches by
+        // shape rather than against this forge, so a title quoting a
+        // single-slash path with a numeric anchor — docs/todo.md#12 —
+        // loses that span too. The lookbehind rejects every position
+        // inside a run of letters or digits before the pattern is
+        // tried at it, which is what keeps the sweep over a
+        // stranger-authored title — one re-read on every poll —
+        // linear in the title's length. So the heading states the
+        // forest's name rather than restating an address its links
+        // already carry. A title the strip leaves empty falls back to
+        // the repository rather than an empty heading
         // (§forgejo/observability/the-outcomes-view, s-git/maitred#289).
         function forestHeading(f) {
             const title = (f.tracker ?? f.root)?.title ?? '';
             const stripped = String(title)
                 .replace(/^[\u{1F9D0}\u{1F4CB}]\s*/u, '')
-                .replace(/(?<![\w./-])\(?\s*[\p{L}\p{N}][\p{L}\p{N}.-]*\/[\p{L}\p{N}][\p{L}\p{N}.-]*#\d+\s*\)?\s*/gu, ' ')
+                .replace(/(?<![\p{L}\p{N}./-])\(?\s*[\p{L}\p{N}][\p{L}\p{N}.-]*\/[\p{L}\p{N}][\p{L}\p{N}.-]*#\d+\s*\)?\s*/gu, ' ')
                 .replace(/\s+/g, ' ')
                 .trim();
             return stripped || String(f.repository ?? '');
