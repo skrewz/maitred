@@ -1218,11 +1218,13 @@ async function testOutcomesPage(page, results) {
   // organisation holds no outcomes repository, so the live instance
   // cannot produce a forest here. A title the strip leaves empty
   // wears the repository rather than an empty heading, and the strip
-  // leaves a reference whole where markup holds it — a URL, a link's
-  // text, inline code, an autolink or a quotation; matched by shape, a
-  // title quoting a `path/file.ext#12` does lose that span. Whitespace
-  // is collapsed before the strip runs, so a reference the title set
-  // aside with a long run of spaces strips as wholly as any other.
+  // leaves a reference whole where a mark stands against it — a URL, a
+  // link's text, inline code, an autolink or a quotation — and takes
+  // the parenthesis, punctuation or possessive standing against one it
+  // does strip; matched by shape, a title quoting a `path/file.ext#12`
+  // does lose that span. Whitespace is collapsed before the strip
+  // runs, so a reference the title set aside with a long run of spaces
+  // strips as wholly as any other.
   const synthetic = await page.evaluate(() => {
     renderOutcomes({
       engine_status: 'enabled',
@@ -1282,6 +1284,11 @@ async function testOutcomesPage(page, results) {
           root: { number: 16, repository: 'm/near', title: 'See `x`, <y> and o/out#7 now', state: 'closed', html_url: 'https://forge.example.com/m/near/issues/16' },
           tracker: null,
         },
+        {
+          repository: 'p/poss',
+          root: { number: 18, repository: 'p/poss', title: `Roll back o/out#7’s and o/out#8's migrations`, state: 'closed', html_url: 'https://forge.example.com/p/poss/issues/18' },
+          tracker: null,
+        },
       ],
     });
     const rows = [...document.querySelectorAll('#outcomes-list .outcomes-row')];
@@ -1307,14 +1314,14 @@ async function testOutcomesPage(page, results) {
       })(),
     };
   });
-  results.push(assert(synthetic.rowCount === 11, `One row per forest (got: ${synthetic.rowCount})`));
+  results.push(assert(synthetic.rowCount === 12, `One row per forest (got: ${synthetic.rowCount})`));
   results.push(assert(
     synthetic.firstRowLinks.includes('https://forge.example.com/o/out/issues/5')
       && synthetic.firstRowLinks.includes('https://forge.example.com/o/out/issues/6'),
     `A forest row links its ideation root and its tracker (got: ${synthetic.firstRowLinks.join(', ')})`
   ));
   results.push(assert(
-    synthetic.minHeight.length === 11 && synthetic.minHeight.every(h => h >= 320),
+    synthetic.minHeight.length === 12 && synthetic.minHeight.every(h => h >= 320),
     `Rows are tall enough for the chart promised underneath (min-heights: ${synthetic.minHeight.join(', ')})`
   ));
   results.push(assert(
@@ -1368,6 +1375,10 @@ async function testOutcomesPage(page, results) {
   results.push(assert(
     synthetic.titles[10] === 'See `x`, <y> and now',
     `Marks that hold no reference do not keep a whole one from stripping (got: "${synthetic.titles[10]}")`
+  ));
+  results.push(assert(
+    synthetic.titles[11] === 'Roll back and migrations',
+    `A stripped reference takes a possessive with it, typographic or straight, leaving no clitic behind (got: "${synthetic.titles[12]}")`
   ));
   // The strip's sweep over a stranger-authored title — one re-read on
   // every 5 s poll — stays linear in its length. Timing forestHeading

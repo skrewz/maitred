@@ -406,8 +406,8 @@ reader chose. The row opens with a **heading** naming its forest: the
 tracker's issue title where the forest has a tracker, the ideation
 root's title where it has none, with any leading 🧐 or 📋 and any
 whole repository-number reference (`owner/repo#number`) stripped —
-the parenthesis or punctuation wrapped around that reference going
-with it. The heading renders slightly larger than the repository
+the parenthesis, punctuation or possessive wrapped around that
+reference going with it. The heading renders slightly larger than the repository
 line it replaces, so the row states the forest's name rather than
 restating an address its links already carry (s-git/maitred#289).
 The strip matches references by shape rather than against the forge

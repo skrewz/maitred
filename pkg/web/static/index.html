@@ -847,7 +847,7 @@
         // the forest has a tracker and the root's otherwise, sans any
         // leading ideation or tracker doodle and sans any whole
         // repository-number reference inside the title — and the
-        // parenthesis or punctuation wrapped around it. A reference
+        // parenthesis, punctuation or possessive wrapped around it. A reference
         // inside markup that holds it — a URL, the bracketed text of
         // a link, inline code, an autolink or a quotation — is left
         // whole, so a reference strips wholly or not at all. The strip
@@ -871,7 +871,7 @@
             const stripped = String(title)
                 .replace(/^[\u{1F9D0}\u{1F4CB}]\s*/u, '')
                 .replace(/\s+/g, ' ')
-                .replace(/(?<![\p{L}\p{N}\p{Pi}\p{Pf}.\/\-\[<`"'])\(?\s?[\p{L}\p{N}][\p{L}\p{N}.-]*\/[\p{L}\p{N}][\p{L}\p{N}.-]*#\d+\s?\)?[.,;:!?]?\s?/gu, ' ')
+                .replace(/(?<![\p{L}\p{N}\p{Pi}\p{Pf}.\/\-\[<`"'])\(?\s?[\p{L}\p{N}][\p{L}\p{N}.-]*\/[\p{L}\p{N}][\p{L}\p{N}.-]*#\d+\s?\)?(?:[.,;:!?]|[\u2019']s?)?\s?/gu, ' ')
                 .replace(/\s+/g, ' ')
                 .trim();
             return stripped || String(f.repository ?? '');
