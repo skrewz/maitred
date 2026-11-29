@@ -416,10 +416,10 @@ after that strip wears its repository in the heading slot rather than
 an empty line. The row then carries the ideation root as a link
 carrying its state, and the tracker as a link carrying its state — or
 the absence of one, stated in the row rather than dropped. The row
-draws the forest's
-picture underneath its links — see **Drawing the picture** below — and
-states the region's recency stamp beneath it, verbatim, the timezone
-abbreviation being the tracker's to choose rather than the page's.
+draws the forest's picture underneath its links — see **Drawing the
+picture** below — and states the region's recency stamp beneath it,
+verbatim, the timezone abbreviation being the tracker's to choose
+rather than the page's.
 The link is only a
 link when the forge's URL is one a link can carry (http or https);
 anything else renders as text, since the port authenticates nothing.
