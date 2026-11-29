@@ -1206,23 +1206,124 @@ async function testOutcomesPage(page, results) {
     'An unchanged payload renders no new rows'
   ));
 
-  // One tall row per forest, each carrying its ideation and tracker
-  // links, exercised through the page's own renderer on a synthetic
-  // payload: the mock organisation holds no outcomes repository, so
-  // the live instance cannot produce a forest here
-  // (§forgejo/observability/the-outcomes-view).
+  // One tall row per forest, opening with a heading naming its
+  // forest — the tracker's title where the forest has a tracker and
+  // the ideation root's otherwise, sans any leading 🧐 or 📋 and sans
+  // any whole reference to this forest's own root and tracker, its
+  // marks going with it, rendered slightly larger than the purple
+  // repository line it replaces
+  // (§forgejo/observability/the-outcomes-view, s-git/maitred#289) —
+  // and carrying its ideation and tracker links, exercised through
+  // the page's own renderer on a synthetic payload: the mock
+  // organisation holds no outcomes repository, so the live instance
+  // cannot produce a forest here. A title the strip leaves empty wears
+  // the repository rather than an empty heading, and the strip leaves a
+  // reference whole where a mark stands against it — a URL, a link's
+  // text, inline code, an autolink or a quotation — and takes the
+  // parenthesis, possessive and punctuation standing against one it
+  // does strip. References are the ones the payload states, so a title
+  // naming another repository or quoting a `path/file.ext#12` keeps
+  // those words, and a bracket holding a clause around one keeps its
+  // own mark. Whitespace is collapsed before the strip runs, so a
+  // reference the title set aside with a long run of spaces strips as
+  // wholly as any other.
   const synthetic = await page.evaluate(() => {
     renderOutcomes({
       engine_status: 'enabled',
       forests: [
         {
           repository: 'o/out',
-          root: { number: 5, repository: 'o/out', title: 'Ideation root', state: 'open', html_url: 'https://forge.example.com/o/out/issues/5' },
-          tracker: { number: 6, repository: 'o/out', title: 'Outcome tracker', state: 'open', html_url: 'https://forge.example.com/o/out/issues/6' },
+          root: { number: 5, repository: 'o/out', title: '🧐 Ideation root (o/out#5)', state: 'open', html_url: 'https://forge.example.com/o/out/issues/5' },
+          tracker: { number: 6, repository: 'o/out', title: '📋 Outcome tracker (o/out#6)', state: 'open', html_url: 'https://forge.example.com/o/out/issues/6' },
         },
         {
           repository: 'a/x',
-          root: { number: 1, repository: 'a/x', title: 'Root without its gate', state: 'open', html_url: 'https://forge.example.com/a/x/issues/1' },
+          root: { number: 1, repository: 'a/x', title: '🧐 Root without its gate (a/x#1)', state: 'open', html_url: 'https://forge.example.com/a/x/issues/1' },
+          tracker: null,
+        },
+        {
+          repository: 'o/blank',
+          root: { number: 8, repository: 'o/blank', title: '🧐', state: 'closed', html_url: 'https://forge.example.com/o/blank/issues/8' },
+          tracker: null,
+        },
+        {
+          repository: 'u/see',
+          root: { number: 9, repository: 'u/see', title: 'See https://example.com/u/see#9 for details', state: 'closed', html_url: 'https://forge.example.com/u/see/issues/9' },
+          tracker: null,
+        },
+        {
+          repository: 'p/cross',
+          root: { number: 10, repository: 'p/cross', title: 'Back out p/cross#10 and other-team/lib#77', state: 'closed', html_url: 'https://forge.example.com/p/cross/issues/10' },
+          tracker: null,
+        },
+        {
+          repository: 'd/path',
+          root: { number: 11, repository: 'd/path', title: 'See docs/todo.md#12 for details', state: 'closed', html_url: 'https://forge.example.com/d/path/issues/11' },
+          tracker: null,
+        },
+        {
+          repository: 'p/mark',
+          root: { number: 12, repository: 'p/mark', title: 'Ship the thing (p/mark#12).', state: 'closed', html_url: 'https://forge.example.com/p/mark/issues/12' },
+          tracker: null,
+        },
+        {
+          repository: 'l/link',
+          root: { number: 13, repository: 'l/link', title: 'See [l/link#13](https://example.com/l/link/issues/13) for details', state: 'closed', html_url: 'https://forge.example.com/l/link/issues/13' },
+          tracker: null,
+        },
+        {
+          repository: 'w/wsp',
+          root: { number: 14, repository: 'w/wsp', title: `Fix (${' '.repeat(20)}w/wsp#14) handling`, state: 'closed', html_url: 'https://forge.example.com/w/wsp/issues/14' },
+          tracker: null,
+        },
+        {
+          repository: 'm/mark',
+          root: { number: 15, repository: 'm/mark', title: 'See `m/mark#15`, <m/mark#15> or "m/mark#15" for details', state: 'closed', html_url: 'https://forge.example.com/m/mark/issues/15' },
+          tracker: null,
+        },
+        {
+          repository: 'm/near',
+          root: { number: 16, repository: 'm/near', title: 'See `x`, <y> and m/near#16 now', state: 'closed', html_url: 'https://forge.example.com/m/near/issues/16' },
+          tracker: null,
+        },
+        {
+          repository: 'p/clause',
+          root: { number: 17, repository: 'p/clause', title: 'Add retry (see p/clause#17) to the walk', state: 'closed', html_url: 'https://forge.example.com/p/clause/issues/17' },
+          tracker: null,
+        },
+        {
+          repository: 'p/poss',
+          root: { number: 18, repository: 'p/poss', title: 'Roll back p/poss#18 to the walk', state: 'closed', html_url: 'https://forge.example.com/p/poss/issues/18' },
+          tracker: { number: 19, repository: 'p/poss', title: `Roll back p/poss#18’s and p/poss#19's migrations`, state: 'closed', html_url: 'https://forge.example.com/p/poss/issues/19' },
+        },
+        {
+          repository: 'p/possmark',
+          root: { number: 20, repository: 'p/possmark', title: 'Roll back p/possmark#20 to the walk', state: 'closed', html_url: 'https://forge.example.com/p/possmark/issues/20' },
+          tracker: { number: 21, repository: 'p/possmark', title: `Roll back p/possmark#20's, not p/possmark#21's, code`, state: 'closed', html_url: 'https://forge.example.com/p/possmark/issues/21' },
+        },
+        {
+          repository: 'v/ver',
+          root: { number: 22, repository: 'v/ver', title: 'Bump 2.0 after v/ver#22.5 lands', state: 'closed', html_url: 'https://forge.example.com/v/ver/issues/22' },
+          tracker: null,
+        },
+        {
+          repository: 'ü/nam',
+          root: { number: 23, repository: 'ü/nam', title: 'Port Ü/Nam#23 to the new thing', state: 'closed', html_url: 'https://forge.example.com/ü/nam/issues/23' },
+          tracker: null,
+        },
+        {
+          repository: 'a.b/c',
+          root: { number: 3, repository: 'a.b/c', title: 'Ship axb/c#3 and a.b/c#3 now', state: 'closed', html_url: 'https://forge.example.com/a.b/c/issues/3' },
+          tracker: null,
+        },
+        {
+          // The strip reads the objects it is about, not the string they
+          // spell, so a reference whose repository the payload does not
+          // state spells no address and gives up nothing — a bare
+          // `#24` would take a number the title spends elsewhere
+          // (§forgejo/observability/the-outcomes-view).
+          repository: 'n/num',
+          root: { number: 24, title: 'Ship #24 and n/num#24 now', state: 'closed', html_url: 'https://forge.example.com/n/num/issues/24' },
           tracker: null,
         },
       ],
@@ -1233,16 +1334,31 @@ async function testOutcomesPage(page, results) {
       firstRowLinks: [...rows[0]?.querySelectorAll('a') ?? []].map(a => a.getAttribute('href')),
       minHeight: rows.map(r => parseFloat(getComputedStyle(r).minHeight) || 0),
       texts: rows.map(r => r.textContent),
+      titles: rows.map(r => r.querySelector('.outcomes-title')?.textContent ?? ''),
+      titleSize: rows[0] ? parseFloat(getComputedStyle(rows[0].querySelector('.outcomes-title') ?? document.body).fontSize) : 0,
+      // This view no longer renders a repository line, so a probe
+      // wearing that class stands in for it: both sides of the
+      // comparison below are then computed pixels, and the assertion
+      // pins the size relationship the spec states rather than one
+      // absolute (§forgejo/observability/the-outcomes-view).
+      repoSize: (() => {
+        const probe = document.createElement('div');
+        probe.className = 'outcomes-repo';
+        document.body.append(probe);
+        const size = parseFloat(getComputedStyle(probe).fontSize);
+        probe.remove();
+        return size || 0;
+      })(),
     };
   });
-  results.push(assert(synthetic.rowCount === 2, `One row per forest (got: ${synthetic.rowCount})`));
+  results.push(assert(synthetic.rowCount === 18, `One row per forest (got: ${synthetic.rowCount})`));
   results.push(assert(
     synthetic.firstRowLinks.includes('https://forge.example.com/o/out/issues/5')
       && synthetic.firstRowLinks.includes('https://forge.example.com/o/out/issues/6'),
     `A forest row links its ideation root and its tracker (got: ${synthetic.firstRowLinks.join(', ')})`
   ));
   results.push(assert(
-    synthetic.minHeight.length === 2 && synthetic.minHeight.every(h => h >= 320),
+    synthetic.minHeight.length === 18 && synthetic.minHeight.every(h => h >= 320),
     `Rows are tall enough for the chart promised underneath (min-heights: ${synthetic.minHeight.join(', ')})`
   ));
   results.push(assert(
@@ -1252,6 +1368,95 @@ async function testOutcomesPage(page, results) {
   results.push(assert(
     /no tracker/i.test(synthetic.texts[1] ?? ''),
     `A tracker's absence is stated, not dropped (got: "${synthetic.texts[1]?.trim()}")`
+  ));
+  results.push(assert(
+    synthetic.titles[0] === 'Outcome tracker',
+    `A forest with its tracker is headed by the tracker's title, sans the 📋 and its repository reference (got: "${synthetic.titles[0]}")`
+  ));
+  results.push(assert(
+    synthetic.titles[1] === 'Root without its gate',
+    `A root without its tracker is headed by its title, sans the 🧐 and its repository reference (got: "${synthetic.titles[1]}")`
+  ));
+  results.push(assert(
+    synthetic.titles[2] === 'o/blank',
+    `A title the strip leaves empty wears the repository, not an empty heading (got: "${synthetic.titles[2]}")`
+  ));
+  results.push(assert(
+    synthetic.titles[3] === 'See https://example.com/u/see#9 for details',
+    `A reference this forest is, held inside a URL, is left whole (got: "${synthetic.titles[3]}")`
+  ));
+  results.push(assert(
+    synthetic.titles[4] === 'Back out and other-team/lib#77',
+    `A title naming this forest strips that address and keeps the words naming another (got: "${synthetic.titles[4]}")`
+  ));
+  results.push(assert(
+    synthetic.titles[5] === 'See docs/todo.md#12 for details',
+    `A path with a numeric anchor is not a reference to this forest, so it keeps its words (got: "${synthetic.titles[5]}")`
+  ));
+  results.push(assert(
+    synthetic.titles[6] === 'Ship the thing',
+    `A stripped reference takes the parenthesis and punctuation that wrapped it along, leaving no stray mark (got: "${synthetic.titles[6]}")`
+  ));
+  results.push(assert(
+    synthetic.titles[7] === 'See [l/link#13](https://example.com/l/link/issues/13) for details',
+    `A reference in the bracketed text of a link is left whole, as one inside a URL is (got: "${synthetic.titles[7]}")`
+  ));
+  results.push(assert(
+    synthetic.titles[8] === 'Fix handling',
+    `Whitespace is collapsed before the strip runs, so a reference set aside by a long run of spaces still strips wholly (got: "${synthetic.titles[8]}")`
+  ));
+  results.push(assert(
+    synthetic.titles[9] === 'See `m/mark#15`, <m/mark#15> or "m/mark#15" for details',
+    `A reference inline code, an autolink or a quotation holds is left whole, as one a URL or a link's text holds is (got: "${synthetic.titles[9]}")`
+  ));
+  results.push(assert(
+    synthetic.titles[10] === 'See `x`, <y> and now',
+    `Marks that hold no reference do not keep a whole one from stripping (got: "${synthetic.titles[10]}")`
+  ));
+  // The strip reads the characters touching a reference, not the span
+  // holding it, so a bracket that opens a clause around one stays.
+  // This is the limit stated in forestHeading and in the spec, pinned
+  // here so a reader learns it from a test (§forgejo/observability).
+  results.push(assert(
+    synthetic.titles[11] === 'Add retry (see to the walk',
+    `A reference a bracket holds at a distance from its mark strips, leaving that mark standing — a stated limit, not a silent one (got: "${synthetic.titles[11]}")`
+  ));
+  results.push(assert(
+    synthetic.titles[12] === 'Roll back and migrations',
+    `A stripped reference takes a possessive with it, typographic or straight, leaving no clitic behind (got: "${synthetic.titles[12]}")`
+  ));
+  // The tail is a sequence, not an alternation: a reference whose
+  // possessive is followed by punctuation takes both, so no mark is
+  // left standing where the clitic was (§forgejo/observability).
+  results.push(assert(
+    synthetic.titles[13] === 'Roll back not code',
+    `A stripped possessive takes punctuation behind it too, leaving no dangling comma (got: "${synthetic.titles[13]}")`
+  ));
+  // A reference is matched as an escaped literal, so a number cannot
+  // stand as the prefix of a longer one and a version number after the
+  // address keeps the whole span standing (§forgejo/observability).
+  results.push(assert(
+    synthetic.titles[14] === 'Bump 2.0 after v/ver#22.5 lands',
+    `A number behind this forest's address is not part of it, so a version keeps its words (got: "${synthetic.titles[14]}")`
+  ));
+  results.push(assert(
+    synthetic.titles[15] === 'Port to the new thing',
+    `A reference to this forest strips whatever case its letters are spelled in, non-ASCII ones included, since the literal is the payload's own name (got: "${synthetic.titles[15]}")`
+  ));
+  // The reference is escaped into a literal, so a repository name's own
+  // characters are data rather than a pattern: only the address spelled
+  // exactly matches, not one a single character apart.
+  results.push(assert(
+    synthetic.titles[16] === 'Ship axb/c#3 and now',
+    `A repository name's dot matches a dot, not any character (got: "${synthetic.titles[16]}")`
+  ));
+  results.push(assert(
+    synthetic.titles[17] === 'Ship #24 and n/num#24 now',
+    `A reference whose repository the payload does not state spells no address, so the heading keeps the number and the name whole (got: "${synthetic.titles[17]}")`
+  ));
+  results.push(assert(
+    synthetic.repoSize > 0 && synthetic.titleSize > synthetic.repoSize,
+    `The heading renders larger than the repository line it replaces, whatever that line is sized at (heading: ${synthetic.titleSize}px, repository line: ${synthetic.repoSize}px)`
   ));
 
   // The heading is a pair of tabs — Current forests and Past forests,
@@ -1488,16 +1693,27 @@ async function testOutcomesPage(page, results) {
           tracker: { number: 11, repository: 'o/out', title: 'Tracker', state: 'open', html_url: 'https://forge.example.com/o/out/issues/11' },
           warnings: [
             { repository: 'o/out', number: 12, title: 'No kind, no date', html_url: 'https://forge.example.com/o/out/issues/12' },
+            // issueLink's label is the one discipline every reference on
+            // the page pays, and the repository is a field the payload
+            // states per row, so a reference whose number is absent still
+            // spells where the object lives — no dangling em dash where
+            // the address would have been
+            // (§forgejo/observability/the-warnings-a-forest-carries).
+            { repository: 'o/out', title: 'No number stated', html_url: 'https://forge.example.com/o/out/issues/13' },
           ],
         },
       ],
     });
     const entries = [...document.querySelectorAll('#outcomes-list .outcomes-warning')];
-    return { count: entries.length, text: entries[0]?.textContent ?? '' };
+    return { count: entries.length, text: entries[0]?.textContent ?? '', numberless: entries[1]?.textContent ?? '' };
   });
   results.push(assert(
-    undated.count === 1 && !undated.text.includes('0s') && !undated.text.includes('\u00b7'),
+    undated.count === 2 && !undated.text.includes('0s') && !undated.text.includes('\u00b7'),
     `A warning with no kind and no age states neither as a default (got: "${undated.text}")`
+  ));
+  results.push(assert(
+    undated.numberless.includes('o/out \u2014 No number stated') && !undated.numberless.includes('#'),
+    `A reference whose number the payload does not state still spells its repository in the label, with no bare number left behind (got: "${undated.numberless}")`
   ));
 
   // safeUrl is the guard between a forge-supplied html_url and an
@@ -1690,7 +1906,10 @@ async function testOutcomesChart(page, results) {
       // the pair is pinned on the cell that warns — the one whose
       // source refused to draw — rather than the row that drew cleanly.
       fallbackCellRepo: cells[1]?.dataset.chartRepo ?? '',
-      fallbackRowRepo: rows[1]?.querySelector('.outcomes-repo')?.textContent ?? '',
+      // The row no longer wears its repository as a line of its own,
+      // so the pair is pinned on the row's links, which still spell
+      // the repository out in full.
+      fallbackRowText: rows[1]?.textContent ?? '',
       // A refused render must leave no error drawing of Mermaid's own
       // anywhere on the page.
       strayErrors: document.querySelectorAll('svg.error').length
@@ -1700,6 +1919,9 @@ async function testOutcomesChart(page, results) {
       // underneath the picture; a cell's fallback mark is rendering
       // state, not structure, so it is dropped here.
       firstOrder: [...rows[0]?.children ?? []].map(c => c.className.split(' ')[0]),
+      // The row's first line is a heading, not a styled div — the
+      // same discipline as the dashboard's repo headings.
+      firstTag: rows[0]?.firstElementChild?.tagName ?? '',
     };
   }, chartSource);
   results.push(assert(drawn.cellCount === 2, `A row with a picture builds one chart cell (cells: ${drawn.cellCount} of 3 rows)`));
@@ -1724,8 +1946,8 @@ async function testOutcomesChart(page, results) {
     'A row carrying no picture builds no chart cell'
   ));
   results.push(assert(
-    drawn.fallbackCellRepo === drawn.fallbackRowRepo && drawn.fallbackCellRepo !== '',
-    `The fallen-back cell carries the forest the row states, so the warn has a name to read (cell: "${drawn.fallbackCellRepo}", row: "${drawn.fallbackRowRepo}")`
+    drawn.fallbackCellRepo !== '' && drawn.fallbackRowText.includes(drawn.fallbackCellRepo),
+    `The fallen-back cell carries the forest the row names in its links, so the warn has a name to read (cell: "${drawn.fallbackCellRepo}")`
   ));
   results.push(assert(
     drawn.strayErrors === 0,
@@ -1736,8 +1958,8 @@ async function testOutcomesChart(page, results) {
     `The recency stamp prints verbatim beneath the picture (got: ${JSON.stringify(drawn.stamps)})`
   ));
   results.push(assert(
-    drawn.firstOrder.join('>') === 'outcomes-repo>trigger-meta>outcomes-chart>outcomes-stamp',
-    `The row is repository, links, picture, stamp (got: ${drawn.firstOrder.join(' > ')})`
+    drawn.firstOrder.join('>') === 'outcomes-title>trigger-meta>outcomes-chart>outcomes-stamp' && drawn.firstTag === 'H3',
+    `The row is heading (an h3), links, picture, stamp (got: ${drawn.firstTag} at ${drawn.firstOrder.join(' > ')})`
   ));
 
   // The source is text a stranger could have written, so it reaches
@@ -1748,7 +1970,7 @@ async function testOutcomesChart(page, results) {
       engine_status: 'enabled',
       forests: [{
         repository: 'x/inject',
-        root: { number: 1, repository: 'x/inject', title: 'Root', state: 'open', html_url: 'https://forge.example.com/x/inject/issues/1' },
+        root: { number: 1, repository: 'x/inject', title: 'Root <img src=x onerror=alert(1)>', state: 'open', html_url: 'https://forge.example.com/x/inject/issues/1' },
         tracker: null,
         chart: '<img src=x onerror="alert(1)">',
         chart_revisited: '<b>just now</b>',
@@ -1766,7 +1988,7 @@ async function testOutcomesChart(page, results) {
   ));
   results.push(assert(
     injected.imgs === 0 && injected.bolds === 0 && injected.text.includes('<img'),
-    `A hostile source and stamp render as text, never as markup (imgs: ${injected.imgs}, bolds: ${injected.bolds})`
+    `A hostile source, stamp and heading title render as text, never as markup (imgs: ${injected.imgs}, bolds: ${injected.bolds}, text: "${injected.text.slice(0, 40)}")`
   ));
 
   // The click-out: a click of the drawing opens a full-screen copy of
