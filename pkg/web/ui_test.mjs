@@ -1295,6 +1295,11 @@ async function testOutcomesPage(page, results) {
           root: { number: 18, repository: 'p/poss', title: `Roll back o/out#7’s and o/out#8's migrations`, state: 'closed', html_url: 'https://forge.example.com/p/poss/issues/18' },
           tracker: null,
         },
+        {
+          repository: 'p/possmark',
+          root: { number: 19, repository: 'p/possmark', title: `Roll back o/out#7's, not o/out#8's, code`, state: 'closed', html_url: 'https://forge.example.com/p/possmark/issues/19' },
+          tracker: null,
+        },
       ],
     });
     const rows = [...document.querySelectorAll('#outcomes-list .outcomes-row')];
@@ -1320,14 +1325,14 @@ async function testOutcomesPage(page, results) {
       })(),
     };
   });
-  results.push(assert(synthetic.rowCount === 13, `One row per forest (got: ${synthetic.rowCount})`));
+  results.push(assert(synthetic.rowCount === 14, `One row per forest (got: ${synthetic.rowCount})`));
   results.push(assert(
     synthetic.firstRowLinks.includes('https://forge.example.com/o/out/issues/5')
       && synthetic.firstRowLinks.includes('https://forge.example.com/o/out/issues/6'),
     `A forest row links its ideation root and its tracker (got: ${synthetic.firstRowLinks.join(', ')})`
   ));
   results.push(assert(
-    synthetic.minHeight.length === 13 && synthetic.minHeight.every(h => h >= 320),
+    synthetic.minHeight.length === 14 && synthetic.minHeight.every(h => h >= 320),
     `Rows are tall enough for the chart promised underneath (min-heights: ${synthetic.minHeight.join(', ')})`
   ));
   results.push(assert(
@@ -1393,6 +1398,13 @@ async function testOutcomesPage(page, results) {
   results.push(assert(
     synthetic.titles[12] === 'Roll back and migrations',
     `A stripped reference takes a possessive with it, typographic or straight, leaving no clitic behind (got: "${synthetic.titles[12]}")`
+  ));
+  // The tail is a sequence, not an alternation: a reference whose
+  // possessive is followed by punctuation takes both, so no mark is
+  // left standing where the clitic was (§forgejo/observability).
+  results.push(assert(
+    synthetic.titles[13] === 'Roll back not code',
+    `A stripped possessive takes punctuation behind it too, leaving no dangling comma (got: "${synthetic.titles[13]}")`
   ));
   // The strip's sweep over a stranger-authored title — one re-read on
   // every 5 s poll — stays linear in its length. Timing forestHeading
