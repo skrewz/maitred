@@ -1316,6 +1316,16 @@ async function testOutcomesPage(page, results) {
           root: { number: 3, repository: 'a.b/c', title: 'Ship axb/c#3 and a.b/c#3 now', state: 'closed', html_url: 'https://forge.example.com/a.b/c/issues/3' },
           tracker: null,
         },
+        {
+          // The strip reads the objects it is about, not the string they
+          // spell, so a reference whose repository the payload does not
+          // state spells no address and gives up nothing — a bare
+          // `#24` would take a number the title spends elsewhere
+          // (§forgejo/observability/the-outcomes-view).
+          repository: 'n/num',
+          root: { number: 24, title: 'Ship #24 and n/num#24 now', state: 'closed', html_url: 'https://forge.example.com/n/num/issues/24' },
+          tracker: null,
+        },
       ],
     });
     const rows = [...document.querySelectorAll('#outcomes-list .outcomes-row')];
@@ -1341,14 +1351,14 @@ async function testOutcomesPage(page, results) {
       })(),
     };
   });
-  results.push(assert(synthetic.rowCount === 17, `One row per forest (got: ${synthetic.rowCount})`));
+  results.push(assert(synthetic.rowCount === 18, `One row per forest (got: ${synthetic.rowCount})`));
   results.push(assert(
     synthetic.firstRowLinks.includes('https://forge.example.com/o/out/issues/5')
       && synthetic.firstRowLinks.includes('https://forge.example.com/o/out/issues/6'),
     `A forest row links its ideation root and its tracker (got: ${synthetic.firstRowLinks.join(', ')})`
   ));
   results.push(assert(
-    synthetic.minHeight.length === 17 && synthetic.minHeight.every(h => h >= 320),
+    synthetic.minHeight.length === 18 && synthetic.minHeight.every(h => h >= 320),
     `Rows are tall enough for the chart promised underneath (min-heights: ${synthetic.minHeight.join(', ')})`
   ));
   results.push(assert(
@@ -1439,6 +1449,10 @@ async function testOutcomesPage(page, results) {
   results.push(assert(
     synthetic.titles[16] === 'Ship axb/c#3 and now',
     `A repository name's dot matches a dot, not any character (got: "${synthetic.titles[16]}")`
+  ));
+  results.push(assert(
+    synthetic.titles[17] === 'Ship #24 and n/num#24 now',
+    `A reference whose repository the payload does not state spells no address, so the heading keeps the number and the name whole (got: "${synthetic.titles[17]}")`
   ));
   results.push(assert(
     synthetic.repoSize > 0 && synthetic.titleSize > synthetic.repoSize,
@@ -1679,16 +1693,27 @@ async function testOutcomesPage(page, results) {
           tracker: { number: 11, repository: 'o/out', title: 'Tracker', state: 'open', html_url: 'https://forge.example.com/o/out/issues/11' },
           warnings: [
             { repository: 'o/out', number: 12, title: 'No kind, no date', html_url: 'https://forge.example.com/o/out/issues/12' },
+            // issueLink's label is the one discipline every reference on
+            // the page pays, and the repository is a field the payload
+            // states per row, so a reference whose number is absent still
+            // spells where the object lives — no dangling em dash where
+            // the address would have been
+            // (§forgejo/observability/the-warnings-a-forest-carries).
+            { repository: 'o/out', title: 'No number stated', html_url: 'https://forge.example.com/o/out/issues/13' },
           ],
         },
       ],
     });
     const entries = [...document.querySelectorAll('#outcomes-list .outcomes-warning')];
-    return { count: entries.length, text: entries[0]?.textContent ?? '' };
+    return { count: entries.length, text: entries[0]?.textContent ?? '', numberless: entries[1]?.textContent ?? '' };
   });
   results.push(assert(
-    undated.count === 1 && !undated.text.includes('0s') && !undated.text.includes('\u00b7'),
+    undated.count === 2 && !undated.text.includes('0s') && !undated.text.includes('\u00b7'),
     `A warning with no kind and no age states neither as a default (got: "${undated.text}")`
+  ));
+  results.push(assert(
+    undated.numberless.includes('o/out \u2014 No number stated') && !undated.numberless.includes('#'),
+    `A reference whose number the payload does not state still spells its repository in the label, with no bare number left behind (got: "${undated.numberless}")`
   ));
 
   // safeUrl is the guard between a forge-supplied html_url and an

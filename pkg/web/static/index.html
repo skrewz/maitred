@@ -831,11 +831,17 @@
         // `owner/repo#number` string issueLink writes into its labels
         // and forestHeading gives up from a title. It lives in a single
         // function so the two cannot spell the address differently and
-        // the heading quietly stops recognising it. An issue with no
-        // number, and a forest's absent tracker, have no address to
-        // spell: a default is not a fact.
+        // the heading quietly stops recognising it. The repository is a
+        // field the payload states per row because a tracker may live
+        // outside the repository the forest grew in, so a cross-repo
+        // gate says where it lives (§forgejo/client/operations):
+        // a reference whose number the payload does not state still
+        // spells it, the label saying where the object lives when it
+        // cannot say which object it is. forestHeading gives up only
+        // the addresses both fields state.
         function issueRef(obj) {
-            return obj?.number == null ? '' : `${obj.repository ?? ''}#${obj.number}`;
+            const repo = String(obj?.repository ?? '');
+            return obj?.number == null ? repo : `${repo}#${obj.number}`;
         }
 
         // issueLink renders one issue or pull request reference — its
@@ -884,8 +890,14 @@
             const title = String((f.tracker ?? f.root)?.title ?? '')
                 .replace(/^[\u{1F9D0}\u{1F4CB}]\s*/u, '')
                 .replace(/\s+/g, ' ');
-            const own = [issueRef(f.root), issueRef(f.tracker)]
-                .filter(ref => ref !== '')
+            const own = [f.root, f.tracker]
+                // The strip reads the objects it is about, not the string
+                // they spell: a reference whose repository or number the
+                // payload does not state spells no address, and a bare
+                // repository or a bare `#7` would take from the title the
+                // words another object lives at.
+                .filter(issue => issue?.number != null && issue?.repository)
+                .map(issueRef)
                 .map(ref => ref.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
             // An empty alternation would match at every position, so a
             // forest with no address of its own keeps its title whole.
