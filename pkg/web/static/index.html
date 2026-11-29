@@ -857,13 +857,14 @@
         // reference to this forest's own root and tracker — the very
         // addresses issueRef spells into the row's links, spelled by
         // that one function so heading and links cannot drift apart.
-        // Each is matched as an escaped literal rather than by a
-        // shape, so a title quoting another repository, or a path
-        // with a numeric anchor like docs/todo.md#12, keeps those
-        // words, and no address can match as the prefix of a longer
-        // one. Such a reference takes the parenthesis standing against
-        // it and any possessive and punctuation behind it, the
-        // possessive before the punctuation it wears. The strip reads
+        // Each is matched as an escaped literal, and without regard
+        // to case as a forge resolves a repository's name, rather
+        // than by a shape, so a title quoting another repository, or
+        // a path with a numeric anchor like docs/todo.md#12, keeps
+        // those words, and no address can match as the prefix of a
+        // longer one. Such a reference takes the parenthesis standing
+        // against it and any possessive and punctuation behind it,
+        // the possessive before the punctuation it wears. The strip reads
         // the characters touching a reference, not the span holding
         // it, so a reference still strips wholly or not at all: one a
         // URL, the bracketed text of a link, inline code, an autolink
@@ -889,7 +890,7 @@
             // An empty alternation would match at every position, so a
             // forest with no address of its own keeps its title whole.
             const pattern = new RegExp(
-                `(?<![\\p{L}\\p{N}\\p{Pi}\\p{Pf}.\\/\\-\\[<\`"'])\\(?\\s?(?:${own.join('|')})(?!\\.?\\d)\\s?\\)?(?:[\\u2019']s?)?[.,;:!?]?\\s?`, 'gu');
+                `(?<![\\p{L}\\p{N}\\p{Pi}\\p{Pf}.\\/\\-\\[<\`"'])\\(?\\s?(?:${own.join('|')})(?!\\.?\\d)\\s?\\)?(?:[\\u2019']s?)?[.,;:!?]?\\s?`, 'giu');
             const stripped = own.length ? title.replace(pattern, ' ') : title;
             return stripped.replace(/\s+/g, ' ').trim() || String(f.repository ?? '');
         }

@@ -1308,7 +1308,7 @@ async function testOutcomesPage(page, results) {
         },
         {
           repository: 'ü/nam',
-          root: { number: 23, repository: 'ü/nam', title: 'Port ü/nam#23 to the new thing', state: 'closed', html_url: 'https://forge.example.com/ü/nam/issues/23' },
+          root: { number: 23, repository: 'ü/nam', title: 'Port Ü/Nam#23 to the new thing', state: 'closed', html_url: 'https://forge.example.com/ü/nam/issues/23' },
           tracker: null,
         },
         {
@@ -1431,7 +1431,7 @@ async function testOutcomesPage(page, results) {
   ));
   results.push(assert(
     synthetic.titles[15] === 'Port to the new thing',
-    `A non-ASCII repository name strips wholly, its characters escaped into the literal (got: "${synthetic.titles[15]}")`
+    `A reference to this forest strips whatever case its letters are spelled in, non-ASCII ones included, since the literal is the payload's own name (got: "${synthetic.titles[15]}")`
   ));
   // The reference is escaped into a literal, so a repository name's own
   // characters are data rather than a pattern: only the address spelled
