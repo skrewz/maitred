@@ -878,14 +878,13 @@
         // opening bracket set some words away from goes, taking the
         // mark it touches and leaving that bracket standing — a limit
         // the fixtures pin rather than one a reader meets in a row.
-        // Whitespace is collapsed before the strip runs, so a reference
-        // a run of spaces sets aside still goes wholly, and the literal
-        // leaves no quantifier for a stranger-authored title — one
-        // re-read on every poll — to go quadratic over: the sweep is one
-        // scan of it. A title the strip leaves empty falls back to the
-        // repository rather than an empty heading
-        // (§forgejo/observability/the-outcomes-view,
-        // s-git/maitred#289).
+        // Whitespace is collapsed before the strip runs, so a
+        // reference a run of spaces sets aside still goes wholly, and
+        // the literal leaves no quantifier for a stranger-authored
+        // title — one re-read on every poll — to go quadratic over:
+        // the sweep is one scan of it. A title the strip leaves empty
+        // falls back to the repository rather than an empty heading
+        // (§forgejo/observability/the-outcomes-view, s-git/maitred#289).
         function forestHeading(f) {
             const title = String((f.tracker ?? f.root)?.title ?? '')
                 .replace(/^[\u{1F9D0}\u{1F4CB}]\s*/u, '')

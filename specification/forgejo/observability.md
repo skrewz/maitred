@@ -419,16 +419,16 @@ another repository keeps those words and a path with a numeric
 anchor — docs/todo.md#12 — keeps its own. It reads the characters
 touching a reference, not the span holding it: one a URL, a link's
 text, inline code, an autolink or a quotation presses against is
-left whole, while one an opening bracket set some words away from goes and leaves that
-bracket standing. A forest whose chosen title is empty after that
-strip wears its repository in the heading slot rather than an empty
-line. The row then carries the ideation root as a link carrying its
-state, and the tracker as a link carrying its state — or the absence
-of one, stated in the row rather than dropped. The row draws the
-forest's picture underneath its links — see **Drawing the picture**
-below — and states the region's recency stamp beneath it, verbatim,
-the timezone abbreviation being the tracker's to choose rather than
-the page's.
+left whole, while one an opening bracket set some words away from
+goes and leaves that bracket standing. A forest whose chosen title
+is empty after that strip wears its repository in the heading slot
+rather than an empty line. The row then carries the ideation root
+as a link carrying its state, and the tracker as a link carrying
+its state — or the absence of one, stated in the row rather than
+dropped. The row draws the forest's picture underneath its links —
+see **Drawing the picture** below — and states the region's recency
+stamp beneath it, verbatim, the timezone abbreviation being the
+tracker's to choose rather than the page's.
 The link is only a
 link when the forge's URL is one a link can carry (http or https);
 anything else renders as text, since the port authenticates nothing.
