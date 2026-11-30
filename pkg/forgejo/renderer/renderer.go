@@ -154,7 +154,10 @@ type node struct {
 	url         string
 	summary     string
 	syncNumbers []int
-	fan         int
+	// set marks a sync issue the work order blocks with more than one edge —
+	// a set, whose drawn inbound edges are dotted (§forgejo/renderer/edge-classes).
+	set bool
+	fan int
 }
 
 // edge is one drawn edge between two nodes.
@@ -286,7 +289,10 @@ func prepare(g Graph) (*forest, error) {
 
 	// The label reads the unreduced work order on purpose, and a tracker's
 	// edges — counted into its fan just above — reach it nowhere:
-	// §forgejo/renderer/labels owns that sentence.
+	// §forgejo/renderer/labels owns that sentence. The same unreduced count
+	// decides set-ness: a sync issue the work order blocks with more than one
+	// edge is a set, and its drawn inbounds are dotted
+	// (§forgejo/renderer/edge-classes).
 	for _, n := range nodes {
 		if n.role != RoleSync {
 			continue
@@ -297,6 +303,7 @@ func prepare(g Graph) (*forest, error) {
 			}
 		}
 		sort.Ints(n.syncNumbers)
+		n.set = len(n.syncNumbers) > 1
 	}
 
 	return &forest{

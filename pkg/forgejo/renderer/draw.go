@@ -149,10 +149,15 @@ func collapsedLines(set map[string]repoPair) []string {
 
 // drawEdges declares the work-order edges (§forgejo/renderer/the-source). The
 // root's blocking edges and a tracker's fan are stated elsewhere, never drawn
-// here (§forgejo/renderer/edge-classes).
+// here (§forgejo/renderer/edge-classes). A set node's drawn inbounds are dotted:
+// many roads lead to a gathering, and the dots say so.
 func drawEdges(b *strings.Builder, f *forest) {
 	for _, e := range f.work {
-		fmt.Fprintf(b, "  %s ==> %s\n", e.from.id, e.to.id)
+		arrow := "==>"
+		if e.to.set {
+			arrow = "-.->"
+		}
+		fmt.Fprintf(b, "  %s %s %s\n", e.from.id, arrow, e.to.id)
 	}
 }
 

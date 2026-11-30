@@ -118,7 +118,15 @@ produces sits inside the anchor.
 ## Edge classes
 
 The graph states blocking edges: `from` blocks `to`. Only a member's blocking
-edge reaches the source, drawn as a **work-order** edge `==>`.
+edge reaches the source, drawn as a **work-order** edge `==>` — except into a
+**set**: a sync issue the work order blocks with more than one edge gathers
+those members to land together, and the work-order edges drawn into it are
+dotted `-.->` rather than solid, so a gathering reads as one gathering rather
+than unrelated chains meeting by chance. A sync issue the work order blocks
+with one edge is a relay, not a set, and its edge stays `==>`. Set-ness
+follows the work order before the transitive reduction drops any edge, as the
+sync label's member list does: a set left with one drawn edge draws that edge
+dotted, because the graph still says two members block it.
 
 Two kinds of edge are stated elsewhere and drawn nowhere, because each says
 what the drawing already says. A **membership** edge out of the ideation root —

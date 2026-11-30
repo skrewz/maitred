@@ -422,6 +422,72 @@ func TestSyncCarriesItsMembers(t *testing.T) {
 	}
 }
 
+// TestSetNodeInboundsAreDotted: a sync issue the work order blocks with more
+// than one edge is a set, and its drawn inbound edges are dotted; one blocking
+// edge makes it a relay, not a set, and its edge stays solid. Set-ness follows
+// the work order before the reduction drops an edge, so the set's lone drawn
+// inbound edge is dotted too — the same sentence its label says by naming both
+// members (§forgejo/renderer/edge-classes).
+func TestSetNodeInboundsAreDotted(t *testing.T) {
+	t.Parallel()
+
+	set := Graph{
+		Root: Node{Ref: ref("example/forest", 1), Summary: "ideation", HTMLURL: "https://example.com/forest/issues/1"},
+		Members: []Node{
+			{Ref: ref("example/forest", 9), Role: RoleSync, Summary: "land together", HTMLURL: "https://example.com/forest/issues/9"},
+			{Ref: ref("example/forest", 3), Summary: "second", HTMLURL: "https://example.com/forest/issues/3"},
+			{Ref: ref("example/forest", 7), Summary: "third", HTMLURL: "https://example.com/forest/issues/7"},
+		},
+		Edges: []Edge{
+			{From: ref("example/forest", 7), To: ref("example/forest", 9)},
+			{From: ref("example/forest", 3), To: ref("example/forest", 9)},
+		},
+		Strokes: strokes(),
+	}
+	got, err := Render(set, wideCeiling())
+	if err != nil {
+		t.Fatalf("Render: %v", err)
+	}
+	for _, want := range []string{"i_forest_3 -.-> i_forest_9", "i_forest_7 -.-> i_forest_9"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("want %q in the source, got:\n%s", want, got)
+		}
+	}
+	if strings.Contains(got, " ==> i_forest_9") {
+		t.Errorf("a solid edge reached the set node:\n%s", got)
+	}
+
+	// One member blocks the grouping issue: a relay, not a set, drawn solid.
+	relay := set
+	relay.Members = set.Members[:2]
+	relay.Edges = []Edge{{From: ref("example/forest", 3), To: ref("example/forest", 9)}}
+	got, err = Render(relay, wideCeiling())
+	if err != nil {
+		t.Fatalf("Render relay: %v", err)
+	}
+	if !strings.Contains(got, "i_forest_3 ==> i_forest_9") {
+		t.Errorf("the single edge into a lone-member sync issue was not solid:\n%s", got)
+	}
+	if strings.Contains(got, "-.-") {
+		t.Errorf("a relay's edge was dotted:\n%s", got)
+	}
+
+	// Both members block #9 but the reduction drops one edge: what remains
+	// drawn is still a set's inbound and stays dotted.
+	reduced := set
+	reduced.Edges = append(set.Edges, Edge{From: ref("example/forest", 3), To: ref("example/forest", 7)})
+	got, err = Render(reduced, wideCeiling())
+	if err != nil {
+		t.Fatalf("Render reduced: %v", err)
+	}
+	if !strings.Contains(got, "i_forest_7 -.-> i_forest_9") {
+		t.Errorf("the set's lone drawn inbound edge was not dotted:\n%s", got)
+	}
+	if strings.Contains(got, " ==> i_forest_9") {
+		t.Errorf("a solid edge reached the set node after the reduction:\n%s", got)
+	}
+}
+
 // TestSelfEdgeStatesNothing: an issue blocking itself is drawn nowhere, and the
 // reduction never reads that edge as a cycle (§forgejo/renderer/edge-classes).
 func TestSelfEdgeStatesNothing(t *testing.T) {
