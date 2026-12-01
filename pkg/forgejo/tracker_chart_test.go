@@ -538,7 +538,7 @@ func TestTrackerBlock_DrawsTheGraphItGathers(t *testing.T) {
 		}
 	}
 	if strings.Contains(region, "-.-") {
-		t.Errorf("the ideation root's membership edges were drawn:\n%s", region)
+		t.Errorf("a dotted edge was drawn, though the root's membership edges are drawn nowhere and this forest holds no set to dot:\n%s", region)
 	}
 	if strings.Contains(region, "i_work_7") {
 		t.Error("a delivering pull request was drawn as a member")

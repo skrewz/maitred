@@ -133,7 +133,7 @@ what the drawing already says. A **membership** edge out of the ideation root �
 into any row, a tracker included — states which issues the forest holds, which
 the source's first note line states by naming the root
 (§forgejo/renderer/note-lines): a forest hangs from its root by definition, so
-one dotted line per member adds nothing but lines crossing the chart. And every
+one line per member adds nothing but lines crossing the chart. And every
 blocking edge with a tracker at either end, the root's membership edge aside,
 is never drawn either, the fan it would have drawn being stated in a note line
 instead. So the forest's work order reads as a chain, and a tracker — which
