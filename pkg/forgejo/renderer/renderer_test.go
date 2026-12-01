@@ -424,10 +424,10 @@ func TestSyncCarriesItsMembers(t *testing.T) {
 
 // TestSetNodeInboundsAreDotted: a sync issue the work order blocks with more
 // than one edge is a set, and its drawn inbound edges are dotted; one blocking
-// edge makes it a relay, not a set, and its edge stays solid. Set-ness follows
-// the work order before the reduction drops an edge, so the set's lone drawn
-// inbound edge is dotted too — the same sentence its label says by naming both
-// members (§forgejo/renderer/edge-classes).
+// edge makes it a relay, not a set, and its edge stays solid. Only a set's
+// inbounds dot: an edge a set sends out stays solid. Set-ness follows the work
+// order before the reduction drops an edge, so the set's lone drawn inbound
+// edge is dotted too — the same sentence its label says by naming both members (§forgejo/renderer/edge-classes).
 func TestSetNodeInboundsAreDotted(t *testing.T) {
 	t.Parallel()
 
@@ -437,10 +437,12 @@ func TestSetNodeInboundsAreDotted(t *testing.T) {
 			{Ref: ref("example/forest", 9), Role: RoleSync, Summary: "land together", HTMLURL: "https://example.com/forest/issues/9"},
 			{Ref: ref("example/forest", 3), Summary: "second", HTMLURL: "https://example.com/forest/issues/3"},
 			{Ref: ref("example/forest", 7), Summary: "third", HTMLURL: "https://example.com/forest/issues/7"},
+			{Ref: ref("example/forest", 5), Summary: "waits on the set", HTMLURL: "https://example.com/forest/issues/5"},
 		},
 		Edges: []Edge{
 			{From: ref("example/forest", 7), To: ref("example/forest", 9)},
 			{From: ref("example/forest", 3), To: ref("example/forest", 9)},
+			{From: ref("example/forest", 9), To: ref("example/forest", 5)},
 		},
 		Strokes: strokes(),
 	}
@@ -455,6 +457,14 @@ func TestSetNodeInboundsAreDotted(t *testing.T) {
 	}
 	if strings.Contains(got, " ==> i_forest_9") {
 		t.Errorf("a solid edge reached the set node:\n%s", got)
+	}
+	// The set blocks a further work item, and a gathering sends that edge out:
+	// the rule dots a set's inbounds, never what the set blocks.
+	if !strings.Contains(got, "i_forest_9 ==> i_forest_5") {
+		t.Errorf("the edge a set sends out was not solid:\n%s", got)
+	}
+	if strings.Contains(got, "i_forest_9 -.-") {
+		t.Errorf("an edge leaving the set was dotted:\n%s", got)
 	}
 
 	// One member blocks the grouping issue: a relay, not a set, drawn solid.
