@@ -348,7 +348,7 @@ func (e *Engine) redrawForest(root *Issue, foundIn string, at time.Time) {
 			e.log.Warn("redraw: forest warnings unwalked; the sweep walks this forest",
 				"root", rootRef, "error", err)
 		} else {
-			e.recordForestWarnings(&forest, warnings, held)
+			e.recordForestWarnings(forest, warnings, held)
 		}
 	}
 	if tracker == nil {
