@@ -619,7 +619,7 @@ edges — the one `IssueBlocks` hop out of the root the forest already is,
 read the way the digest reads it (§forgejo/decisions/commissioning,
 §forgejo/decisions/actionable-state-digest) — on the sweep's tick with
 the enumeration, and again for every current forest the event path's
-drawing step reaches, each walk recording onto that forest's row of the
+drawing step draws, each walk recording onto that forest's row of the
 snapshot (§forgejo/webhook/the-pipeline, §forgejo/observability/the-outcomes-view).
 A record lands on current rows alone — a row the set reads as past keeps
 its false flag even when the live graph disagrees with the row — and

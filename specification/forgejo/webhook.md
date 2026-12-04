@@ -162,8 +162,8 @@ On each `POST`:
    has that forest's drawing redrawn — the tracker's current-state block and the
    outcomes view's picture pair, one drawing feeding both sinks
    (§forgejo/reconciliation/the-tracker-block, §forgejo/observability/the-outcomes-view,
-   s-git/maitred#274). The same reach re-pays that forest's warning walk: for
-   every current forest this step reaches, the waits are walked again and
+   s-git/maitred#274). The same reach re-pays the warning walk: for
+   every current forest this step draws, the waits are walked again and
    recorded onto the forest's row of the snapshot, so the outcomes view's
    warnings and the held-back view's rows — one record in two shapes
    (§forgejo/observability/the-warnings-a-forest-carries,

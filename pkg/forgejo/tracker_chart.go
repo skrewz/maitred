@@ -115,8 +115,11 @@ func trackerRef(forest Forest) string {
 // tracker's current-state block and the outcomes view's pair — as part of
 // handling the event, so a forest's chart states the graph as it stands rather
 // than as it stood at the last tick (§forgejo/webhook/the-pipeline,
-// §forgejo/reconciliation/the-tracker-block, s-git/maitred#274). The forests it
-// reaches are the event object's own membership and the forests the unblock
+// §forgejo/reconciliation/the-tracker-block, s-git/maitred#274), and it records
+// the walked waits of every current forest it draws onto the forest snapshot,
+// so the held-back view says the same as its own next tick would
+// (§forgejo/observability/the-held-back-view, s-git/maitred#293). The forests
+// it reaches are the event object's own membership and the forests the unblock
 // cascade's `wrap-up` emissions named — the graph a closing row moved from
 // outside a forest is moved no less — and each forest is drawn once however
 // many roads named it.
@@ -285,7 +288,10 @@ func rootsOf(rows []Issue, home string) []Issue {
 // redrawForest draws one forest from its root and lands the drawing where both
 // sinks of the forest's picture are held: the tracker's block, through the one
 // write the tick makes too (writeTrackerBlock), and the payload's pair
-// (recordForestPicture).
+// (recordForestPicture). The waits travel with the picture: for the current
+// forests this step draws it also re-pays the warning walk and records the
+// result onto the forest's snapshot row, whatever the drawing goes on to do
+// (§forgejo/webhook/the-pipeline, s-git/maitred#293).
 //
 // Which repository holds a forest's root is forge data a blocking edge named, so
 // the root's repository pays the admission test every other cross-repository hop
@@ -298,11 +304,12 @@ func rootsOf(rows []Issue, home string) []Issue {
 // leaves every repository to be named by a role in its own right.
 //
 // A root that gates no tracker is a forest with no region to land in, said at
-// `Debug` the way the tick says it; a forest whose tickets are both closed is
-// history the engine does not edit, its pair standing frozen
-// (§forgejo/observability/the-outcomes-view). A drawing that failed records
-// nothing: the pair both sinks hold keeps the stamp it was drawn under, and the
-// sweep draws the forest again.
+// `Debug` the way the tick says it and walking nothing for the same reason; a
+// forest whose tickets are both closed is history the engine does not edit, its
+// pair standing frozen (§forgejo/observability/the-outcomes-view). A drawing
+// that failed records nothing of the picture and a walk that failed nothing of
+// the waits: what both sinks hold keeps the stamp it was made under, and the
+// sweep draws and re-walks the forest again.
 func (e *Engine) redrawForest(root *Issue, foundIn string, at time.Time) {
 	rootRef := forestRef(root.Repository, root.Number)
 	admits, err := e.remitAdmits(root.Repository, foundIn)
@@ -326,23 +333,21 @@ func (e *Engine) redrawForest(root *Issue, foundIn string, at time.Time) {
 		return
 	}
 	tracker := trackerBlockedBy(blocked, root.Repository)
+	if tracker == nil {
+		e.log.Debug("redraw: the root gates no tracker; nothing drawn", "root", rootRef)
+		return
+	}
 	forest := Forest{
 		Repository: root.Repository,
 		Root:       forestIssue(*root, root.Repository),
 		Tracker:    tracker,
 	}
-	// The waits travel with the drawing: the warning walk the tick pays
-	// is re-paid for the forest this event reached, and its record lands
-	// on the snapshot row beside the picture, so a close updates the
-	// held-back view inside its own delivery rather than at the next
-	// tick (s-git/maitred#293, §forgejo/webhook/the-pipeline,
-	// §forgejo/observability/the-warnings-a-forest-carries). Past forests
-	// walk nothing here, as they walk nothing on the tick, and a walk
-	// that cannot be established leaves the row exactly as the tick
-	// recorded it — an unwalked refresh is not a walk that found nothing,
-	// and the sweep's tick re-walks the forest, the same backstop the
-	// drawing's failures stand behind (§forgejo/reconciliation/the-sweep).
-	if forestIsCurrent(forest) {
+	// The waits travel with the drawing (s-git/maitred#293): this step
+	// re-pays the forest's warning walk and records it onto the
+	// snapshot beside the picture. §forgejo/webhook/the-pipeline holds
+	// the discipline for a walk that cannot be established.
+	current := forestIsCurrent(forest)
+	if current {
 		warnings, held, err := e.forestWarnings(root, root.Repository, blocked)
 		if err != nil {
 			e.log.Warn("redraw: forest warnings unwalked; the sweep walks this forest",
@@ -351,11 +356,7 @@ func (e *Engine) redrawForest(root *Issue, foundIn string, at time.Time) {
 			e.recordForestWarnings(forest, at, warnings, held)
 		}
 	}
-	if tracker == nil {
-		e.log.Debug("redraw: the root gates no tracker; nothing drawn", "root", rootRef)
-		return
-	}
-	if !forestIsCurrent(forest) {
+	if !current {
 		// A finished forest's picture is the drawing that finished it, not a
 		// stamp for a pass that changed nothing of it.
 		e.log.Debug("redraw: a finished forest draws nothing; its picture stands as it was",
