@@ -1,8 +1,10 @@
 package forgejo
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"strconv"
 	"strings"
 	"testing"
@@ -237,4 +239,323 @@ func containsLabel(names []string, label string) bool {
 		}
 	}
 	return false
+}
+
+// holdBackTickets registers a warningsForest's root and tracker where
+// the single-object reads can resolve them, so an event's drawing step
+// finds the forest whole.
+func holdBackTickets(api *fakeAPI) {
+	for _, row := range api.openIssues["out"] {
+		issue := row
+		if issue.Repository == "" {
+			issue.Repository = "o/out"
+		}
+		api.issues[issue.Number] = &issue
+	}
+}
+
+// TestHeldBack_EventUpdatesTheRowsItDraws: closing a waited-on object
+// updates both shapes of its wait inside its own delivery — the event
+// path's drawing step re-pays the warning walk for the current forest
+// it reaches and records it onto the snapshot — so the page says what
+// the next tick would say as soon as the close arrives
+// (§forgejo/webhook/the-pipeline, §forgejo/observability/the-held-back-view,
+// s-git/maitred#293).
+func TestHeldBack_EventUpdatesTheRowsItDraws(t *testing.T) {
+	eng, api, _, _ := newTestEngine(t)
+	human, _, _ := heldBackForest(t, api)
+	holdBackTickets(api)
+	// The membership edge the close's one blocker read reads through
+	// to name the forest the waited-on object belongs to
+	// (§forgejo/decisions/commissioning).
+	api.deps[human.Number] = append(api.deps[human.Number], *api.issues[51])
+
+	eng.recordForests()
+	if humans, _, err := eng.HeldBackSplit(); err != nil || len(humans) != 1 {
+		t.Fatalf("held_by_humans before the close = %+v, %v, want the one human wait", humans, err)
+	}
+
+	// The human finishes the ticket: o/r#80 closes, and the live rows
+	// say so the way the forge's next read will.
+	api.issues[human.Number].State = "closed"
+	rows := api.blocks[51]
+	for i := range rows {
+		if rows[i].Number == human.Number {
+			rows[i].State = "closed"
+		}
+	}
+
+	eng.HandleEvent(Event{Type: EventIssueClosed, Repo: "o/r", Kind: KindIssue, Number: human.Number, Sender: "alice"})
+
+	humans, stalled, err := eng.HeldBackSplit()
+	if err != nil {
+		t.Fatalf("HeldBackSplit: %v", err)
+	}
+	if len(humans) != 0 {
+		t.Errorf("held_by_humans after the close = %+v, want the honest empty the next tick would say", humans)
+	}
+	if len(stalled) != 1 || stalled[0].Kind != WarningStaleAgenticMerge {
+		t.Errorf("stalled_deliveries = %+v, want the stalled delivery the walk still finds", stalled)
+	}
+	// One record in two shapes: the outcomes row's warning list loses
+	// the same wait in the same moment, under a walked flag the event
+	// path itself set (§forgejo/observability/the-warnings-a-forest-carries).
+	current, _, err := eng.ForestSplit()
+	if err != nil || len(current) != 1 {
+		t.Fatalf("ForestSplit = %+v, %v, want the one current forest", current, err)
+	}
+	if len(current[0].Warnings) != 1 || current[0].Warnings[0].Kind != WarningStaleAgenticMerge {
+		t.Errorf("warnings = %+v, want only the stalled delivery", current[0].Warnings)
+	}
+	if !current[0].WarningsWalked {
+		t.Error("warnings_walked = false after a walk the event path paid, want true")
+	}
+}
+
+// TestHeldBack_EventWalkFailureKeepsTheTickedRows: a warning walk the
+// event path cannot establish is not a walk that found nothing — the
+// row stands as the tick recorded it, the log names the forest, and
+// the sweep stays the backstop, the discipline the drawing's failed
+// read already keeps (§forgejo/webhook/the-pipeline,
+// s-git/maitred#293).
+func TestHeldBack_EventWalkFailureKeepsTheTickedRows(t *testing.T) {
+	var log bytes.Buffer
+	api := newFakeAPI()
+	q := &fakeQueue{api: api}
+	store, err := NewStore(t.TempDir())
+	if err != nil {
+		t.Fatalf("NewStore: %v", err)
+	}
+	eng := NewEngine(api, store, testConfig(), q, slog.New(slog.NewTextHandler(&log, nil)))
+	human, landing, pr := heldBackForest(t, api)
+	holdBackTickets(api)
+	api.deps[landing.Number] = []Issue{*api.issues[51]}
+
+	eng.recordForests()
+	// The next walk's member read breaks: the walk that would have
+	// followed this close cannot be vouched for.
+	api.issueDepsErrOn = map[int]error{
+		human.Number: &APIError{StatusCode: 500, Message: "blockers unread"},
+	}
+
+	eng.HandleEvent(Event{Type: EventIssueClosed, Repo: "o/r", Kind: KindIssue, Number: landing.Number, Sender: "alice"})
+
+	humans, stalled, err := eng.HeldBackSplit()
+	if err != nil {
+		t.Fatalf("HeldBackSplit: %v", err)
+	}
+	if len(humans) != 1 || humans[0].Number != human.Number {
+		t.Errorf("held_by_humans = %+v, want the row as the tick recorded it", humans)
+	}
+	if len(stalled) != 1 || stalled[0].Number != pr.Number {
+		t.Errorf("stalled_deliveries = %+v, want the row as the tick recorded it", stalled)
+	}
+	if !strings.Contains(log.String(), "o/out#51") || !strings.Contains(log.String(), "blockers unread") {
+		t.Errorf("log = %s, want the failed walk naming the forest and the read", log.String())
+	}
+}
+
+// TestHeldBack_EventWalkBudgetSpentLeavesRowsToTheTick: the walk's
+// member reads draw down one read budget per delivery, and a spent
+// budget is one more walk that cannot be established — the row keeps
+// the tick's record, the log names the member the budget broke on,
+// and the sweep is the backstop (§forgejo/webhook/the-pipeline,
+// s-git/maitred#295 review).
+func TestHeldBack_EventWalkBudgetSpentLeavesRowsToTheTick(t *testing.T) {
+	var log bytes.Buffer
+	api := newFakeAPI()
+	q := &fakeQueue{api: api}
+	store, err := NewStore(t.TempDir())
+	if err != nil {
+		t.Fatalf("NewStore: %v", err)
+	}
+	eng := NewEngine(api, store, testConfig(), q, slog.New(slog.NewTextHandler(&log, nil)))
+	human, _, pr := heldBackForest(t, api)
+	holdBackTickets(api)
+
+	eng.recordForests()
+
+	// One unit of budget cannot pay this forest's two waited-on
+	// members: the walk fails at the second, exactly as a read that
+	// could not answer would.
+	budget := 1
+	root := *api.issues[51]
+	eng.redrawForest(&root, "o/out", time.Now(), &budget)
+
+	humans, stalled, err := eng.HeldBackSplit()
+	if err != nil {
+		t.Fatalf("HeldBackSplit: %v", err)
+	}
+	if len(humans) != 1 || humans[0].Number != human.Number {
+		t.Errorf("held_by_humans = %+v, want the row as the tick recorded it", humans)
+	}
+	if len(stalled) != 1 || stalled[0].Number != pr.Number {
+		t.Errorf("stalled_deliveries = %+v, want the row as the tick recorded it", stalled)
+	}
+	if !strings.Contains(log.String(), "forest warnings unwalked") || !strings.Contains(log.String(), "budget is spent") {
+		t.Errorf("log = %s, want the spent budget named as a walk the sweep must re-pay", log.String())
+	}
+}
+
+// TestHeldBack_PastForestPaysNoEventWalk: a finished forest contributes
+// no walked warnings and so nothing to refresh — the event path walks
+// nothing for it, the way the tick walks nothing
+// (§forgejo/observability/the-held-back-view, s-git/maitred#293).
+func TestHeldBack_PastForestPaysNoEventWalk(t *testing.T) {
+	eng, api, _, _ := newTestEngine(t)
+	human, _, _ := heldBackForest(t, api)
+	root, tracker := api.openIssues["out"][0], api.openIssues["out"][1]
+	root.State, tracker.State = "closed", "closed"
+	human.Repository = "o/r"
+	api.openIssues["out"] = []Issue{root, tracker}
+	api.blocks[51] = []Issue{tracker, human}
+	holdBackTickets(api)
+	rootRow := *api.issues[51]
+	api.deps[human.Number] = []Issue{rootRow}
+
+	eng.recordForests()
+
+	api.issues[human.Number].State = "closed"
+	eng.HandleEvent(Event{Type: EventIssueClosed, Repo: "o/r", Kind: KindIssue, Number: human.Number, Sender: "alice"})
+
+	_, past, err := eng.ForestSplit()
+	if err != nil || len(past) != 1 {
+		t.Fatalf("ForestSplit past = %+v, %v, want the one past forest", past, err)
+	}
+	if past[0].WarningsWalked || past[0].heldBack != nil {
+		t.Errorf("past forest = walked %v, waits %+v, want the event path to have walked nothing",
+			past[0].WarningsWalked, past[0].heldBack)
+	}
+}
+
+// TestHeldBack_EventWalkRecordsNothingOnPastRows: the walked flag is
+// the view's promise, not this walk's reading of the graph — when the
+// snapshot's row and the live graph disagree about currency (a root
+// reopened between the tick and the event), the walk runs for the live
+// forest but records nothing onto the row the set reads as past, which
+// keeps its honest unwalked empty (§forgejo/observability/the-warnings-a-forest-carries,
+// s-git/maitred#295 review).
+func TestHeldBack_EventWalkRecordsNothingOnPastRows(t *testing.T) {
+	eng, api, _, _ := newTestEngine(t)
+	human, _, _ := heldBackForest(t, api)
+	root, tracker := api.openIssues["out"][0], api.openIssues["out"][1]
+	root.State, tracker.State = "closed", "closed"
+	human.Repository = "o/r"
+	api.openIssues["out"] = []Issue{root, tracker}
+	api.blocks[51] = []Issue{tracker, human}
+	holdBackTickets(api)
+	api.deps[human.Number] = []Issue{*api.issues[51]}
+
+	// The tick sees a finished forest: its row is past, its empty
+	// unwalked.
+	eng.recordForests()
+
+	// The root reopens — the row has not heard — and an event closes
+	// the forest's remaining member. The live forest is current, so the
+	// drawing step walks it; the row must stay as the tick left it.
+	reopened := *api.issues[51]
+	reopened.State = "open"
+	api.issues[51] = &reopened
+	api.deps[human.Number] = []Issue{reopened}
+	api.issues[human.Number].State = "closed"
+	rows := api.blocks[51]
+	for i := range rows {
+		if rows[i].Number == human.Number {
+			rows[i].State = "closed"
+		}
+	}
+	eng.HandleEvent(Event{Type: EventIssueClosed, Repo: "o/r", Kind: KindIssue, Number: human.Number, Sender: "alice"})
+
+	_, past, err := eng.ForestSplit()
+	if err != nil || len(past) != 1 {
+		t.Fatalf("ForestSplit past = %+v, %v, want the one past forest", past, err)
+	}
+	if past[0].WarningsWalked || past[0].heldBack != nil || len(past[0].Warnings) != 0 {
+		t.Errorf("past forest = walked %v, waits %+v, warnings %+v, want the tick's unwalked record untouched by the event path",
+			past[0].WarningsWalked, past[0].heldBack, past[0].Warnings)
+	}
+}
+
+// TestHeldBack_OlderWalkRecordsNothingOnNewerRow: the walked record
+// carries the instant of the walk that produced it, and a record whose
+// walk started earlier than that is an older observation of the graph —
+// it lands on nothing, where a newer one takes the row
+// (§forgejo/observability/the-warnings-a-forest-carries,
+// s-git/maitred#295 review).
+func TestHeldBack_OlderWalkRecordsNothingOnNewerRow(t *testing.T) {
+	eng, api, _, _ := newTestEngine(t)
+	heldBackForest(t, api)
+	eng.recordForests()
+
+	eng.forestsMu.Lock()
+	row := eng.forestsSnap[0]
+	eng.forestsMu.Unlock()
+
+	// A walk that started before the tick's walk, arriving after it:
+	// the tick's newer record stands.
+	older := []ForestWarning{{Kind: WarningHumanTaskBlocking, Repository: "o/r", Number: 999}}
+	eng.recordForestWarnings(row, row.warningsAt.Add(-time.Minute), older, []HeldBackItem{{ForestWarning: older[0], Labels: []string{}}})
+	eng.forestsMu.Lock()
+	held := eng.forestsSnap[0].Warnings
+	eng.forestsMu.Unlock()
+	if len(held) != len(row.Warnings) {
+		t.Fatalf("warnings = %+v, want the tick's record untouched by an older walk", held)
+	}
+
+	// The same record from a walk that started after the tick's takes
+	// the row: the refusal is the ordering, not the event path.
+	eng.recordForestWarnings(row, row.warningsAt.Add(time.Minute), older, []HeldBackItem{{ForestWarning: older[0], Labels: []string{}}})
+	eng.forestsMu.Lock()
+	held, walked := eng.forestsSnap[0].Warnings, eng.forestsSnap[0].WarningsWalked
+	eng.forestsMu.Unlock()
+	if !walked || len(held) != 1 || held[0].Number != 999 {
+		t.Errorf("warnings = %+v walked %v, want the newer walk's record on the row", held, walked)
+	}
+}
+
+// TestHeldBack_EventWalksOnlyTheForestsItReaches: an event re-pays the
+// walk for the forests its membership and cascade roads name and costs
+// an untouched forest no read, exactly as the drawing step already
+// draws only what it reaches (§forgejo/webhook/the-pipeline,
+// s-git/maitred#293).
+func TestHeldBack_EventWalksOnlyTheForestsItReaches(t *testing.T) {
+	eng, api, _, _ := newTestEngine(t)
+	human, _, _ := heldBackForest(t, api)
+	holdBackTickets(api)
+	api.deps[human.Number] = append(api.deps[human.Number], *api.issues[51])
+
+	// A second forest, reached by no edge of this event.
+	other := warningsMember(90, LabelHumanTask)
+	root2, tracker2 := outcomesRoot(55, "sibling root"), outcomesTracker(75, "sibling tracker")
+	root2.Repository, tracker2.Repository = "o/out", "o/out"
+	api.openIssues["out"] = append(api.openIssues["out"], root2, tracker2)
+	api.blocks[root2.Number] = []Issue{tracker2, other}
+	api.issues[other.Number] = &other
+	api.deps[other.Number] = []Issue{{Number: 82, State: "closed", Repository: "o/r"}}
+
+	eng.recordForests()
+	if humans, _, err := eng.HeldBackSplit(); err != nil || len(humans) != 2 {
+		t.Fatalf("held_by_humans before the close = %+v, %v, want both forests' waits", humans, err)
+	}
+	readsBefore := api.callCount("IssueDependencies:r/90")
+
+	api.issues[human.Number].State = "closed"
+	rows := api.blocks[51]
+	for i := range rows {
+		if rows[i].Number == human.Number {
+			rows[i].State = "closed"
+		}
+	}
+	eng.HandleEvent(Event{Type: EventIssueClosed, Repo: "o/r", Kind: KindIssue, Number: human.Number, Sender: "alice"})
+
+	humans, _, err := eng.HeldBackSplit()
+	if err != nil {
+		t.Fatalf("HeldBackSplit: %v", err)
+	}
+	if len(humans) != 1 || humans[0].Number != other.Number {
+		t.Errorf("held_by_humans after the close = %+v, want the untouched forest's wait alone", humans)
+	}
+	if n := api.callCount("IssueDependencies:r/90") - readsBefore; n != 0 {
+		t.Errorf("the event cost the untouched forest %d member read(s), want none", n)
+	}
 }

@@ -107,6 +107,14 @@ type Forest struct {
 	// second shape rides to the outcomes endpoint's readers for no
 	// reason the brief pays for.
 	heldBack []HeldBackItem
+	// warningsAt is the walked record's own instant, the instant the
+	// walk that produced it started: what ChartRevisited is to the
+	// picture pair, for the waits. It is the ordering bookkeeping
+	// behind WarningsWalked — a record whose walk started before the
+	// instant the row already carries is an older observation of the
+	// graph and lands on nothing — so it is unexported, no payload
+	// field, like heldBack (§forgejo/observability/the-warnings-a-forest-carries).
+	warningsAt time.Time
 }
 
 // The view draws rather than scrapes: the picture fields are filled by the
@@ -306,22 +314,15 @@ func trackerBlockedBy(blocked []Issue, rootRepo string) *ForestIssue {
 	return nil
 }
 
-// recordForestPicture lands one forest's drawing on the recorded set, so an
-// event-path redraw reaches the outcomes payload as well as the tracker's block
-// and the two sinks of one forest never state two drawings
-// (§forgejo/reconciliation/the-tracker-block, s-git/maitred#274). It is
-// recordForestCharts' single-forest twin and shares its discipline: the pair is
-// written together, the set is replaced whole rather than mutated in place, and
-// the forest is addressed by the store's own forest key — the root it grew from
-// (keyOf, §forgejo/state/forest-digest).
-//
-// A forest the recorded set does not hold is left out, not invented: the set is
-// what a sweep's enumeration vouches for, and a row no enumeration named is a row
-// the view would publish without knowing what else stands beside it
-// (§forgejo/observability/the-outcomes-view). The block such an event draws still
-// lands, and the payload carries the forest from the next tick's head.
-func (e *Engine) recordForestPicture(forest Forest, source string, at time.Time) {
-	stamp := stampAt(at, e.cfg.ChartLocation())
+// updateRecordedForest is the recorded set's one single-row update: it finds
+// forest's row by the store's own forest key — the root it grew from (keyOf,
+// §forgejo/state/forest-digest) — and when set accepts that row, replaces the
+// set whole with set's change applied to it and every other row standing as it
+// was: the same copy-whole discipline the tick's head writes keep
+// (§forgejo/reconciliation/the-tracker-block). It reports whether the set held a
+// row at all; a set with no row for the forest records nothing, and naming that
+// silence in the log is each caller's sentence in its own words.
+func (e *Engine) updateRecordedForest(forest Forest, set func(*Forest) bool) bool {
 	e.forestsMu.Lock()
 	defer e.forestsMu.Unlock()
 	for i, row := range e.forestsSnap {
@@ -330,12 +331,74 @@ func (e *Engine) recordForestPicture(forest Forest, source string, at time.Time)
 		}
 		updated := make([]Forest, len(e.forestsSnap))
 		copy(updated, e.forestsSnap)
-		updated[i].Chart, updated[i].ChartRevisited = source, stamp
-		e.forestsSnap = updated
-		return
+		if set(&updated[i]) {
+			e.forestsSnap = updated
+		}
+		return true
 	}
-	e.log.Debug("outcomes: the recorded forest set holds no row to record this drawing onto; the tick's head records it",
-		"forest", forestRef(forest.Repository, forest.Root.Number))
+	return false
+}
+
+// recordForestPicture lands one forest's drawing on the recorded set, so an
+// event-path redraw reaches the outcomes payload as well as the tracker's block
+// and the two sinks of one forest never state two drawings
+// (§forgejo/reconciliation/the-tracker-block, s-git/maitred#274). It is
+// recordForestCharts' single-forest twin and shares its discipline: the pair is
+// written together, the set is replaced whole rather than mutated in place
+// (updateRecordedForest).
+//
+// A forest the recorded set does not hold is left out, not invented: the set is
+// what a sweep's enumeration vouches for, and a row no enumeration named is a row
+// the view would publish without knowing what else stands beside it
+// (§forgejo/observability/the-outcomes-view). The block such an event draws still
+// lands, and the payload carries the forest from the next tick's head.
+func (e *Engine) recordForestPicture(forest Forest, source string, at time.Time) {
+	stamp := stampAt(at, e.cfg.ChartLocation())
+	if !e.updateRecordedForest(forest, func(row *Forest) bool {
+		row.Chart, row.ChartRevisited = source, stamp
+		return true
+	}) {
+		e.log.Debug("outcomes: the recorded forest set holds no row to record this drawing onto; the tick's head records it",
+			"forest", forestRef(forest.Repository, forest.Root.Number))
+	}
+}
+
+// recordForestWarnings lands one forest's walked waits on the recorded
+// set — the warnings and the held-back rows are one record in two
+// shapes, so they travel together onto the row and neither can exist
+// there without the other (§forgejo/observability/the-warnings-a-forest-carries,
+// §forgejo/observability/the-held-back-view). It is the event path's
+// recording of the same walk the tick records inside enumerateForests,
+// and it keeps whatever else the row already carries: refreshing the
+// waits erases no drawing (updateRecordedForest). WarningsWalked rides
+// true — the walk ran, whatever it found — on current rows alone: a row
+// the set reads as past keeps its false, because that flag's promise is
+// the view's, not this walk's reading of the graph. at is the moment
+// this walk started; a record older than the walk the row already
+// carries lands on nothing, so the flag states the newest observation
+// either path paid for. A set holding no row for this forest records
+// nothing: only a forest no enumeration has named yet has no row, and
+// the tick's head records that row (the same absence recordForestPicture
+// states there).
+func (e *Engine) recordForestWarnings(forest Forest, at time.Time, warnings []ForestWarning, held []HeldBackItem) {
+	ref := forestRef(forest.Repository, forest.Root.Number)
+	if !e.updateRecordedForest(forest, func(row *Forest) bool {
+		if !forestIsCurrent(*row) {
+			e.log.Debug("outcomes: the recorded row keeps this forest past; walked waits land on current rows alone",
+				"forest", ref)
+			return false
+		}
+		if !at.After(row.warningsAt) {
+			e.log.Debug("outcomes: the row already carries this walk or a newer one; the older observation records nothing",
+				"forest", ref)
+			return false
+		}
+		row.Warnings, row.heldBack, row.WarningsWalked, row.warningsAt = warnings, held, true, at
+		return true
+	}) {
+		e.log.Debug("outcomes: the recorded forest set holds no row to record these waits onto; the tick's head records it",
+			"forest", ref)
+	}
 }
 
 // forestIssue slims an issue to its row in the view. The row names the
@@ -415,6 +478,12 @@ func (e *Engine) enumerateForests() ([]Forest, error) {
 	if err != nil {
 		return nil, fmt.Errorf("forgejo: outcomes: scope of the outcomes repositories: %w", err)
 	}
+	// One clock read for the enumeration's walks: the instant the walked
+	// records below vouch for, the same single reading a tick's drawings
+	// stand under (§forgejo/config/tracker-chart). A walk recorded after
+	// this enumeration started is the newer observation the snapshot
+	// keeps (§forgejo/observability/the-warnings-a-forest-carries).
+	walkedAt := time.Now()
 	forests := []Forest{}
 	for _, entered := range repos {
 		owner, name := splitRepo(entered)
@@ -464,13 +533,17 @@ func (e *Engine) enumerateForests() ([]Forest, error) {
 			// held-back rows are the same record in the other shape
 			// (§forgejo/observability/the-held-back-view).
 			if forestIsCurrent(forest) {
-				warnings, held, err := e.forestWarnings(issue, root.Repository, blocked)
+				// The tick's walk stands on the sweep's schedule, not a
+				// delivery's, so it carries no read budget
+				// (§forgejo/webhook/the-pipeline).
+				warnings, held, err := e.forestWarnings(issue, root.Repository, blocked, nil)
 				if err != nil {
 					return nil, fmt.Errorf("forgejo: outcomes: warnings of forest %s#%d: %w", root.Repository, issue.Number, err)
 				}
 				forest.Warnings = warnings
 				forest.heldBack = held
 				forest.WarningsWalked = true
+				forest.warningsAt = walkedAt
 			} else {
 				forest.Warnings = []ForestWarning{}
 			}

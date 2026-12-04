@@ -618,7 +618,25 @@ Both kinds are found by walking the members along the root's membership
 edges — the one `IssueBlocks` hop out of the root the forest already is,
 read the way the digest reads it (§forgejo/decisions/commissioning,
 §forgejo/decisions/actionable-state-digest) — on the sweep's tick with
-the enumeration, so the request path still costs no forge read. The test
+the enumeration, and again for every current forest the event path's
+drawing step draws, each walk recording onto that forest's row of the
+snapshot (§forgejo/webhook/the-pipeline, §forgejo/observability/the-outcomes-view).
+A record lands on current rows alone — a row the set reads as past keeps
+its false flag even when the live graph disagrees with the row — and
+never over a newer one: each row carries the instant of the walk that
+produced its record, and an older observation records nothing, so the
+flag states the newest walk either path paid. Closing a waited-on object
+then updates both views inside the delivery
+that carried the close rather than at the next tick
+(s-git/maitred#293), and the request path still costs no forge read
+either way. The member reads these event-path walks pay draw down one
+read budget per delivery, the way
+§forgejo/decisions/unblock-cascade prices the cascade walk's graph
+reads, so a delivery reads the members its own graph names and no more.
+A walk the event path cannot establish leaves the row as
+the tick recorded it, names the forest and the failed read in the log,
+and the sweep's walk stays the backstop that makes the row true — the
+same discipline the drawing's failed read keeps. The test
 is against the clock, never against a watermark: the question is how long
 a human has been unnecessary, not whether the engine has acted
 (§forgejo/state/watermark).
@@ -640,7 +658,8 @@ loop charges, distinct objects the way that loop deduplicates them, so a
 delivery whose graph reaches past the budget costs no blocker read and asserts
 no wait: which rows the hop reads is graph state an author chooses, and where
 the merge path pays one read per row the delivery states, the walk — which
-pays the same hop on every tick, for every stalled delivery — will not pay past
+pays the same hop on every tick, and on every delivery that re-pays it, for
+every stalled delivery — will not pay past
 the count (§forgejo/webhook/re-fetch). The listing the screen reads is the
 listing the assembly pays: the screened rows are handed to the gate's own
 assembly rather than the hop being read a second time inside it, so one
@@ -724,9 +743,12 @@ The two questions are answered by the same walk that answers the forest
 warnings and no second definition of either wait exists: a wait that
 warns a forest is a held-back row, and the other way round, so a change
 to the merge gate or the human-task reading updates both views from one
-place. The rows are recorded onto the forest snapshot by that walk; a
-held-back object that two forests name is one row, because one object
-held back twice holds the organisation back once. Past forests
+place. The rows are recorded onto the forest snapshot by that walk,
+paid per forest by the sweep tick and re-paid by the event path for
+each current forest its drawing step reaches
+(§forgejo/webhook/the-pipeline, s-git/maitred#293); a held-back object
+that two forests name is one row, because one object held back twice
+holds the organisation back once. Past forests
 contribute no rows, as they contribute no walked warnings
 (§forgejo/observability/the-outcomes-view).
 
