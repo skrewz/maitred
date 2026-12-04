@@ -355,6 +355,48 @@ func TestHeldBack_EventWalkFailureKeepsTheTickedRows(t *testing.T) {
 	}
 }
 
+// TestHeldBack_EventWalkBudgetSpentLeavesRowsToTheTick: the walk's
+// member reads draw down one read budget per delivery, and a spent
+// budget is one more walk that cannot be established — the row keeps
+// the tick's record, the log names the member the budget broke on,
+// and the sweep is the backstop (§forgejo/webhook/the-pipeline,
+// s-git/maitred#295 review).
+func TestHeldBack_EventWalkBudgetSpentLeavesRowsToTheTick(t *testing.T) {
+	var log bytes.Buffer
+	api := newFakeAPI()
+	q := &fakeQueue{api: api}
+	store, err := NewStore(t.TempDir())
+	if err != nil {
+		t.Fatalf("NewStore: %v", err)
+	}
+	eng := NewEngine(api, store, testConfig(), q, slog.New(slog.NewTextHandler(&log, nil)))
+	human, _, pr := heldBackForest(t, api)
+	holdBackTickets(api)
+
+	eng.recordForests()
+
+	// One unit of budget cannot pay this forest's two waited-on
+	// members: the walk fails at the second, exactly as a read that
+	// could not answer would.
+	budget := 1
+	root := *api.issues[51]
+	eng.redrawForest(&root, "o/out", time.Now(), &budget)
+
+	humans, stalled, err := eng.HeldBackSplit()
+	if err != nil {
+		t.Fatalf("HeldBackSplit: %v", err)
+	}
+	if len(humans) != 1 || humans[0].Number != human.Number {
+		t.Errorf("held_by_humans = %+v, want the row as the tick recorded it", humans)
+	}
+	if len(stalled) != 1 || stalled[0].Number != pr.Number {
+		t.Errorf("stalled_deliveries = %+v, want the row as the tick recorded it", stalled)
+	}
+	if !strings.Contains(log.String(), "forest warnings unwalked") || !strings.Contains(log.String(), "budget is spent") {
+		t.Errorf("log = %s, want the spent budget named as a walk the sweep must re-pay", log.String())
+	}
+}
+
 // TestHeldBack_PastForestPaysNoEventWalk: a finished forest contributes
 // no walked warnings and so nothing to refresh — the event path walks
 // nothing for it, the way the tick walks nothing

@@ -120,7 +120,14 @@ type HeldBackItem struct {
 // past the read budget — are settled before the read or hold their warning
 // back, so what is left to fail is a read the engine should have been able
 // to pay and could not.
-func (e *Engine) forestWarnings(root *Issue, rootRepo string, blocked []Issue) ([]ForestWarning, []HeldBackItem, error) {
+//
+// budget is the per-delivery read budget maxEventWalkReads spells out: each
+// member the walk reads into charges one unit beside its own reads, and a
+// spent budget fails the walk as a read that could not answer does — the
+// caller keeps the record it has rather than half a walk. A nil budget says
+// the walk stands on the sweep's schedule, not a delivery's, and is charged
+// nothing (§forgejo/webhook/the-pipeline).
+func (e *Engine) forestWarnings(root *Issue, rootRepo string, blocked []Issue, budget *int) ([]ForestWarning, []HeldBackItem, error) {
 	warnings := []ForestWarning{}
 	held := []HeldBackItem{}
 	seen := map[string]bool{}
@@ -181,6 +188,14 @@ func (e *Engine) forestWarnings(root *Issue, rootRepo string, blocked []Issue) (
 				"forest", rootRepo+"#"+strconv.Itoa(root.Number),
 				"member", repo+"#"+strconv.Itoa(member.Number))
 			continue
+		}
+		// A member that can wait spends its one unit of the delivery's
+		// budget beside the reads it buys: the walk's fan-out is the
+		// multiplier the graph draws rather than the event, so on the
+		// delivery path it is priced the way every other deep read here
+		// is (§forgejo/webhook/the-pipeline).
+		if err := chargeRead(budget, repo, member.Number); err != nil {
+			return nil, nil, err
 		}
 		if claimed {
 			// A human task waits on the member's own work orders —

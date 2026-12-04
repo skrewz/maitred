@@ -533,7 +533,10 @@ func (e *Engine) enumerateForests() ([]Forest, error) {
 			// held-back rows are the same record in the other shape
 			// (§forgejo/observability/the-held-back-view).
 			if forestIsCurrent(forest) {
-				warnings, held, err := e.forestWarnings(issue, root.Repository, blocked)
+				// The tick's walk stands on the sweep's schedule, not a
+				// delivery's, so it carries no read budget
+				// (§forgejo/webhook/the-pipeline).
+				warnings, held, err := e.forestWarnings(issue, root.Repository, blocked, nil)
 				if err != nil {
 					return nil, fmt.Errorf("forgejo: outcomes: warnings of forest %s#%d: %w", root.Repository, issue.Number, err)
 				}

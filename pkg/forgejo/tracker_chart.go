@@ -151,13 +151,17 @@ func (e *Engine) redrawForestsOnEvent(ev Event, st State, d Decision, admitted s
 	// every forest an event draws states the same instant in both sinks
 	// (§forgejo/config/tracker-chart).
 	at := time.Now()
+	// One budget for the delivery's warning walks, spent across every
+	// forest the drawing reaches: an event that wakes several forests
+	// pays one bound, not one each (§forgejo/webhook/the-pipeline).
+	budget := maxEventWalkReads
 	var roots []Issue
 	if ev.Kind == KindIssue && ev.Type != EventReconcile {
 		roots = e.forestRoots(ev, st)
 	}
 	roots = append(roots, e.cascadeRoots(d, admitted, roots)...)
 	for i := range roots {
-		e.redrawForest(&roots[i], admitted, at)
+		e.redrawForest(&roots[i], admitted, at, &budget)
 	}
 }
 
@@ -301,7 +305,9 @@ func rootsOf(rows []Issue, home string) []Issue {
 // admitted through — the one whose admission the pipeline established, and the
 // fallback for a row that names none of its own (§forgejo/client/operations) —
 // or the empty string where the pass established none, which admits nothing and
-// leaves every repository to be named by a role in its own right.
+// leaves every repository to be named by a role in its own right. budget is
+// this event's per-delivery read budget, spent by the warning walk this step
+// pays (§forgejo/webhook/the-pipeline).
 //
 // A root that gates no tracker is a forest with no region to land in, said at
 // `Debug` the way the tick says it and walking nothing for the same reason; a
@@ -310,7 +316,7 @@ func rootsOf(rows []Issue, home string) []Issue {
 // that failed records nothing of the picture and a walk that failed nothing of
 // the waits: what both sinks hold keeps the stamp it was made under, and the
 // sweep draws and re-walks the forest again.
-func (e *Engine) redrawForest(root *Issue, foundIn string, at time.Time) {
+func (e *Engine) redrawForest(root *Issue, foundIn string, at time.Time, budget *int) {
 	rootRef := forestRef(root.Repository, root.Number)
 	admits, err := e.remitAdmits(root.Repository, foundIn)
 	if err != nil {
@@ -348,7 +354,7 @@ func (e *Engine) redrawForest(root *Issue, foundIn string, at time.Time) {
 	// the discipline for a walk that cannot be established.
 	current := forestIsCurrent(forest)
 	if current {
-		warnings, held, err := e.forestWarnings(root, root.Repository, blocked)
+		warnings, held, err := e.forestWarnings(root, root.Repository, blocked, budget)
 		if err != nil {
 			e.log.Warn("redraw: forest warnings unwalked; the sweep walks this forest",
 				"root", rootRef, "error", err)

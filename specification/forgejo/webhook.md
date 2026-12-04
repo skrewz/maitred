@@ -171,7 +171,10 @@ On each `POST`:
    the delivery ends rather than as it stood at the last tick
    (s-git/maitred#293). A walk that fails leaves the row as the tick recorded
    it, names the forest in the log, and stands backstopped by the sweep, as the
-   drawing does. Every forest whose `wrap-up` the cascade at step 7 dispatched
+   drawing does; its member reads draw down one read budget for the whole
+   delivery, the way the cascade at step 7 draws down its graph-read budget, so
+   a spent budget is one more walk that cannot be established
+   (§forgejo/decisions/unblock-cascade). Every forest whose `wrap-up` the cascade at step 7 dispatched
    is drawn too, whether or not the event's object belongs to it —
    the wrap-up dispatching is the sign that graph moved, and the forest the
    cascade reaches past the object is otherwise left the picture its last tick

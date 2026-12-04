@@ -1228,6 +1228,18 @@ func prAutoClosesIssue(body, prRepo, issueRepo string, issueNumber int) bool {
 // (§forgejo/webhook/re-fetch).
 const maxCascadeWalkReads = 64
 
+// maxEventWalkReads bounds one delivery's warning walks: the member
+// reads they pay, across every forest the drawing step reaches, draw
+// down this one budget — the same shape as maxCascadeWalkReads bounds
+// the cascade's graph walk. The walk is the fan-out that scales with
+// the graph rather than with the event — members come from blocking
+// edges, ordinary issue data any contributor can draw — so every
+// other deep read this step pays is already priced and the walk is
+// now the last of them. A spent budget is one more walk that cannot
+// be established: the row keeps the tick's record and the sweep is the
+// backstop (§forgejo/webhook/the-pipeline, s-git/maitred#295).
+const maxEventWalkReads = 64
+
 // errCascadeWalkBudget marks the failure of a walk that reached
 // maxCascadeWalkReads before reaching the end of the graph. chargeRead
 // wraps it in the name of the read that could not be paid for.
@@ -1248,10 +1260,15 @@ func (e *Engine) graphNode(issue *Issue) (*IssueNode, error) {
 // repo#num, failing the walk when the budget is already spent: the read
 // that could not be paid for names itself in the error, so the hold-off
 // the caller logs says which part of the graph went unread
-// (§forgejo/decisions/unblock-cascade).
+// (§forgejo/decisions/unblock-cascade). A nil budget is a walk bounded
+// by the sweep's schedule rather than by a delivery — the tick's
+// warning walk — and pays nothing.
 func chargeRead(budget *int, repo string, num int) error {
+	if budget == nil {
+		return nil
+	}
 	if *budget == 0 {
-		return fmt.Errorf("cascade walk of %s#%d: %w", repo, num, errCascadeWalkBudget)
+		return fmt.Errorf("walk of %s#%d: %w", repo, num, errCascadeWalkBudget)
 	}
 	*budget--
 	return nil

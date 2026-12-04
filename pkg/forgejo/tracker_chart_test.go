@@ -1811,7 +1811,7 @@ func TestRedrawUnknownScopeFailsClosed(t *testing.T) {
 	root := chartRoot()
 	root.Repository = "o/work" // a second repository, so the answer is a scope lookup
 
-	eng.redrawForest(&root, "o/out", time.Now())
+	eng.redrawForest(&root, "o/out", time.Now(), nil)
 
 	if got := api.writeCount(); got != 0 {
 		t.Errorf("wrote %d issues, want none while the scope is unknown", got)
@@ -1860,7 +1860,7 @@ func TestRedrawOfAFinishedForestDrawsNothing(t *testing.T) {
 	api.issues[1], api.issues[2] = &root, &tracker
 	api.blocks[1][0] = tracker // the pairing reads the finished tracker as finished
 
-	eng.redrawForest(&root, "o/out", time.Now())
+	eng.redrawForest(&root, "o/out", time.Now(), nil)
 	if got := api.writeCount(); got != 0 {
 		t.Errorf("wrote %d issues, want none: the forest is finished", got)
 	}
@@ -1976,7 +1976,7 @@ func TestRedrawNamesWhichAbsenceItFound(t *testing.T) {
 			tt.wire(api)
 			root := chartRoot()
 
-			eng.redrawForest(&root, "o/out", time.Now())
+			eng.redrawForest(&root, "o/out", time.Now(), nil)
 
 			if got := api.writeCount(); got != 0 {
 				t.Errorf("wrote %d issues, want none: no tracker is no region to draw into", got)
