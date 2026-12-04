@@ -162,8 +162,17 @@ On each `POST`:
    has that forest's drawing redrawn — the tracker's current-state block and the
    outcomes view's picture pair, one drawing feeding both sinks
    (§forgejo/reconciliation/the-tracker-block, §forgejo/observability/the-outcomes-view,
-   s-git/maitred#274). Every forest whose `wrap-up` the cascade at step 7
-   dispatched is drawn too, whether or not the event's object belongs to it —
+   s-git/maitred#274). The same reach re-pays that forest's warning walk: for
+   every current forest this step reaches, the waits are walked again and
+   recorded onto the forest's row of the snapshot, so the outcomes view's
+   warnings and the held-back view's rows — one record in two shapes
+   (§forgejo/observability/the-warnings-a-forest-carries,
+   §forgejo/observability/the-held-back-view) — say the graph as it stands when
+   the delivery ends rather than as it stood at the last tick
+   (s-git/maitred#293). A walk that fails leaves the row as the tick recorded
+   it, names the forest in the log, and stands backstopped by the sweep, as the
+   drawing does. Every forest whose `wrap-up` the cascade at step 7 dispatched
+   is drawn too, whether or not the event's object belongs to it —
    the wrap-up dispatching is the sign that graph moved, and the forest the
    cascade reaches past the object is otherwise left the picture its last tick
    drew (§forgejo/decisions/unblock-cascade, s-git/maitred#232). The tracker whose

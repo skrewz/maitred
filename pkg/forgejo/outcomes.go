@@ -338,6 +338,38 @@ func (e *Engine) recordForestPicture(forest Forest, source string, at time.Time)
 		"forest", forestRef(forest.Repository, forest.Root.Number))
 }
 
+// recordForestWarnings lands one forest's walked waits on the recorded
+// set — the warnings and the held-back rows are one record in two
+// shapes, so they travel together onto the row and neither can exist
+// there without the other (§forgejo/observability/the-warnings-a-forest-carries,
+// §forgejo/observability/the-held-back-view). It is the event path's
+// recording of the same walk the tick records inside enumerateForests,
+// and it keeps the picture the row already carries: a refresh of the
+// waits erases no drawing, the same copy-whole discipline as
+// recordForestPicture (§forgejo/reconciliation/the-tracker-block).
+// WarningsWalked rides true — the walk ran, whatever it found — and a
+// set with no row for this forest records nothing: the forest is
+// either past or new to the engine, and the tick's head records the
+// row either way (recordForestPicture's absence, stated there).
+func (e *Engine) recordForestWarnings(forest *Forest, warnings []ForestWarning, held []HeldBackItem) {
+	e.forestsMu.Lock()
+	defer e.forestsMu.Unlock()
+	for i, row := range e.forestsSnap {
+		if keyOf(row) != keyOf(*forest) {
+			continue
+		}
+		updated := make([]Forest, len(e.forestsSnap))
+		copy(updated, e.forestsSnap)
+		updated[i].Warnings = warnings
+		updated[i].heldBack = held
+		updated[i].WarningsWalked = true
+		e.forestsSnap = updated
+		return
+	}
+	e.log.Debug("outcomes: the recorded forest set holds no row to record these waits onto; the tick's head records it",
+		"forest", forestRef(forest.Repository, forest.Root.Number))
+}
+
 // forestIssue slims an issue to its row in the view. The row names the
 // repository the issue's own read carries — the forge's listing
 // spelling — and falls back to the address the caller supplies when a

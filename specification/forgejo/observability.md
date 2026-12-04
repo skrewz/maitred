@@ -618,7 +618,16 @@ Both kinds are found by walking the members along the root's membership
 edges — the one `IssueBlocks` hop out of the root the forest already is,
 read the way the digest reads it (§forgejo/decisions/commissioning,
 §forgejo/decisions/actionable-state-digest) — on the sweep's tick with
-the enumeration, so the request path still costs no forge read. The test
+the enumeration, and again for every current forest the event path's
+drawing step reaches, each walk recording onto that forest's row of the
+snapshot (§forgejo/webhook/the-pipeline, §forgejo/observability/the-outcomes-view):
+closing a waited-on object then updates both views inside the delivery
+that carried the close rather than at the next tick
+(s-git/maitred#293), and the request path still costs no forge read
+either way. A walk the event path cannot establish leaves the row as
+the tick recorded it, names the forest and the failed read in the log,
+and the sweep's walk stays the backstop that makes the row true — the
+same discipline the drawing's failed read keeps. The test
 is against the clock, never against a watermark: the question is how long
 a human has been unnecessary, not whether the engine has acted
 (§forgejo/state/watermark).
@@ -724,9 +733,12 @@ The two questions are answered by the same walk that answers the forest
 warnings and no second definition of either wait exists: a wait that
 warns a forest is a held-back row, and the other way round, so a change
 to the merge gate or the human-task reading updates both views from one
-place. The rows are recorded onto the forest snapshot by that walk; a
-held-back object that two forests name is one row, because one object
-held back twice holds the organisation back once. Past forests
+place. The rows are recorded onto the forest snapshot by that walk,
+paid per forest by the sweep tick and re-paid by the event path for
+each current forest its drawing step reaches
+(§forgejo/webhook/the-pipeline, s-git/maitred#293); a held-back object
+that two forests name is one row, because one object held back twice
+holds the organisation back once. Past forests
 contribute no rows, as they contribute no walked warnings
 (§forgejo/observability/the-outcomes-view).
 
