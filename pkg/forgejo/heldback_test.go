@@ -386,6 +386,91 @@ func TestHeldBack_PastForestPaysNoEventWalk(t *testing.T) {
 	}
 }
 
+// TestHeldBack_EventWalkRecordsNothingOnPastRows: the walked flag is
+// the view's promise, not this walk's reading of the graph — when the
+// snapshot's row and the live graph disagree about currency (a root
+// reopened between the tick and the event), the walk runs for the live
+// forest but records nothing onto the row the set reads as past, which
+// keeps its honest unwalked empty (§forgejo/observability/the-warnings-a-forest-carries,
+// s-git/maitred#295 review).
+func TestHeldBack_EventWalkRecordsNothingOnPastRows(t *testing.T) {
+	eng, api, _, _ := newTestEngine(t)
+	human, _, _ := heldBackForest(t, api)
+	root, tracker := api.openIssues["out"][0], api.openIssues["out"][1]
+	root.State, tracker.State = "closed", "closed"
+	human.Repository = "o/r"
+	api.openIssues["out"] = []Issue{root, tracker}
+	api.blocks[51] = []Issue{tracker, human}
+	holdBackTickets(api)
+	api.deps[human.Number] = []Issue{*api.issues[51]}
+
+	// The tick sees a finished forest: its row is past, its empty
+	// unwalked.
+	eng.recordForests()
+
+	// The root reopens — the row has not heard — and an event closes
+	// the forest's remaining member. The live forest is current, so the
+	// drawing step walks it; the row must stay as the tick left it.
+	reopened := *api.issues[51]
+	reopened.State = "open"
+	api.issues[51] = &reopened
+	api.deps[human.Number] = []Issue{reopened}
+	api.issues[human.Number].State = "closed"
+	rows := api.blocks[51]
+	for i := range rows {
+		if rows[i].Number == human.Number {
+			rows[i].State = "closed"
+		}
+	}
+	eng.HandleEvent(Event{Type: EventIssueClosed, Repo: "o/r", Kind: KindIssue, Number: human.Number, Sender: "alice"})
+
+	_, past, err := eng.ForestSplit()
+	if err != nil || len(past) != 1 {
+		t.Fatalf("ForestSplit past = %+v, %v, want the one past forest", past, err)
+	}
+	if past[0].WarningsWalked || past[0].heldBack != nil || len(past[0].Warnings) != 0 {
+		t.Errorf("past forest = walked %v, waits %+v, warnings %+v, want the tick's unwalked record untouched by the event path",
+			past[0].WarningsWalked, past[0].heldBack, past[0].Warnings)
+	}
+}
+
+// TestHeldBack_OlderWalkRecordsNothingOnNewerRow: the walked record
+// carries the instant of the walk that produced it, and a record whose
+// walk started earlier than that is an older observation of the graph —
+// it lands on nothing, where a newer one takes the row
+// (§forgejo/observability/the-warnings-a-forest-carries,
+// s-git/maitred#295 review).
+func TestHeldBack_OlderWalkRecordsNothingOnNewerRow(t *testing.T) {
+	eng, api, _, _ := newTestEngine(t)
+	heldBackForest(t, api)
+	eng.recordForests()
+
+	eng.forestsMu.Lock()
+	row := eng.forestsSnap[0]
+	eng.forestsMu.Unlock()
+
+	// A walk that started before the tick's walk, arriving after it:
+	// the tick's newer record stands.
+	older := []ForestWarning{{Kind: WarningHumanTaskBlocking, Repository: "o/r", Number: 999}}
+	eng.recordForestWarnings(row, row.warningsAt.Add(-time.Minute), older, []HeldBackItem{{ForestWarning: older[0], Labels: []string{}}})
+	eng.forestsMu.Lock()
+	held := eng.forestsSnap[0].Warnings
+	eng.forestsMu.Unlock()
+	if len(held) != len(row.Warnings) {
+		t.Fatalf("warnings = %+v, want the tick's record untouched by an older walk", held)
+	}
+
+	// The same record from a walk that started after the tick's takes
+	// the row: the refusal is the ordering, not the event path.
+	eng.recordForestWarnings(row, row.warningsAt.Add(time.Minute), older, []HeldBackItem{{ForestWarning: older[0], Labels: []string{}}})
+	eng.forestsMu.Lock()
+	held, walked := eng.forestsSnap[0].Warnings, eng.forestsSnap[0].WarningsWalked
+	eng.forestsMu.Unlock()
+	if !walked || len(held) != 1 || held[0].Number != 999 {
+		t.Errorf("warnings = %+v walked %v, want the newer walk's record on the row", held, walked)
+	}
+}
+
 // TestHeldBack_EventWalksOnlyTheForestsItReaches: an event re-pays the
 // walk for the forests its membership and cascade roads name and costs
 // an untouched forest no read, exactly as the drawing step already

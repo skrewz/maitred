@@ -107,6 +107,14 @@ type Forest struct {
 	// second shape rides to the outcomes endpoint's readers for no
 	// reason the brief pays for.
 	heldBack []HeldBackItem
+	// warningsAt is the walked record's own instant, the instant the
+	// walk that produced it started: what ChartRevisited is to the
+	// picture pair, for the waits. It is the ordering bookkeeping
+	// behind WarningsWalked — a record whose walk started before the
+	// instant the row already carries is an older observation of the
+	// graph and lands on nothing — so it is unexported, no payload
+	// field, like heldBack (§forgejo/observability/the-warnings-a-forest-carries).
+	warningsAt time.Time
 }
 
 // The view draws rather than scrapes: the picture fields are filled by the
@@ -363,17 +371,33 @@ func (e *Engine) recordForestPicture(forest Forest, source string, at time.Time)
 // recording of the same walk the tick records inside enumerateForests,
 // and it keeps whatever else the row already carries: refreshing the
 // waits erases no drawing (updateRecordedForest). WarningsWalked rides
-// true — the walk ran, whatever it found — and a set holding no row for
-// this forest records nothing: only a forest no enumeration has named
-// yet has no row, and the tick's head records that row (the same
-// absence recordForestPicture states there).
-func (e *Engine) recordForestWarnings(forest Forest, warnings []ForestWarning, held []HeldBackItem) {
+// true — the walk ran, whatever it found — on current rows alone: a row
+// the set reads as past keeps its false, because that flag's promise is
+// the view's, not this walk's reading of the graph. at is the moment
+// this walk started; a record older than the walk the row already
+// carries lands on nothing, so the flag states the newest observation
+// either path paid for. A set holding no row for this forest records
+// nothing: only a forest no enumeration has named yet has no row, and
+// the tick's head records that row (the same absence recordForestPicture
+// states there).
+func (e *Engine) recordForestWarnings(forest Forest, at time.Time, warnings []ForestWarning, held []HeldBackItem) {
+	ref := forestRef(forest.Repository, forest.Root.Number)
 	if !e.updateRecordedForest(forest, func(row *Forest) bool {
-		row.Warnings, row.heldBack, row.WarningsWalked = warnings, held, true
+		if !forestIsCurrent(*row) {
+			e.log.Debug("outcomes: the recorded row keeps this forest past; walked waits land on current rows alone",
+				"forest", ref)
+			return false
+		}
+		if !at.After(row.warningsAt) {
+			e.log.Debug("outcomes: the row already carries this walk or a newer one; the older observation records nothing",
+				"forest", ref)
+			return false
+		}
+		row.Warnings, row.heldBack, row.WarningsWalked, row.warningsAt = warnings, held, true, at
 		return true
 	}) {
 		e.log.Debug("outcomes: the recorded forest set holds no row to record these waits onto; the tick's head records it",
-			"forest", forestRef(forest.Repository, forest.Root.Number))
+			"forest", ref)
 	}
 }
 
@@ -454,6 +478,12 @@ func (e *Engine) enumerateForests() ([]Forest, error) {
 	if err != nil {
 		return nil, fmt.Errorf("forgejo: outcomes: scope of the outcomes repositories: %w", err)
 	}
+	// One clock read for the enumeration's walks: the instant the walked
+	// records below vouch for, the same single reading a tick's drawings
+	// stand under (§forgejo/config/tracker-chart). A walk recorded after
+	// this enumeration started is the newer observation the snapshot
+	// keeps (§forgejo/observability/the-warnings-a-forest-carries).
+	walkedAt := time.Now()
 	forests := []Forest{}
 	for _, entered := range repos {
 		owner, name := splitRepo(entered)
@@ -510,6 +540,7 @@ func (e *Engine) enumerateForests() ([]Forest, error) {
 				forest.Warnings = warnings
 				forest.heldBack = held
 				forest.WarningsWalked = true
+				forest.warningsAt = walkedAt
 			} else {
 				forest.Warnings = []ForestWarning{}
 			}

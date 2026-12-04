@@ -620,8 +620,13 @@ read the way the digest reads it (§forgejo/decisions/commissioning,
 §forgejo/decisions/actionable-state-digest) — on the sweep's tick with
 the enumeration, and again for every current forest the event path's
 drawing step reaches, each walk recording onto that forest's row of the
-snapshot (§forgejo/webhook/the-pipeline, §forgejo/observability/the-outcomes-view):
-closing a waited-on object then updates both views inside the delivery
+snapshot (§forgejo/webhook/the-pipeline, §forgejo/observability/the-outcomes-view).
+A record lands on current rows alone — a row the set reads as past keeps
+its false flag even when the live graph disagrees with the row — and
+never over a newer one: each row carries the instant of the walk that
+produced its record, and an older observation records nothing, so the
+flag states the newest walk either path paid. Closing a waited-on object
+then updates both views inside the delivery
 that carried the close rather than at the next tick
 (s-git/maitred#293), and the request path still costs no forge read
 either way. A walk the event path cannot establish leaves the row as
