@@ -122,6 +122,45 @@ func TestHeldBack_RowsCarryLabels(t *testing.T) {
 	}
 }
 
+// TestHeldBack_RowsNameTheirForest: a held-back row names the forest
+// its wait holds back — the tracker's title where the forest has a
+// tracker, the root's title where it has none — beside the repository
+// the forest grew in, so the page can head a row with what is waiting
+// rather than with where the object lives
+// (§forgejo/observability/the-held-back-view).
+func TestHeldBack_RowsNameTheirForest(t *testing.T) {
+	eng, api, _, _ := newTestEngine(t)
+	heldBackForest(t, api)
+
+	forests, err := eng.enumerateForests()
+	if err != nil {
+		t.Fatalf("enumerateForests: %v", err)
+	}
+	if len(forests[0].heldBack) != 2 {
+		t.Fatalf("heldBack = %+v, want the human wait and the stalled delivery", forests[0].heldBack)
+	}
+	for _, h := range forests[0].heldBack {
+		if h.ForestTitle != "forest tracker" || h.ForestRepository != "o/out" {
+			t.Errorf("row %s#%d names the forest %q in %q, want the tracker's title in the forest's repository",
+				h.Repository, h.Number, h.ForestTitle, h.ForestRepository)
+		}
+	}
+
+	// A forest with no tracker is named by its root, the same fallback
+	// the outcomes view's heading uses.
+	api.blocks[51] = []Issue{*api.issues[80]}
+	forests, err = eng.enumerateForests()
+	if err != nil {
+		t.Fatalf("enumerateForests (no tracker): %v", err)
+	}
+	if len(forests[0].heldBack) != 1 {
+		t.Fatalf("heldBack = %+v, want the one human wait", forests[0].heldBack)
+	}
+	if h := forests[0].heldBack[0]; h.ForestTitle != "UI for human review" {
+		t.Errorf("row of a trackerless forest names the forest %q, want the root's title", h.ForestTitle)
+	}
+}
+
 // TestHeldBack_PastForestContributesNothing: a forest whose tickets
 // are both closed contributes no held-back rows, as it contributes no
 // walked warnings — and the view spells its silence as two empty
@@ -183,6 +222,11 @@ func TestHeldBack_OneObjectHeldBackTwiceIsOneRow(t *testing.T) {
 	}
 	if len(humans) != 1 {
 		t.Errorf("held_by_humans = %+v, want the shared member stated once", humans)
+	}
+	// The one row wears the name of the first forest the walk reached,
+	// so deduplicating a row never leaves it unnamed.
+	if humans[0].ForestTitle != "forest tracker" {
+		t.Errorf("shared row names the forest %q, want the first forest the walk reached", humans[0].ForestTitle)
 	}
 	if len(stalled) != 1 {
 		t.Errorf("stalled_deliveries = %+v, want the one stalled delivery", stalled)
@@ -296,6 +340,16 @@ func TestHeldBack_EventUpdatesTheRowsItDraws(t *testing.T) {
 	}
 	if len(stalled) != 1 || stalled[0].Kind != WarningStaleAgenticMerge {
 		t.Errorf("stalled_deliveries = %+v, want the stalled delivery the walk still finds", stalled)
+	}
+	// The row's forest name comes from this delivery's walk, not from
+	// the tick that last named it: the drawing passes the tracker its
+	// own pairing resolved, so a row re-named here wears the tracker's
+	// title beside the forest's repository — a walk handed no tracker
+	// would spell the row by the root's title instead
+	// (§forgejo/observability/the-held-back-view).
+	if h := stalled[0]; h.ForestTitle != "forest tracker" || h.ForestRepository != "o/out" {
+		t.Errorf("stalled row names the forest %q in %q, want the tracker this delivery's pairing resolved",
+			h.ForestTitle, h.ForestRepository)
 	}
 	// One record in two shapes: the outcomes row's warning list loses
 	// the same wait in the same moment, under a walked flag the event

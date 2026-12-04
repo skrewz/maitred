@@ -886,6 +886,11 @@ type heldBackItemJSON struct {
 	HTMLURL    string   `json:"html_url"`
 	AgeSeconds float64  `json:"age_seconds"`
 	Labels     []string `json:"labels"`
+	// The forest the wait holds back, which is what heads the row the
+	// page renders from this payload
+	// (§forgejo/observability/the-held-back-view).
+	ForestRepository string `json:"forest_repository"`
+	ForestTitle      string `json:"forest_title"`
 }
 
 // heldBackViewJSON mirrors the /api/forgejo/held-back response shape:
@@ -943,6 +948,10 @@ func TestForgejoHeldBackEndpoint(t *testing.T) {
 	}
 	if h.AgeSeconds <= 0 {
 		t.Errorf("age_seconds = %v, want the age of the wait", h.AgeSeconds)
+	}
+	if h.ForestTitle != "forest tracker" || h.ForestRepository != "o/out" {
+		t.Errorf("row names the forest %q in %q, want the tracker's title in the forest's repository",
+			h.ForestTitle, h.ForestRepository)
 	}
 	// The wire carries no body of anything: the dashboard port asks no
 	// credential, so author prose is not this view's to disclose — the

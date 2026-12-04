@@ -352,13 +352,20 @@ The same walk's record serves one more view: `GET /api/forgejo/held-back`
 flattens the warnings of every current forest into two lists — the
 `human_task_blocking` waits, and the `stale_agentic_merge` deliveries the
 merge gate would fire at standing unmerged past `stale_merge_threshold` —
-where a row is the reference, the labels the object carries and the age of
-the wait. Like the outcomes view it answers from the last sweep tick's
-snapshot, so polling it is a freshness choice and not a cost one. The
-dashboard serves it as a page at `/held-back`, linked from the header on
-every view, listing the two halves under **Held back by a human** and
-**Ready for automatic action**. A row states where the wait is and how
-long it has stood, and links to the object rather than quoting it: the
+where a row is the reference, the labels the object carries, the age
+of the wait and the forest it holds back. Like the outcomes view it
+answers from the last sweep tick's snapshot, so polling it is a
+freshness choice and not a cost one. The dashboard serves it as a page
+at `/held-back`, linked from the header on every view, listing the two
+halves under **Held back by a human** and
+**Ready for automatic action**. A row is headed by the forest its wait
+holds back — the tracker's or root's title, stripped of its leading
+🧐 or 📋, sharing the outcomes page's doodle-strip, the forest's
+repository standing in where the title gives no name — and links
+the waited-on object by its title first, its `owner/repo#number`
+address trailing, so the row says what is waiting rather than where it
+lives. It states how long the wait has stood, and links to the object
+rather than quoting it: the
 page carries no issue or pull-request body, so the prose stays in the
 forge, behind its authentication.
 

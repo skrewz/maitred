@@ -72,6 +72,17 @@ type ForestWarning struct {
 type HeldBackItem struct {
 	ForestWarning
 	Labels []string `json:"labels"`
+	// ForestRepository and ForestTitle name the forest the wait holds
+	// back: the repository the forest grew in and the title that names
+	// it — the tracker's title where the forest has a tracker and the
+	// root's where it has none. The waited-on object's own repository
+	// says where an issue sits, which is no name for a wait, so the row
+	// carries what is waiting on it as well
+	// (§forgejo/observability/the-held-back-view). Only the page strips
+	// a leading doodle from ForestTitle, as it does for every forest
+	// heading it spells (§forgejo/observability/the-outcomes-view).
+	ForestRepository string `json:"forest_repository"`
+	ForestTitle      string `json:"forest_title"`
 }
 
 // forestWarnings walks a forest's members along the root's membership
@@ -102,7 +113,8 @@ type HeldBackItem struct {
 // A warning is stated once per reference, since one pull request may
 // deliver two members and two ⚠️ for one wait would read as two waits.
 // The same record feeds the held-back view: each stated wait also
-// becomes a held-back row carrying the walked row's labels alongside
+// becomes a held-back row carrying the walked row's labels alongside,
+// and the name of the forest it holds back
 // (§forgejo/observability/the-held-back-view).
 //
 // A failed read fails the walk. A warning that cannot be established is
@@ -127,10 +139,31 @@ type HeldBackItem struct {
 // caller keeps the record it has rather than half a walk. A nil budget says
 // the walk stands on the sweep's schedule, not a delivery's, and is charged
 // nothing (§forgejo/webhook/the-pipeline).
-func (e *Engine) forestWarnings(root *Issue, rootRepo string, blocked []Issue, budget *int) ([]ForestWarning, []HeldBackItem, error) {
+//
+// tracker is the forest's gate as its caller's pairing resolved it
+// (trackerBlockedBy), or nil where the root gates none. Every row this walk
+// records is named by it — the tracker's title where there is a tracker and
+// the root's where there is not — so the pairing is read once by whoever
+// assembles the forest, not re-derived here
+// (§forgejo/observability/the-outcomes-view).
+func (e *Engine) forestWarnings(root *Issue, rootRepo string, blocked []Issue, tracker *ForestIssue, budget *int) ([]ForestWarning, []HeldBackItem, error) {
 	warnings := []ForestWarning{}
 	held := []HeldBackItem{}
 	seen := map[string]bool{}
+	// The name every row this walk records wears: the tracker's title
+	// where the caller's pairing found a tracker and the root's where it
+	// did not, the rule the outcomes view heads a forest row by
+	// (§forgejo/observability/the-outcomes-view). Which object names a
+	// forest is settled here, once, from the tracker the caller already
+	// resolved; how a title is spelled as a heading is the page's.
+	// Naming it in the walk, rather than in whoever calls it, is what
+	// makes a row recorded on the sweep tick and a row recorded by any
+	// later walk of the same forest say the same thing
+	// (§forgejo/observability/the-held-back-view).
+	forestTitle := root.Title
+	if tracker != nil {
+		forestTitle = tracker.Title
+	}
 	// add states one warning, once, and records the same wait as a
 	// held-back row: warning and row are one statement in two shapes,
 	// so neither can exist without the other
@@ -144,6 +177,8 @@ func (e *Engine) forestWarnings(root *Issue, rootRepo string, blocked []Issue, b
 			return // one pull request delivering two members is one wait
 		}
 		seen[key] = true
+		item.ForestRepository = rootRepo
+		item.ForestTitle = forestTitle
 		warnings = append(warnings, item.ForestWarning)
 		held = append(held, *item)
 	}

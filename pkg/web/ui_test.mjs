@@ -2278,11 +2278,13 @@ async function testHeldBackPage(page, results) {
         kind: 'human_task_blocking', repository: 'o/r', number: 90,
         title: 'hand the keys over', html_url: 'https://forge.example.com/o/r/issues/90',
         age_seconds: 5400, labels: ['human-task', 'good thing'],
+        forest_title: '\ud83d\udccb build the review screen', forest_repository: 'o/out',
       }],
       stalled_deliveries: [{
         kind: 'stale_agentic_merge', repository: 'o/r', number: 901,
         title: 'pr 901', html_url: 'javascript:alert(1)',
         age_seconds: 7260, labels: [],
+        forest_title: '', forest_repository: 'o/gate',
       }],
     });
     const rows = [...document.querySelectorAll('#held-back-list .held-back-row')];
@@ -2290,6 +2292,8 @@ async function testHeldBackPage(page, results) {
       sections: [...document.querySelectorAll('#held-back-list .held-back-section h2')].map(h => h.textContent.trim()),
       rowCount: rows.length,
       firstLinks: [...(rows[0]?.querySelectorAll('a') ?? [])].map(a => a.getAttribute('href')),
+      firstLinkText: rows[0]?.querySelector('a')?.textContent ?? '',
+      headings: rows.map(r => r.querySelector(':scope > div:first-child')?.textContent.trim() ?? ''),
       chips: [...(rows[0]?.querySelectorAll('.label-chip') ?? [])].map(c => c.textContent),
       age: rows[0]?.querySelector('.held-back-age')?.textContent ?? '',
       firstText: rows[0]?.textContent ?? '',
@@ -2304,6 +2308,18 @@ async function testHeldBackPage(page, results) {
     `The page renders both sections (got: ${JSON.stringify(synthetic.sections)})`
   ));
   results.push(assert(synthetic.rowCount === 2, `One row per held-back object (got: ${synthetic.rowCount})`));
+  results.push(assert(
+    synthetic.headings[0] === 'build the review screen',
+    `A row is headed by the forest its wait holds back, sans the leading doodle (got: "${synthetic.headings[0]}")`
+  ));
+  results.push(assert(
+    synthetic.headings[1] === 'o/gate',
+    `A row whose forest states no title is headed by that forest's repository (got: "${synthetic.headings[1]}")`
+  ));
+  results.push(assert(
+    synthetic.firstLinkText === 'hand the keys over \u2014 o/r#90',
+    `A row links the waited-on object title-first, its address trailing (got: "${synthetic.firstLinkText}")`
+  ));
   results.push(assert(
     synthetic.firstLinks.includes('https://forge.example.com/o/r/issues/90'),
     `A row links the waited-on object (got: ${synthetic.firstLinks.join(', ')})`
