@@ -536,7 +536,7 @@ func (e *Engine) enumerateForests() ([]Forest, error) {
 				// The tick's walk stands on the sweep's schedule, not a
 				// delivery's, so it carries no read budget
 				// (§forgejo/webhook/the-pipeline).
-				warnings, held, err := e.forestWarnings(issue, root.Repository, blocked, nil)
+				warnings, held, err := e.forestWarnings(issue, root.Repository, blocked, forest.Tracker, nil)
 				if err != nil {
 					return nil, fmt.Errorf("forgejo: outcomes: warnings of forest %s#%d: %w", root.Repository, issue.Number, err)
 				}

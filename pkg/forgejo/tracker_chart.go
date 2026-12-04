@@ -354,7 +354,7 @@ func (e *Engine) redrawForest(root *Issue, foundIn string, at time.Time, budget 
 	// the discipline for a walk that cannot be established.
 	current := forestIsCurrent(forest)
 	if current {
-		warnings, held, err := e.forestWarnings(root, root.Repository, blocked, budget)
+		warnings, held, err := e.forestWarnings(root, root.Repository, blocked, tracker, budget)
 		if err != nil {
 			e.log.Warn("redraw: forest warnings unwalked; the sweep walks this forest",
 				"root", rootRef, "error", err)

@@ -728,7 +728,15 @@ for the same reason — its **kind**, the **age** of the wait in seconds
 for a human task, from the verdict that satisfied the chain for a
 stalled delivery) and the **labels** the object carries — its whole
 label set, not the engine's reserved vocabulary alone, because the row
-exists to be read without opening the object. A label name is the one
+exists to be read without opening the object. The row names the
+**forest** it holds back beside them: the repository the forest grew in
+and the title that names it — the tracker's title where the forest has
+a tracker and the root's where it has none, the same two rows the
+outcomes view names a forest by
+(§forgejo/observability/the-outcomes-view). The repository a
+waited-on object lives in is no name for a wait: it says where an
+issue sits and not what is waiting on it, so the row states the forest
+instead of the address (s-git/maitred#294). A label name is the one
 part of a row the outcomes view does not already publish, and it
 reaches the port as a decision rather than an oversight: minting one
 takes forge write access, which sets it far below an object body in
@@ -748,7 +756,9 @@ paid per forest by the sweep tick and re-paid by the event path for
 each current forest its drawing step reaches
 (§forgejo/webhook/the-pipeline, s-git/maitred#293); a held-back object
 that two forests name is one row, because one object held back twice
-holds the organisation back once. Past forests
+holds the organisation back once — named by whichever of the two the
+walk reached first, the order the view already lists rows in being
+what decides it. Past forests
 contribute no rows, as they contribute no walked warnings
 (§forgejo/observability/the-outcomes-view).
 
@@ -776,12 +786,25 @@ no new rows (§forgejo/observability/the-dashboard-view). The page
 states in prose what its two sections mean and renders them under two
 headings — **Held back by a human** for the held-by-humans list and
 **Ready for automatic action** for the stalled-deliveries list — each
-listing one row per held-back object: its link and title under the
-same link test every other reference on this page pays, its labels as
-chips, and the age of the wait in the same human-readable form the
-warnings use, all of it inserted as text and never as markup, so an
-author who writes a title or a label name cannot write into the
-document (§forgejo/observability/the-dashboard-view). No part of the
+listing one row per held-back object. A row is headed by the name of
+the forest its wait holds back: the title the payload states for that
+forest, with any leading 🧐 or 📋 stripped and the forest's repository
+standing in where that title gives no name — the shape the outcomes
+page spells a forest heading in, less that page's strip of whole
+references to the forest's own root and tracker, which reads the very
+objects a held-back row does not name
+(§forgejo/observability/the-outcomes-view, and
+s-git/maitred#294 for the held-back page). Beneath the heading the
+waited-on object is linked **title-first**: the object's own words and
+then its `owner/repo#number` address behind them, so the row calls
+attention by what is waiting rather than by where it lives, under the
+same link test every other reference on this page pays. The row
+carries its labels as chips, and the age of the wait in the same
+human-readable form the warnings use, all of it inserted as text and
+never as markup, so an author who writes a title or a label name
+cannot write into the document
+(§forgejo/observability/the-dashboard-view).
+No part of the
 object's prose is rendered, and no expander is offered for it: the
 link is the way to the description. A section with no rows says it
 holds nothing; a view whose every section is empty says nothing is

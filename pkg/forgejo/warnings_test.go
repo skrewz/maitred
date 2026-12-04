@@ -992,7 +992,7 @@ func TestForestWarnings_WarningsArePerReference(t *testing.T) {
 		SubmittedAt: time.Now().Add(-3 * time.Hour),
 	}}
 
-	warns, _, err := eng.forestWarnings(&root, "o/out", api.blocks[51], nil)
+	warns, _, err := eng.forestWarnings(&root, "o/out", api.blocks[51], trackerBlockedBy(api.blocks[51], "o/out"), nil)
 	if err != nil {
 		t.Fatalf("forestWarnings: %v", err)
 	}
@@ -1005,7 +1005,7 @@ func TestForestWarnings_WarningsArePerReference(t *testing.T) {
 	if warns[1].Number != first.Number || warns[1].Kind != WarningHumanTaskBlocking {
 		t.Errorf("warnings[1] = %+v, want the human task %d beside it", warns[1], first.Number)
 	}
-	again, _, err := eng.forestWarnings(&root, "o/out", api.blocks[51], nil)
+	again, _, err := eng.forestWarnings(&root, "o/out", api.blocks[51], trackerBlockedBy(api.blocks[51], "o/out"), nil)
 	if err != nil {
 		t.Fatalf("forestWarnings: %v", err)
 	}

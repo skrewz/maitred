@@ -114,9 +114,10 @@
         /* The heading is sized slightly larger than the plain
            repository line it replaces here (§forgejo/observability/
            the-outcomes-view, s-git/maitred#289); .outcomes-repo
-           survives for the held-back view (§forgejo/observability/
-           the-held-back-view). margin-block-start keeps the h3's
-           default top margin off the row's first line. */
+           survives as the held-back row's heading line, where it
+           states a forest's name (§forgejo/observability/
+           the-held-back-view, s-git/maitred#294). margin-block-start
+           keeps the h3's default top margin off the row's first line. */
         .outcomes-title { font-size: 1.25rem; margin-block-start: 0; }
         .outcomes-row a { color: #38bdf8; text-decoration: none; }
         .outcomes-row a:hover { text-decoration: underline; }
@@ -850,19 +851,44 @@
         // not, under rel="noreferrer" so the click leaks no origin to
         // the forge as the Referer. One function owns the discipline
         // every reference on this page pays, so a fix to it is one
-        // edit and not two places that drift.
-        function issueLink(obj) {
-            const text = `${escapeHtml(issueRef(obj))} \u2014 ${escapeHtml(obj.title ?? '')}`;
+        // edit and not two places that drift. refLast puts the address
+        // behind the title instead of in front of it — the shape a row
+        // whose subject is the object itself wants, where the words
+        // call the reader's attention and the address only says which
+        // object they are about (§forgejo/observability/the-held-back-view).
+        function issueLink(obj, refLast = false) {
+            const ref = escapeHtml(issueRef(obj));
+            const title = escapeHtml(obj.title ?? '');
+            const text = refLast ? `${title} \u2014 ${ref}` : `${ref} \u2014 ${title}`;
             const href = safeUrl(obj.html_url);
             return href ? `<a href="${escapeHtml(href)}" rel="noreferrer">${text}</a>` : `<span>${text}</span>`;
         }
 
+        // forestName spells a forest's name from the title the payload
+        // states for it: sans any leading ideation or tracker doodle,
+        // with whitespace collapsed. One function owns that shape for
+        // both pages that head a row by a forest; each supplies its own
+        // standing-in when the title gives no name — the outcomes row
+        // with the forest's repository after that row's own strip, the
+        // held-back row with the forest's repository. The outcomes
+        // heading additionally strips whole references to the forest's
+        // own root and tracker, a step the held-back row cannot pay:
+        // its payload names no root or tracker for the strip to read,
+        // so a tracker title quoting its own forest's address keeps
+        // those words here and loses them there
+        // (§forgejo/observability/the-outcomes-view,
+        // §forgejo/observability/the-held-back-view).
+        function forestName(title) {
+            return String(title ?? '').replace(/^[\u{1F9D0}\u{1F4CB}]\s*/u, '').replace(/\s+/g, ' ').trim();
+        }
+
         // forestHeading names a forest row: the tracker's title where
-        // the forest has a tracker and the root's otherwise, sans any
-        // leading ideation or tracker doodle and sans any whole
-        // reference to this forest's own root and tracker — the very
-        // addresses issueRef spells into the row's links, spelled by
-        // that one function so heading and links cannot drift apart.
+        // the forest has a tracker and the root's otherwise, spelled by
+        // forestName and so sans any leading ideation or tracker
+        // doodle, and sans any whole reference to this forest's own
+        // root and tracker — the very addresses issueRef spells into
+        // the row's links, spelled by that one function so heading and
+        // links cannot drift apart.
         // Each is matched as an escaped literal, and without regard
         // to case as a forge resolves a repository's name, rather
         // than by a shape, so a title quoting another repository, or
@@ -886,9 +912,7 @@
         // falls back to the repository rather than an empty heading
         // (§forgejo/observability/the-outcomes-view, s-git/maitred#289).
         function forestHeading(f) {
-            const title = String((f.tracker ?? f.root)?.title ?? '')
-                .replace(/^[\u{1F9D0}\u{1F4CB}]\s*/u, '')
-                .replace(/\s+/g, ' ');
+            const title = forestName((f.tracker ?? f.root)?.title);
             const own = [f.root, f.tracker]
                 // The strip reads the objects it is about, not the string
                 // they spell: a reference whose repository or number the
@@ -1226,22 +1250,26 @@
         // (§forgejo/observability/the-dashboard-view).
         let lastHeldBackJson;
 
-        // heldBackRow renders one waited-on object: the reference
-        // through the page's one link discipline (issueLink), the age
-        // of the wait, and the labels the object carries as chips. The
-        // row states where the wait is and how long it has stood, and
-        // no more of the object than the forge serves before
-        // authenticating: the link is how a reader reaches the prose,
-        // so the page carries no description field and renders no
-        // expander (§forgejo/observability/the-held-back-view).
+        // heldBackRow renders one waited-on object. The row is headed
+        // by the name of the forest its wait holds back, which the
+        // payload states as that forest's title and repository so the
+        // heading says what is waiting rather than where an object
+        // lives; the object follows as a link whose title comes first
+        // and whose address trails it, through the page's one link
+        // discipline (issueLink), alongside the age of the wait and the
+        // labels the object carries as chips. The row states no more of
+        // the object than the forge serves before authenticating: the
+        // link is how a reader reaches the prose, so the page carries no
+        // description field and renders no expander
+        // (§forgejo/observability/the-held-back-view).
         function heldBackRow(item) {
             const age = item.age_seconds == null ? ''
                 : `<span class="held-back-age">\u00b7 waiting ${escapeHtml(formatDuration(Math.round(item.age_seconds * 1000)))}</span>`;
             const labels = (item.labels ?? []).map(l => `<span class="label-chip">${escapeHtml(String(l))}</span>`).join('');
             return `
                 <div class="held-back-row">
-                    <div class="outcomes-repo">${escapeHtml(String(item.repository ?? ''))}</div>
-                    <div class="held-back-meta">${issueLink(item)}${age}</div>
+                    <div class="outcomes-repo">${escapeHtml(forestName(item.forest_title) || String(item.forest_repository ?? ''))}</div>
+                    <div class="held-back-meta">${issueLink(item, true)}${age}</div>
                     <div class="held-back-meta">${labels}</div>
                 </div>
             `;
