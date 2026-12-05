@@ -403,8 +403,9 @@ it reads them once per dispatch; the cascade's PR leg dispatches the
 state the re-fetch assembled, so the delivered issue is judged there on
 the same rows every other delivery path judges it on. That read is also
 a **declared input** of the actions the issue leg dispatches, so the leg
-builds the state the re-fetch builds — open PR blockers projected into
-the connected pull requests as §forgejo/webhook/re-fetch projects them —
+builds the state the re-fetch builds — the blocker rows, and, for the row
+that dispatches `implement`, the delivery read through the auto-close
+relation as §forgejo/webhook/re-fetch reads it —
 and one state reaches one digest whichever path observed it
 (§forgejo/decisions/inputs).
 
@@ -465,13 +466,22 @@ For each decision event, the re-fetch assembles the state
 
 - **Issue events** — the issue itself. For issue opened, edited, labels
   changed, and commented (and the sweep's synthetic current-state
-  event), the issue's blockers as well; the connected open PRs are the
-  pull requests among those blockers. The activity path needs the
-  blockers because an open blocker holds off the `reassess` decision
-  (§forgejo/decisions/transition-table); if the blockers read fails,
-  the re-fetch fails — a hold-off naming `blockers.states` as an input
-  that could not be proven, never the "no blockers" an empty listing
-  would have answered with (s-git/maitred#261).
+  event), the issue's blockers as well, read through the one operation
+  that drops any row resolving to a pull request: a delivery is not
+  something an issue waits on, so such a row is read as absent, and each
+  drop leaves a debug line naming the reference it dropped, the way every
+  other dropped relation does (s-git/maitred#211). On the two paths whose
+  row can dispatch `implement` — the opened row and the sweep's — the
+  re-fetch reads the issue's **delivery** as well: the open pull request
+  of the issue's own repository whose body auto-closes it, found by the
+  same walk the landing-set predicate walks a member's
+  (§forgejo/decisions/sync-set, §forgejo/decisions/actions). The activity
+  path needs the blockers because an open blocker holds off the `reassess`
+  decision (§forgejo/decisions/transition-table); if the blockers read
+  fails, the re-fetch fails — a hold-off naming `blockers.states` as an
+  input that could not be proven, never the "no blockers" an empty listing
+  would have answered with (s-git/maitred#261). A delivery read that
+  fails holds off the same way, naming `connected PRs`.
 
   The three activity events — edited, labels changed, commented — read
   the issue's **comments** as well, because comments stand among
@@ -521,10 +531,11 @@ For each decision event, the re-fetch assembles the state
   (§forgejo/decisions/sync-set, s-git/maitred#171). Where a member
   stands with several auto-closing open pull requests the first in the
   repository's listing is read; the one-delivery-per-member contract
-  is the decomposer's to keep (§forgejo/decisions/sync-set). A
-  blocking issue that is itself a pull request has no delivering PR to
-  hop to: its own state and reviews are the read, the PR being its own
-  delivery (§forgejo/decisions/sync-set).
+  is the decomposer's to keep (§forgejo/decisions/sync-set). A row
+  among the grouping issue's blockers that resolves to a pull request
+  never reaches this hop: it is dropped as it enters the engine, so the
+  set is the issues beside it (§forgejo/webhook/re-fetch,
+  s-git/maitred#211).
   For issue closed, the blocker graph rooted at the closed issue —
   walked under the cascade's per-event budget of sixty-four graph reads
   (named in the code), one per distinct issue the walk reaches, so the
@@ -555,11 +566,12 @@ For each decision event, the re-fetch assembles the state
   contract writes: a landing-set member delivers through the pull
   request whose body closes it, and no blocking edge between the member
   and its delivery is recorded (§forgejo/decisions/sync-set,
-  s-git/maitred#171). The blocking edges still carry the **direct**
-  shape below, where a pull request stands in a grouping issue's own
-  blockers. Reading one relation alone leaves a path blind to what the
-  other sees, and the predicate and the gate must decide on the same
-  membership: an approval path that could see only the edges found a
+  s-git/maitred#171). The blocking edges connect the issues a delivery
+  holds in place — never another delivery, since a row resolving to a
+  pull request is read as absent (§forgejo/webhook/re-fetch,
+  s-git/maitred#211). Reading one relation alone leaves a path blind to
+  what the other sees, and the predicate and the gate must decide on the
+  same membership: an approval path that could see only the edges found a
   member's delivery connected to nothing, merged it through
   `merge-or-wait`, and left the set to the next sweep
   (s-git/maitred#180). A bare `#N` resolves in the PR's own repository,
@@ -651,13 +663,11 @@ For each decision event, the re-fetch assembles the state
   hop — the open sync issues it blocks, its membership edges, so the
   approval path can emit the set without waiting for the sweep
   (§forgejo/decisions/sync-set). A connected issue carrying `sync`
-  whose own blockers include the PR under consideration is the
-  **direct** membership: the PR is that set's member and its own delivery, so the
-  assembly records the grouping issue as the PR's membership from the
-  dependency rows it already read — no hop, no extra call — and the
-  hold-off fires on it as on any other, so the predicate and the
-  approval path read one shape the same way
-  (§forgejo/decisions/sync-set). The unblock cascade's PR leg, the
+  whose blockers include the pull request under consideration names no
+  membership: the row resolving to the delivery is dropped as it enters
+  the engine, so a grouping issue holds a merge off only through the
+  `agentic-sync-merge` label of an issue the delivery connects
+  (§forgejo/webhook/re-fetch, s-git/maitred#211). The unblock cascade's PR leg, the
   third path that can dispatch `merge-or-wait`, assembles this same PR
   state — connected issues and membership edges included — rather than
   a reduced one, so the hold-off sees membership wherever a merge may

@@ -204,7 +204,7 @@ func (e *Engine) cascadeRoots(d Decision, admitted string, drawn []Issue) []Issu
 			continue
 		}
 		owner, name := splitRepo(cd.Key.Repo)
-		blockers, err := e.api.IssueDependencies(owner, name, cd.Key.Number)
+		blockers, err := e.blockingRows(owner, name, cd.Key.Number)
 		if err != nil {
 			// The next emission's tracker may read fine, so this one forest and
 			// no more is what the sweep backstops — an operator reading a stale
@@ -261,7 +261,7 @@ func (e *Engine) forestRoots(ev Event, st State) []Issue {
 	blockers := st.Blockers
 	if blockers == nil {
 		owner, name := splitRepo(home)
-		rows, err := e.api.IssueDependencies(owner, name, st.Issue.Number)
+		rows, err := e.blockingRows(owner, name, st.Issue.Number)
 		if err != nil {
 			e.log.Warn("redraw: cannot tell which forests this issue belongs to; the sweep draws them",
 				"issue", forestRef(home, st.Issue.Number), "error", err)

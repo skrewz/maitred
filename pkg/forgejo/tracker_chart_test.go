@@ -1771,7 +1771,7 @@ func TestRedrawDrawsNothingForAPullRequest(t *testing.T) {
 	eng, api, _, _ := chartForestQueue(t, chartFenced())
 	redrawWire(api)
 	delivery := Issue{Number: 7, Title: "the purge", State: "open", Repository: "o/work", IsPull: true}
-	pr := pullRequestFromIssue(delivery)
+	pr := PullRequest{Number: delivery.Number, Title: delivery.Title, State: delivery.State}
 	api.pulls[7] = &pr
 
 	eng.HandleEvent(Event{Type: EventPRCommented, Repo: "o/work", Kind: KindPR, Number: 7, Sender: "carol"})

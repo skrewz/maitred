@@ -181,9 +181,15 @@ type State struct {
 	// Reviews are the PR's reviews, for PR events.
 	Reviews []Review
 	// Blockers are the issues that block State.Issue (re-fetched via
-	// issue-dependencies), each with its own state.
+	// issue-dependencies), each with its own state. A row that resolves to
+	// a pull request never reaches it (§forgejo/webhook/re-fetch).
 	Blockers []Issue
-	// ConnectedPRs are the open pull requests connected to State.Issue.
+	// ConnectedPRs is the delivery of State.Issue: the open pull request
+	// of its repository whose body auto-closes it, or none. It is read
+	// from the pull-request side, never inferred from a blocker row, so
+	// at most one pull request stands here — the one-delivery projection
+	// the landing-set read applies to its members
+	// (§forgejo/decisions/actions, s-git/maitred#211).
 	ConnectedPRs []PullRequest
 	// ConnectedIssues are the issues connected to a pull request — those
 	// its body auto-closes and those its blocking edges name — each with
@@ -409,10 +415,10 @@ type Decision struct {
 	// Cascade lists the objects the unblock cascade now unblocks (close
 	// events only), each with the action its state calls for: newly
 	// unblocked issues — implement, or wrap-up for a newly unblocked
-	// outcome tracker — and the connected open PRs of issues whose
-	// remaining open blockers are only those PRs, each warranting a
-	// dispatch of ActionMergeOrWait
-	// (§forgejo/decisions/unblock-cascade). The engine applies each
+	// outcome tracker — and the PR keys the walk used to reach through a
+	// pull-request row among an issue's blockers, which no listing hands
+	// it any more (§forgejo/decisions/unblock-cascade,
+	// §forgejo/webhook/re-fetch, s-git/maitred#211). The engine applies each
 	// key's own watermark before dispatching, so the same (action,
 	// revision) is not re-dispatched.
 	Cascade []CascadeDispatch
@@ -1504,12 +1510,13 @@ func decidePRMerged(s State) Decision {
 // unblockCascade walks the blocker graph from the closed issue and
 // returns the dispatches for the objects it now unblocks — open
 // issues with all their issue-side blockers closed (dispatched
-// implement, or wrap-up when the issue carries the outcome label)
-// and, for issues whose remaining open blockers are only their
-// connected open PRs, those PRs (dispatched merge-or-wait) — each
-// exactly once, plus the hold-offs of the open outcome trackers the
+// implement, or wrap-up when the issue carries the outcome label) —
+// each exactly once, plus the hold-offs of the open outcome trackers the
 // walk finds still blocked: every tracker it visits without emitting
-// for it is named, so no tracker is passed over in silence. The
+// for it is named, so no tracker is passed over in silence. It emits no
+// key of the pull-request kind: a pull-request row is read as absent, so
+// the branch below that once reached one never fires
+// (§forgejo/webhook/re-fetch, s-git/maitred#211). The
 // dispatch's action is classified at
 // emission from the node's labels (the walk itself stays
 // label-blind); a newly unblocked tracker dispatches wrap-up, never
@@ -1554,11 +1561,12 @@ func unblockCascade(root *IssueNode) ([]CascadeDispatch, []CascadeHoldOff) {
 					}
 					continue
 				}
-				// An issue whose remaining open blockers are its
-				// connected open PRs is not an implement candidate —
-				// the work exists as a PR, and the closure that
-				// removed the last issue-side blocker unblocks that
-				// PR instead (§forgejo/decisions/unblock-cascade).
+				// A pull request is no blocker, so no listing reaches
+				// this branch: the rows it read are dropped at the
+				// assembly, and the issue's delivery is asked of the
+				// auto-close relation in dispatchCascade instead
+				// (§forgejo/decisions/unblock-cascade,
+				// §forgejo/webhook/re-fetch, s-git/maitred#211).
 				var emitted bool
 				if prs := openPullBlockers(b.Blockers); len(prs) > 0 && allClosed(issueBlockers(b.Blockers)) {
 					for _, p := range prs {
@@ -1611,7 +1619,10 @@ func syncSetCouldBeReady(blockers []IssueNode) bool {
 			continue // landed, or finished by a human
 		}
 		if b.Issue.IsPull {
-			// A PR row is a member whose delivery is itself: whether it
+			// Unreachable: a pull-request row is dropped before the
+			// nodes reach here (§forgejo/webhook/re-fetch,
+			// s-git/maitred#211). A PR row is a member whose delivery
+			// is itself: whether it
 			// stands approved at head, mergeable and opted in is a fact
 			// the graph does not carry, so the predicate's read of the
 			// PR decides it (§forgejo/decisions/sync-set).
@@ -1717,9 +1728,11 @@ func issueBlockers(blockers []IssueNode) []IssueNode {
 }
 
 // openPullBlockers returns the open pull-request entries of a
-// blocker list — an issue's connected open PRs, seen through the
-// dependency rows that make the PR a blocker of the issue it delivers
-// (§forgejo/decisions/unblock-cascade).
+// blocker list. Nothing hands it any: a dependency row resolving to a
+// pull request is dropped as it enters the engine, so the cascade's
+// branch that read a delivery this way can no longer fire
+// (§forgejo/webhook/re-fetch, §forgejo/decisions/unblock-cascade,
+// s-git/maitred#211).
 func openPullBlockers(blockers []IssueNode) []Issue {
 	var pulls []Issue
 	for i := range blockers {

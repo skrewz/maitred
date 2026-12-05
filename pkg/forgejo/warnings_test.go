@@ -522,14 +522,13 @@ func TestForestWarnings_ConnectedEdgeBlockerHoldsOffDoesNotWarn(t *testing.T) {
 	}
 }
 
-// TestForestWarnings_DirectSetMembershipHoldsOffDoesNotWarn: a delivery
-// that blocks the grouping issue **directly** is a member whose delivery is
-// itself, and the gate holds such a set's delivery off (§decisions/sync-set
-// reads the row both ways). The grouping issue's only open blocker is the
-// delivery itself, which the gate excludes, so it is the set membership —
-// read from the row the connected-issues read already holds — that keeps
-// the ⚠️ from claiming a person is the wait (§forgejo/decisions/sync-set).
-func TestForestWarnings_DirectSetMembershipHoldsOffDoesNotWarn(t *testing.T) {
+// TestForestWarnings_DirectSetRowHoldsNothingBack: a pull request found
+// among a grouping issue's blockers is read as absent, so it names no set
+// membership and no wait — the delivery's own stale wait stands, which is
+// what the ordinary tests say when nothing holds the merge back
+// (§forgejo/decisions/sync-set, §forgejo/observability/the-warnings-a-forest-carries,
+// s-git/maitred#211).
+func TestForestWarnings_DirectSetRowHoldsNothingBack(t *testing.T) {
 	eng, api, _, _ := newTestEngine(t)
 	member := warningsMember(43, LabelAgenticAutoMerge)
 	warningsForest(api, member)
@@ -545,8 +544,8 @@ func TestForestWarnings_DirectSetMembershipHoldsOffDoesNotWarn(t *testing.T) {
 	if err != nil {
 		t.Fatalf("enumerateForests: %v", err)
 	}
-	if len(forests[0].Warnings) != 0 {
-		t.Fatalf("warnings = %+v, want none while the delivery is a member of an open set", forests[0].Warnings)
+	if len(forests[0].Warnings) != 1 || forests[0].Warnings[0].Kind != WarningStaleAgenticMerge {
+		t.Fatalf("warnings = %+v, want the delivery's own stale wait: a row is no membership", forests[0].Warnings)
 	}
 }
 

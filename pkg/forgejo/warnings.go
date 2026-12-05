@@ -239,7 +239,7 @@ func (e *Engine) forestWarnings(root *Issue, rootRepo string, blocked []Issue, t
 			// stale predicate's to hold back on
 			// (§forgejo/observability/the-warnings-a-forest-carries).
 			owner, name := splitRepo(repo)
-			rows, err := e.api.IssueDependencies(owner, name, member.Number)
+			rows, err := e.blockingRows(owner, name, member.Number)
 			if isNotFound(err) {
 				// The member's own read, so this is its row that dangled
 				// since the listing (§forgejo/webhook/re-fetch,

@@ -118,7 +118,7 @@ func (e *Engine) vipGatedByRoot(candidate Issue) bool {
 		return false // a row that names no repository names no forest
 	}
 	owner, name := splitRepo(repo)
-	gates, err := e.api.IssueDependencies(owner, name, candidate.Number)
+	gates, err := e.blockingRows(owner, name, candidate.Number)
 	if err != nil {
 		// The degraded continuations elsewhere in this package are loud
 		// for the same reason: a fallback nobody can see is a fallback
