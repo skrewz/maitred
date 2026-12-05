@@ -21,7 +21,7 @@ authenticated with a bearer token:
 | get a single issue (state, labels, author, `updated_at`, `html_url`) | authoritative issue state |
 | get a single pull request (state, merged, head sha, `mergeable`, author, body, `html_url`) | authoritative PR state |
 | list the issues an issue **blocks** (`issue-blocks`) | the unblock cascade, including cross-repo blockers |
-| list the issues that block an issue (`issue-dependencies`) | the unblock cascade, including cross-repo blockers |
+| list the issues that block an issue (`issue-dependencies`) | the unblock cascade, including cross-repo blockers, and every read of what blocks an issue — a row that resolves to a pull request is dropped as it enters the engine (§forgejo/webhook/re-fetch, s-git/maitred#211) |
 | list a pull request's reviews (event + author + commit) | the review transitions |
 | list an issue's comments (author + body) | the forest's actionable-state digest, which folds comments by anyone other than the engine's own account or the configured decomposer identity (§forgejo/decisions/actionable-state-digest) |
 | edit an issue's body (`body` only) | the one mutation: a tracker's current-state block (§forgejo/reconciliation/the-tracker-block) |
@@ -55,8 +55,9 @@ author, which with an identity configured reads as not owned.
 
 Issue responses also report **whether the issue is a pull request** —
 Forgejo represents pull requests as issues, and the API marks them with a
-non-null `pull_request` object. The re-fetch uses this to tell connected PRs
-apart from connected issues among blockers and blocks
+non-null `pull_request` object. The engine uses this to keep a delivery out
+of the graph: a dependency row so marked is dropped wherever the engine reads
+what blocks an issue, and a blocking-edge row so marked connects nothing
 (§forgejo/webhook/re-fetch).
 
 Comment responses report only **who wrote the comment** (`user.login`)

@@ -161,7 +161,7 @@ func (e *Engine) forestFold(root *Issue, engineAccount, decomposerIdentity strin
 				}
 			}
 			owner, name := splitRepo(repo)
-			deps, err := e.api.IssueDependencies(owner, name, b.Number)
+			deps, err := e.blockingRows(owner, name, b.Number)
 			if err != nil {
 				return nil, fmt.Errorf("forgejo: forest digest: blockers of %s: %w", ref, err)
 			}

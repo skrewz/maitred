@@ -604,10 +604,11 @@ warning back (§forgejo/decisions/actions).
   rows are membership, not work orders (§forgejo/decisions/commissioning):
   the root's membership edge — open for as long as the forest is — and
   the tracker gate hold no warning back, or no human task could ever
-  warn. Neither does the member's own delivery: a pull-request row is a
-  delivery and never a work order, the way the merge gate excludes the
-  delivering pull request itself
-  (§forgejo/decisions/merge-gate), or the ⚠️ would go
+  warn. Neither does the member's own delivery, which stands in no row
+  the read assembles: a pull request is a delivery and never a node in
+  the graph, the way the merge gate excludes the delivering pull request
+  itself (§forgejo/decisions/merge-gate, §forgejo/webhook/re-fetch), or
+  the ⚠️ would go
   silent for the one ticket whose delivery is up for review — the exact
   state it exists to publish. The wait is dated from the last blocker to
   close, that being the moment the ticket became the person's; a member

@@ -607,8 +607,9 @@ var declaredInputFolds = map[string]func(subject string, s State) []string{
 		return facts
 	},
 	"connected PRs": func(_ string, s State) []string {
-		// A connected pull request is one of the issue's blockers, so it
-		// stands where the issue does and is keyed there
+		// The walk finds a delivery in the issue's own repository alone, so
+		// the fact is keyed where the issue lives — not because a delivery
+		// stands among its blockers, which it never does
 		// (§forgejo/webhook/re-fetch, §forgejo/decisions/transition-table).
 		repo := ""
 		if s.Issue != nil {
@@ -842,8 +843,9 @@ func hashInputFacts(facts []string) string {
 
 // implementReady is implement's predicate: the open issue is a work
 // item — no reserved or transient label, no teardown order standing
-// over a root row — with no open blocker and no connected open PR
-// (§forgejo/decisions/actions, §forgejo/decisions/transition-table).
+// over a root row — with no open blocker and no delivery already in
+// flight (§forgejo/decisions/actions, §forgejo/decisions/transition-table,
+// s-git/maitred#211).
 func implementReady(_ Event, s State) (Decision, readyAnswer) {
 	issue := s.Issue
 	if issue == nil {
@@ -865,9 +867,30 @@ func implementReady(_ Event, s State) (Decision, readyAnswer) {
 		return holdOffUnsatisfied(ActionImplement, fmt.Sprintf("issue %d is blocked by %d open issue(s)", issue.Number, len(open)), "blockers.states"), readyNo
 	}
 	if len(s.ConnectedPRs) > 0 {
-		return holdOffUnsatisfied(ActionImplement, fmt.Sprintf("issue %d has %d connected open PR(s)", issue.Number, len(s.ConnectedPRs)), "connected PRs"), readyNo
+		return deliveryHoldOff(s), readyNo
 	}
 	return dispatch(ActionImplement, fmt.Sprintf("issue %d opened: open, unblocked, no connected PR", issue.Number)), readyYes
+}
+
+// deliveryHoldOff is the `implement` hold-off naming the delivery already
+// in flight, so the log states the pull request the row stood aside for
+// rather than a count. Every path that asks the question asks it through
+// here — the predicate, and the cascade's issue leg, which dispatches
+// `implement` under the same conditions as the opened row — so one
+// delivery cannot be described two ways
+// (§forgejo/decisions/actions, §forgejo/decisions/unblock-cascade,
+// §forgejo/observability/the-decision-log, s-git/maitred#211).
+func deliveryHoldOff(s State) Decision {
+	repo, number := "", 0
+	if s.Issue != nil {
+		repo, number = s.Issue.Repository, s.Issue.Number
+	}
+	refs := make([]string, 0, len(s.ConnectedPRs))
+	for i := range s.ConnectedPRs {
+		refs = append(refs, forestRef(repo, s.ConnectedPRs[i].Number))
+	}
+	return holdOffUnsatisfied(ActionImplement,
+		fmt.Sprintf("issue %d is already delivered by open pull request %s; not implementing", number, strings.Join(refs, ", ")), "connected PRs")
 }
 
 // reassessReady is reassess's predicate: an open issue with no open

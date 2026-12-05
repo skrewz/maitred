@@ -95,7 +95,7 @@ func (e *Engine) vipIssue(issue *Issue, blockers []Issue) bool {
 		return true
 	}
 	for _, blocker := range blockers {
-		if blocker.IsPull || !hasLabel(&blocker, LabelOutcome) || !carriesLabel(blocker.Labels, LabelVIP) {
+		if !hasLabel(&blocker, LabelOutcome) || !carriesLabel(blocker.Labels, LabelVIP) {
 			continue // neither a forest's gate nor a labelled tracker
 		}
 		if e.vipGatedByRoot(blocker) {
@@ -118,7 +118,7 @@ func (e *Engine) vipGatedByRoot(candidate Issue) bool {
 		return false // a row that names no repository names no forest
 	}
 	owner, name := splitRepo(repo)
-	gates, err := e.api.IssueDependencies(owner, name, candidate.Number)
+	gates, err := e.blockingRows(owner, name, candidate.Number)
 	if err != nil {
 		// The degraded continuations elsewhere in this package are loud
 		// for the same reason: a fallback nobody can see is a fallback

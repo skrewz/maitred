@@ -336,11 +336,20 @@ func (e *Engine) refetch(ev Event) (Event, State, error) {
 			// condition and the activity path for the reassess
 			// condition: an open blocker holds off both
 			// (§forgejo/decisions/transition-table, §forgejo/webhook/re-fetch).
-			blockers, err := e.api.IssueDependencies(owner, name, ev.Number)
+			blockers, err := e.blockingRows(owner, name, ev.Number)
 			if err != nil {
 				return ev, State{}, unreadInput("blockers.states", err)
 			}
-			projectPRBlockers(&st, blockers)
+			st.Blockers = blockers
+			// The delivery is read from the pull-request side, never from
+			// a blocker row: an issue an open pull request auto-closes
+			// already has its work, and a delivery is never a node in the
+			// graph (§forgejo/decisions/actions, s-git/maitred#211).
+			if readsDelivery(ev.Type) {
+				if err := e.issueDelivery(&st, ev.Repo); err != nil {
+					return ev, State{}, unreadInput("connected PRs", err)
+				}
+			}
 			// Comments stand among reassess's declared inputs and a digest is
 			// never derived over a state whose declared input went unread, so
 			// whichever of these paths reads them is asked of the event type
@@ -704,7 +713,7 @@ func (e *Engine) connectedIssues(owner, name string, number int, body string, ed
 		// repository answers. The caller's row is left as it was read.
 		repo := rowRepository(&edges[i], prRepo)
 		co, cn := splitRepo(repo)
-		blockers, err := e.api.IssueDependencies(co, cn, edges[i].Number)
+		blockers, err := e.blockingRows(co, cn, edges[i].Number)
 		if err != nil {
 			return nil, err
 		}
@@ -779,7 +788,7 @@ func (e *Engine) connectedIssues(owner, name string, number int, body string, ed
 			// The single-issue endpoint names no repository; the reference does.
 			issue.Repository = ref.repo
 		}
-		blockers, err := e.api.IssueDependencies(ro, rn, ref.number)
+		blockers, err := e.blockingRows(ro, rn, ref.number)
 		if err != nil {
 			return nil, err
 		}
@@ -976,12 +985,10 @@ func (e *Engine) fetchPRSetState(owner, name string, number int, st *State, edge
 // the ordinary one: the hop to the open sync issues it blocks is taken
 // only for members, so the ordinary PR path costs what it always did. A
 // connected issue carrying `sync` whose blockers include this PR is the
-// direct one — the shape §decisions/sync-set reads as a member whose
-// delivery is itself — and it needs no read at all: the edge is already
-// in the dependency rows the merge gate fetched, and a predicate that
-// sees the row while the approval path stays blind to it would land a
-// set's delivery through merge-or-wait, which is the outcome the labels
-// table forbids (§forgejo/webhook/re-fetch, §forgejo/decisions/sync-set).
+// direct one, and it names nothing: only the label on a connected issue
+// makes a PR a member, a pull request being no node in the graph for the
+// listing to carry (§forgejo/webhook/re-fetch,
+// §forgejo/decisions/sync-set, s-git/maitred#211).
 func (e *Engine) fetchSyncSets(owner, name string, number int, st *State) error {
 	prRepo := owner + "/" + name
 	for i := range st.ConnectedIssues {
@@ -1009,8 +1016,10 @@ func (e *Engine) fetchSyncSets(owner, name string, number int, st *State) error 
 }
 
 // blocksPull reports whether the blocker rows include the pull request
-// under consideration — the entry that makes it a member of the issue
-// whose blockers are being read (§forgejo/decisions/sync-set).
+// under consideration. The rows a delivery could be found in are dropped
+// as they enter the engine, so no listing hands it one
+// (§forgejo/decisions/sync-set, §forgejo/webhook/re-fetch,
+// s-git/maitred#211).
 func blocksPull(blockers []Issue, repo string, number int) bool {
 	for i := range blockers {
 		b := &blockers[i]
@@ -1040,14 +1049,12 @@ func blocksPull(blockers []Issue, repo string, number int) bool {
 // without agentic-sync-merge is read no further: it holds the set off
 // on the label alone whatever its PR says.
 //
-// A pull request that blocks the grouping issue **directly** is a
-// member whose delivery is itself. It is read through its own state
-// rather than dropped: nothing in the vocabulary forbids the edge, and
-// a predicate that never saw the row would dispatch a set whose
-// unmerged delivery the graph had put in front of it. The test the
-// row is held to is the one the predicate already asks of a member's
-// delivering PR — open, mergeable, approved at head, opted in
-// (§forgejo/decisions/sync-set).
+// A row that resolves to a pull request never reaches this projection, a
+// pull request being no node in the graph, so no pull request is ever a
+// member and the branch below it — reading the row's own state in place
+// of a delivering PR's — stands for nothing
+// (§forgejo/decisions/sync-set, §forgejo/webhook/re-fetch,
+// s-git/maitred#211).
 func (e *Engine) syncMembers(blockers []Issue) ([]SyncMember, error) {
 	var members []SyncMember
 	listing := make(map[string][]PullRequest)
@@ -1084,55 +1091,82 @@ func (e *Engine) syncMembers(blockers []Issue) ([]SyncMember, error) {
 	return members, nil
 }
 
-// deliveryPR is the pull request delivering a member — the walk every
-// reader of the delivery relation walks: the landing-set predicate
-// projecting a set's members, and the outcomes view asking whether a
-// member's delivery has gone stale (§forgejo/decisions/sync-set,
-// §forgejo/decisions/merge-gate, §forgejo/observability/the-outcomes-view).
-// The repository's open-pull-request listing is the lead and is shared
-// across a caller's members through listings; the single read is the
-// authoritative state, as everywhere else (§forgejo/client/operations).
-// Where several open pull requests auto-close a member the first in the
-// listing is its delivery — the one-delivery-per-member projection, so
-// a member has one delivery whatever a caller then asks of it.
-// A repository whose pull requests unit is off holds no pull request and
-// is not asked, the way the sweep does not ask it: the refusal is an
-// ordinary state, not a failed read (§forgejo/reconciliation/the-sweep).
-// A nil pull request, with no reviews and no error, says the member
-// delivers nothing — and says so in a line, the way every other dropped
-// relation does, because *delivers nothing* is also what a repository whose
-// pull requests unit is off answers, and what a repository a fresh snapshot
-// does not know answers, and a set that never lands wants to be diagnosable
-// rather than silent (§forgejo/decisions/sync-set,
-// §forgejo/webhook/the-scope-cache). One answer is the delivery's own absence:
-// the `404` of this read, whose URL *is* the pull request, is the ordinary
-// "delivers nothing" a closed delivery answers — the caller that merges on it
-// still waits, and the walk that warns on it logs the read at Info. Where the
-// listing offered a later candidate that also closes the member, that candidate
-// becomes the delivery, and the line naming the read that failed is where a
-// reader of the decision log sees the re-anchor
-// (§forgejo/webhook/re-fetch).
-func (e *Engine) deliveryPR(member *Issue, repo string, listings map[string][]PullRequest) (*PullRequest, []Review, error) {
+// deliveryPR is deliveryFor plus the reviews of the delivery it found —
+// the shape the sync predicate grades a member's readiness on
+// (§forgejo/decisions/sync-set). A caller that only asks whether a
+// delivery stands open reads the walk itself, and pays no review listing
+// for a fact it cannot use (§forgejo/decisions/actions).
+func (e *Engine) deliveryPR(object *Issue, repo string, listings map[string][]PullRequest) (*PullRequest, []Review, error) {
+	pr, err := e.deliveryFor(object, repo, listings)
+	if err != nil || pr == nil {
+		return nil, nil, err
+	}
 	owner, name := splitRepo(repo)
-	hasPulls, err := e.repoHasPullRequests(repo)
+	reviews, err := e.api.ListPullRequestReviews(owner, name, pr.Number)
 	if err != nil {
 		return nil, nil, err
 	}
-	memberRef := repo + "#" + strconv.Itoa(member.Number)
+	return pr, reviews, nil
+}
+
+// deliveryFor is the pull request delivering an issue — the walk every
+// reader of the delivery relation walks: the landing-set predicate
+// projecting a set's members, the outcomes view asking whether a
+// member's delivery has gone stale, and the `implement` predicate asking
+// whether the work it would dispatch already exists
+// (§forgejo/decisions/sync-set, §forgejo/decisions/merge-gate,
+// §forgejo/observability/the-outcomes-view, s-git/maitred#211).
+// The repository's open-pull-request listing is the lead and is shared
+// across a caller's members through listings; the single read is the
+// authoritative state, as everywhere else (§forgejo/client/operations).
+// Where several open pull requests auto-close an issue the first in the
+// listing is its delivery — the one-delivery-per-member projection, so
+// an issue has one delivery whatever a caller then asks of it.
+// A repository whose pull requests unit is off holds no pull request and
+// is not asked, the way the sweep does not ask it: the refusal is an
+// ordinary state, not a failed read (§forgejo/reconciliation/the-sweep).
+// The listing this walk reads is the object's own repository's, so a
+// delivery opened in another one stands outside it: the closing-keyword
+// grammar resolves `owner/repo#N` as the forge does, yet a delivery in a
+// repository this listing does not cover is never reached —
+// §forgejo/decisions/inputs names the same limit at the `implement` row
+// (§forgejo/webhook/re-fetch, s-git/maitred#211).
+// A nil pull request and no error says the issue delivers nothing — and
+// says so in a line, the way every other dropped relation does, because
+// *delivers nothing* is also what a repository whose pull requests unit is
+// off answers, and what a repository a fresh snapshot does not know
+// answers, and work that never lands wants to be diagnosable rather than
+// silent (§forgejo/decisions/sync-set, §forgejo/webhook/the-scope-cache).
+// One answer is the delivery's own absence: the `404` of this read, whose
+// URL *is* the pull request, is the ordinary "delivers nothing" a closed
+// delivery answers — the caller that merges on it still waits, and the
+// walk that warns on it logs the read at Info. Where the listing offered a
+// later candidate that also closes the member, that candidate becomes the
+// delivery, and the line naming the read that failed is where a reader of
+// the decision log sees the re-anchor (§forgejo/webhook/re-fetch).
+func (e *Engine) deliveryFor(object *Issue, repo string, listings map[string][]PullRequest) (*PullRequest, error) {
+	owner, name := splitRepo(repo)
+	hasPulls, err := e.repoHasPullRequests(repo)
+	if err != nil {
+		return nil, err
+	}
+	// deliveredRef names the object the delivery was sought for: a
+	// landing-set member on one path, an ordinary issue on another.
+	deliveredRef := repo + "#" + strconv.Itoa(object.Number)
 	if !hasPulls {
-		e.log.Debug("member delivers nothing: no pull request known for its repository",
-			"member", memberRef)
-		return nil, nil, nil
+		e.log.Debug("delivers nothing: no pull request known for its repository",
+			"object", deliveredRef)
+		return nil, nil
 	}
 	pulls, ok := listings[repo]
 	if !ok {
 		if pulls, err = e.api.ListOpenPullRequests(owner, name); err != nil {
-			return nil, nil, err
+			return nil, err
 		}
 		listings[repo] = pulls
 	}
 	for j := range pulls {
-		if !prAutoClosesIssue(pulls[j].Body, repo, repo, member.Number) {
+		if !prAutoClosesIssue(pulls[j].Body, repo, repo, object.Number) {
 			continue
 		}
 		pr, err := e.api.GetPullRequest(owner, name, pulls[j].Number)
@@ -1142,26 +1176,22 @@ func (e *Engine) deliveryPR(member *Issue, repo string, listings map[string][]Pu
 			// rather than the conclusion, since the loop below has not reached
 			// one (§forgejo/webhook/re-fetch, s-git/maitred#268).
 			e.log.Info("candidate delivery's read answers not found",
-				"member", memberRef,
+				"object", deliveredRef,
 				"delivery", repo+"#"+strconv.Itoa(pulls[j].Number),
 				"error", err)
 			continue
 		}
 		if err != nil {
-			return nil, nil, err
+			return nil, err
 		}
 		if !prOpen(pr) {
 			continue // closed or merged between the listing and the read
 		}
-		reviews, err := e.api.ListPullRequestReviews(owner, name, pulls[j].Number)
-		if err != nil {
-			return nil, nil, err
-		}
-		return pr, reviews, nil
+		return pr, nil
 	}
-	e.log.Debug("member delivers nothing: no open pull request auto-closes it",
-		"member", memberRef)
-	return nil, nil, nil
+	e.log.Debug("delivers nothing: no open pull request auto-closes it",
+		"object", deliveredRef)
+	return nil, nil
 }
 
 // closeKeywordRef mirrors the forge's own reading of an auto-close
@@ -1311,7 +1341,7 @@ func (e *Engine) fillNode(issue *Issue, visited map[Key]bool, read map[Key][]Iss
 					return nil, err
 				}
 				bo, bn := splitRepo(repo)
-				rows, err := e.api.IssueDependencies(bo, bn, b.Number)
+				rows, err := e.blockingRows(bo, bn, b.Number)
 				if err != nil {
 					return nil, err
 				}
@@ -1932,9 +1962,9 @@ func (e *Engine) dispatchCascade(cd CascadeDispatch, sender string) error {
 	// elsewhere. That read is also a declared input of the actions
 	// dispatched here (§forgejo/decisions/inputs), so the leg derives the
 	// digest that decides it over the state shape the re-fetch builds:
-	// the blocker rows, and the open PR blockers projected into the
-	// connected PRs through the same projection the re-fetch calls, so one
-	// state reaches one digest whichever path observed it
+	// the blocker rows and, for the row that dispatches `implement`, the
+	// delivery the same walk the re-fetch's row walks — so one state
+	// reaches one digest whichever path observed it
 	// (§forgejo/webhook/re-fetch, §forgejo/decisions/actions). A read
 	// that fails costs this leg and not merely the tier: folding a
 	// digest over a state missing a declared input would derive a value
@@ -1944,11 +1974,28 @@ func (e *Engine) dispatchCascade(cd CascadeDispatch, sender string) error {
 	// delivery the cascade lost
 	// (§forgejo/reconciliation/the-sweep, §forgejo/webhook/vip-priority).
 	st := State{Issue: issue}
-	blockers, err := e.api.IssueDependencies(owner, name, k.Number)
+	blockers, err := e.blockingRows(owner, name, k.Number)
 	if err != nil {
 		return fmt.Errorf("cascade leg: reading %s's blockers: %w", k.String(), err)
 	}
-	projectPRBlockers(&st, blockers)
+	st.Blockers = blockers
+	// A newly unblocked issue is dispatched `implement` under the same
+	// conditions as an opened one (§forgejo/decisions/transition-table),
+	// and one of them is that no pull request already delivers it. The
+	// rows the walk read cannot say so — a delivery is never a node in
+	// the graph (s-git/maitred#211) — so the leg asks the delivery
+	// relation, and where it answers, the merge waits on the sweep as it
+	// does for any read the cascade could not pay for.
+	if cd.Action == ActionImplement {
+		if err := e.issueDelivery(&st, k.Repo); err != nil {
+			return fmt.Errorf("cascade leg: reading %s's delivery: %w", k.String(), err)
+		}
+		if len(st.ConnectedPRs) > 0 {
+			ev := Event{Type: EventIssueOpened, Repo: k.Repo, Kind: KindIssue, Number: k.Number, Sender: sender}
+			e.recordDecision(k, ev, st, deliveryHoldOff(st))
+			return nil
+		}
+	}
 	// The cascade's watermark records the emitted action's declared
 	// digest, derived over the state the action's declaration names. A
 	// sync-set candidate never reaches this line: dispatchCascade hands
@@ -2114,7 +2161,7 @@ func (e *Engine) dispatchSyncSet(cd CascadeDispatch, sender string) error {
 		// and it deletes rather than closes — nothing to dispatch.
 		return nil
 	}
-	blockers, err := e.api.IssueDependencies(owner, name, k.Number)
+	blockers, err := e.blockingRows(owner, name, k.Number)
 	if err != nil {
 		return err
 	}
@@ -2226,30 +2273,64 @@ func issueKey(issue *Issue) Key {
 	return Key{Repo: issue.Repository, Kind: KindIssue, Number: issue.Number}
 }
 
-// pullRequestFromIssue projects a blocker that is a pull request onto
-// the slim PR type (the fields the decision function needs).
-func pullRequestFromIssue(issue Issue) PullRequest {
-	return PullRequest{
-		Number:  issue.Number,
-		Title:   issue.Title,
-		State:   issue.State,
-		HTMLURL: issue.HTMLURL,
+// blockingRows is the engine's one read of the rows that block an issue.
+// A row that resolves to a pull request is dropped: `blocks` means
+// *cannot proceed while this is open*, and a delivery is not something a
+// work item waits on, so a pull request is never a node in the graph.
+// Nothing forbids such a row from existing — maitred#171 retired the
+// authoring half, and the rows recorded before it stay in the forge's data
+// — so the shape is retired by being unread rather than by failing the
+// read, and every drop leaves a debug line naming the reference it
+// dropped, the way every other dropped relation does
+// (§forgejo/webhook/re-fetch, §forgejo/decisions/merge-gate,
+// s-git/maitred#211). The rows kept are in the order the forge listed
+// them.
+func (e *Engine) blockingRows(owner, name string, number int) ([]Issue, error) {
+	rows, err := e.api.IssueDependencies(owner, name, number)
+	if err != nil {
+		return nil, err
 	}
+	listing := owner + "/" + name
+	kept := make([]Issue, 0, len(rows))
+	for i := range rows {
+		if !rows[i].IsPull {
+			kept = append(kept, rows[i])
+			continue
+		}
+		e.log.Debug("dropping a pull-request row from a blocker listing",
+			"issue", listing+"#"+strconv.Itoa(number),
+			"dropped", rowRepository(&rows[i], listing)+"#"+strconv.Itoa(rows[i].Number))
+	}
+	return kept, nil
 }
 
-// projectPRBlockers records a dependency listing on st and projects its
-// open pull-request blockers into the connected pull requests — the one
-// statement of that projection, so every path that builds a state from a
-// blocker listing builds the same state and the declaration's digest folds
-// the same facts whichever path observed them
-// (§forgejo/webhook/re-fetch, §forgejo/decisions/inputs).
-func projectPRBlockers(st *State, blockers []Issue) {
-	st.Blockers = blockers
-	for i := range blockers {
-		if blockers[i].IsPull && blockers[i].State == "open" {
-			st.ConnectedPRs = append(st.ConnectedPRs, pullRequestFromIssue(blockers[i]))
-		}
+// issueDelivery reads the pull request delivering State.Issue — the one
+// walk of the delivery relation every reader walks — and records it as the
+// issue's connected pull request. The walk answers *delivers nothing* with
+// no error where the repository holds no open pull request auto-closing
+// the issue, or cannot be asked at all, and the field stays empty for
+// those answers as it does for no delivery (§forgejo/decisions/sync-set,
+// §forgejo/decisions/actions, s-git/maitred#211).
+func (e *Engine) issueDelivery(st *State, repo string) error {
+	pr, err := e.deliveryFor(st.Issue, repo, map[string][]PullRequest{})
+	if err != nil {
+		return err
 	}
+	if pr != nil {
+		st.ConnectedPRs = append(st.ConnectedPRs, *pr)
+	}
+	return nil
+}
+
+// readsDelivery reports whether one re-fetch's path has a row that
+// dispatches implement — the opened row and the sweep's current-state row,
+// the only two rows §forgejo/decisions/transition-table gives `implement`
+// and no digest of any other row folds the connected pull requests. The
+// cascade's issue leg is the third such row; it asks the question itself.
+// Reading the relation where no row asks it would cost a listing for a
+// fact nothing consults (§forgejo/webhook/re-fetch, s-git/maitred#211).
+func readsDelivery(t EventType) bool {
+	return t == EventIssueOpened || t == EventReconcile
 }
 
 // issueNodes projects issues onto blocker-graph nodes.
