@@ -2792,6 +2792,32 @@ func TestHandler_IssueOpened_DeliveryInFlight_HoldsOff(t *testing.T) {
 	}
 }
 
+// TestHandler_Reconcile_DeliveryInFlight_HoldsOff: the sweep's row for an
+// open issue holds `implement` off while a pull request auto-closing it
+// stands open. With the blocking row unread the sweep is the leg that
+// re-fires `implement` at an unmoved digest, so this is the read that
+// keeps a second delivery from being started — one per swept issue, the
+// row's own (§forgejo/reconciliation/the-sweep, §forgejo/decisions/actions,
+// s-git/maitred#211).
+func TestHandler_Reconcile_DeliveryInFlight_HoldsOff(t *testing.T) {
+	eng, api, q, _ := newTestEngine(t)
+	api.issues[7] = testIssue(7, "open")
+	delivery := testPR(9, "open", true)
+	closesIssues(delivery, "#7")
+	api.openPulls["r"] = []PullRequest{*delivery}
+	api.pulls[delivery.Number] = delivery
+
+	eng.HandleEvent(Event{Type: EventReconcile, Repo: "o/r", Kind: KindIssue, Number: 7, Sender: "maitred"})
+
+	if n := len(q.all()); n != 0 {
+		t.Errorf("got %d tasks, want 0 (delivery already in flight)", n)
+	}
+	d := decisionFor(t, eng, Key{Repo: "o/r", Kind: KindIssue, Number: 7})
+	if !strings.Contains(d.Reason, "o/r#9") {
+		t.Errorf("reason %q does not name the delivery o/r#9", d.Reason)
+	}
+}
+
 // TestRefetch_IssueBlockers_DropsPullRequestRows: a dependency row that
 // resolves to a pull request is read as absent. It stands in neither the
 // blocker list nor the connected pull requests, and the decision log names
@@ -3598,12 +3624,11 @@ func cascadePRFixtures(t *testing.T) (*Engine, *fakeAPI, *fakeQueue, *Store, *by
 }
 
 // cascadePRDispatch drives the cascade's pull-request leg for one PR key.
-// The leg used to be reached by a pull-request row among the delivered
-// issue's blockers; that row is read as absent now, and the hand-off the
-// closure used to make arrives through the delivery relation once
-// s-git/maitred#212 rewires it. The leg's own contract — admission, admissibility,
-// the re-fetch's decision and the watermark — is unchanged, so the tests
-// that pin it drive it directly
+// The walk emits no key of the pull-request kind, a delivery being no
+// node in the graph, so the tests that pin this leg's own contract —
+// admission, admissibility, the re-fetch's decision and the watermark —
+// drive it directly. s-git/maitred#212 is the member that rewires the
+// closure's hand-off onto the delivery relation
 // (§forgejo/decisions/unblock-cascade, s-git/maitred#211).
 func cascadePRDispatch(t *testing.T, eng *Engine, repo string, number int) error {
 	t.Helper()
@@ -3612,11 +3637,11 @@ func cascadePRDispatch(t *testing.T, eng *Engine, repo string, number int) error
 
 // TestHandler_IssueClosed_DeliveredIssueUnblockedHoldsOff: the closure
 // that removed an issue's last issue-side blocker does not dispatch
-// implement while the pull request delivering it stands open — the row
-// that once said so names a delivery, and a delivery is not a blocker,
-// so the leg asks the delivery relation instead and the merge waits on
-// the sweep, the backstop the specification already names. Rewiring the
-// closure's hand-off to that relation is s-git/maitred#212
+// implement while the pull request delivering it stands open — a
+// delivery is no blocker, so no row of the graph says so and the leg
+// asks the delivery relation instead, the merge waiting on the sweep,
+// the backstop the specification already names. s-git/maitred#212 is the
+// member that rewires the closure's hand-off onto that relation
 // (§forgejo/decisions/unblock-cascade, §forgejo/reconciliation/the-sweep,
 // s-git/maitred#211).
 func TestHandler_IssueClosed_DeliveredIssueUnblockedHoldsOff(t *testing.T) {
@@ -5684,12 +5709,12 @@ func directPRSetFixtures(t *testing.T) (*Engine, *fakeAPI, *fakeQueue, *Store, *
 	return eng, api, q, store, &log
 }
 
-// TestHandler_PRReviewed_DirectPRRowDispatchesNeitherSetNorMerge: the
-// membership the row used to read is gone — a pull request among a grouping
-// issue's blockers is read as absent, so the approval neither joins the PR
-// to the set nor emits the set from that row, and the merge holds off on
-// the seat the body leaves empty. The sweep stays the set's backstop, and
-// rewiring the discovery is s-git/maitred#213
+// TestHandler_PRReviewed_DirectPRRowDispatchesNeitherSetNorMerge: a pull
+// request among a grouping issue's blockers is read as absent, so the
+// approval neither joins the PR to the set nor emits the set from that
+// row, and the merge holds off on the seat the body leaves empty. The
+// sweep stays the set's backstop, and rewiring the discovery is
+// s-git/maitred#213
 // (§forgejo/decisions/sync-set, s-git/maitred#211).
 func TestHandler_PRReviewed_DirectPRRowDispatchesNeitherSetNorMerge(t *testing.T) {
 	eng, _, q, store, log := directPRSetFixtures(t)

@@ -607,8 +607,9 @@ var declaredInputFolds = map[string]func(subject string, s State) []string{
 		return facts
 	},
 	"connected PRs": func(_ string, s State) []string {
-		// A connected pull request is one of the issue's blockers, so it
-		// stands where the issue does and is keyed there
+		// The walk finds a delivery in the issue's own repository alone, so
+		// the fact is keyed where the issue lives — not because a delivery
+		// stands among its blockers, which it never does
 		// (§forgejo/webhook/re-fetch, §forgejo/decisions/transition-table).
 		repo := ""
 		if s.Issue != nil {

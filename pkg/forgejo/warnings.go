@@ -579,23 +579,16 @@ func labelsOrEmpty(labels []string) []string {
 	return labels
 }
 
-// workOrders is a member's blockers as the warnings read them. A
-// pull-request row is a delivery and never a work order, the way the merge
-// gate excludes the delivering pull request itself from the blockers it
-// counts (§forgejo/decisions/merge-gate, §forgejo/webhook/re-fetch):
-// counting it would silence the human-task warning for the one ticket whose
-// delivery is up for review — the exact state the ⚠️ exists to publish.
-// Where the gate counts *another* pull request as an open blocker of a
-// connected issue, this read names no work order at all: the question here
-// is whether a person can start, and a delivery on the table does not
-// answer it.
-// The forest's own rows are membership rather than a wait
+// workOrders is a member's blockers as the warnings read them: the rows
+// the assembly kept, none of them a delivery, since a pull request is
+// never a node in the graph (§forgejo/webhook/re-fetch). The forest's own
+// rows are membership rather than a wait
 // (§forgejo/decisions/commissioning).
 func workOrders(rows []Issue, entered string, gates map[string]bool) []Issue {
 	work := []Issue{}
 	for i := range rows {
 		b := &rows[i]
-		if b.IsPull || gates[warningKey(rowRepository(b, entered), b.Number)] {
+		if gates[warningKey(rowRepository(b, entered), b.Number)] {
 			continue
 		}
 		work = append(work, *b)

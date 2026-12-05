@@ -415,12 +415,9 @@ type Decision struct {
 	// Cascade lists the objects the unblock cascade now unblocks (close
 	// events only), each with the action its state calls for: newly
 	// unblocked issues — implement, or wrap-up for a newly unblocked
-	// outcome tracker — and the PR keys the walk used to reach through a
-	// pull-request row among an issue's blockers, which no listing hands
-	// it any more (§forgejo/decisions/unblock-cascade,
-	// §forgejo/webhook/re-fetch, s-git/maitred#211). The engine applies each
-	// key's own watermark before dispatching, so the same (action,
-	// revision) is not re-dispatched.
+	// outcome tracker (§forgejo/decisions/unblock-cascade). The engine
+	// applies each key's own watermark before dispatching, so the same
+	// (action, revision) is not re-dispatched.
 	Cascade []CascadeDispatch
 	// CascadeHoldOffs lists the cascade's non-silent hold-offs (close
 	// events only): an open tracker the walk found still blocked, its
@@ -1514,10 +1511,9 @@ func decidePRMerged(s State) Decision {
 // each exactly once, plus the hold-offs of the open outcome trackers the
 // walk finds still blocked: every tracker it visits without emitting
 // for it is named, so no tracker is passed over in silence. It emits no
-// key of the pull-request kind: a pull-request row is read as absent, so
-// the branch below that once reached one never fires
-// (§forgejo/webhook/re-fetch, s-git/maitred#211). The
-// dispatch's action is classified at
+// key of the pull-request kind: a delivery is never a blocker, so the
+// walk reaches no pull-request row (§forgejo/webhook/re-fetch,
+// s-git/maitred#211). The dispatch's action is classified at
 // emission from the node's labels (the walk itself stays
 // label-blind); a newly unblocked tracker dispatches wrap-up, never
 // implement. The walk is transitive (a blocked issue that is itself
@@ -1561,10 +1557,10 @@ func unblockCascade(root *IssueNode) ([]CascadeDispatch, []CascadeHoldOff) {
 					}
 					continue
 				}
-				// A pull request is no blocker, so no listing reaches
-				// this branch: the rows it read are dropped at the
-				// assembly, and the issue's delivery is asked of the
-				// auto-close relation in dispatchCascade instead
+				// A delivery is not a blocker, so no listing reaches
+				// this branch: rows resolving to a pull request are
+				// dropped at the assembly, and dispatchCascade asks
+				// the delivery relation instead
 				// (§forgejo/decisions/unblock-cascade,
 				// §forgejo/webhook/re-fetch, s-git/maitred#211).
 				var emitted bool
@@ -1619,10 +1615,7 @@ func syncSetCouldBeReady(blockers []IssueNode) bool {
 			continue // landed, or finished by a human
 		}
 		if b.Issue.IsPull {
-			// Unreachable: a pull-request row is dropped before the
-			// nodes reach here (§forgejo/webhook/re-fetch,
-			// s-git/maitred#211). A PR row is a member whose delivery
-			// is itself: whether it
+			// A PR row is a member whose delivery is itself: whether it
 			// stands approved at head, mergeable and opted in is a fact
 			// the graph does not carry, so the predicate's read of the
 			// PR decides it (§forgejo/decisions/sync-set).
@@ -1728,9 +1721,8 @@ func issueBlockers(blockers []IssueNode) []IssueNode {
 }
 
 // openPullBlockers returns the open pull-request entries of a
-// blocker list. Nothing hands it any: a dependency row resolving to a
-// pull request is dropped as it enters the engine, so the cascade's
-// branch that read a delivery this way can no longer fire
+// blocker list. A dependency row resolving to a pull request is dropped
+// as it enters the engine, so no listing hands it any
 // (§forgejo/webhook/re-fetch, §forgejo/decisions/unblock-cascade,
 // s-git/maitred#211).
 func openPullBlockers(blockers []IssueNode) []Issue {
@@ -1762,9 +1754,6 @@ func allClosed(blockers []IssueNode) bool {
 func ideationRoots(blockers []Issue) []Issue {
 	roots := []Issue{}
 	for i := range blockers {
-		if blockers[i].IsPull {
-			continue // a pull request is a delivery vehicle, never a root
-		}
 		if hasLabel(&blockers[i], LabelIdeation) {
 			roots = append(roots, blockers[i])
 		}

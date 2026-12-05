@@ -709,11 +709,9 @@ joint conflicts between individually-mergeable members, and the
 merge order the sync issue's body names.
 
 The hold-off sits on **every path that dispatches `merge-or-wait`** —
-the review event, the sweep's PR path, and the unblock cascade's PR leg
-alike — so a member's PR cannot be landed by whichever direction its
-approval arrived from; the cascade's leg therefore takes the same
-membership read the event's re-fetch takes
-(§forgejo/decisions/unblock-cascade).
+the review event, a PR comment and the sweep's PR path alike — so a
+member's PR cannot be landed by whichever direction its
+approval arrived from (§forgejo/decisions/unblock-cascade, s-git/maitred#211).
 The approval hold-off fires on **set membership, not on the label
 alone**. A labelled member of no open set — the decomposer retired
 the set, or a membership edge went away — has no set whose decision
@@ -1022,8 +1020,7 @@ still calls for one.
    (§forgejo/webhook/the-pipeline).
    Two states look like a loop and are not one. A PR whose chain has
    approved sits at a **frozen head sha**, and `merge-or-wait` — on the
-   review event, a PR comment, the unblock cascade's PR leg and the
-   sweep alike — dispatches an approved, unblocked PR whose work is
+   review event, a PR comment and the sweep alike — dispatches an approved, unblocked PR whose work is
    opted into merging (the issue its body closes carries
    `agentic-auto-merge`, §forgejo/decisions/merge-gate) whatever the
    watermark records; the row stops firing the moment the PR closes,
@@ -1156,8 +1153,10 @@ decides as reconcile (§forgejo/decisions/transition-table).
 PR itself (an issue or pull request carrying its **author**, the login
 of whoever opened it, §forgejo/client/operations); the issue's blockers (with their states)
 for the `implement` and `reassess` conditions, and the issue's delivery —
-the open pull request whose body auto-closes it, read from the pull-request
-side and never from a blocker row — for the `implement` condition
+the open pull request of the issue's own repository whose body auto-closes
+it, read from the pull-request side and never from a blocker row, so a
+delivery opened in another repository holds nothing over this row and the
+prompt's pre-flight is the guard there — for the `implement` condition
 (§forgejo/webhook/re-fetch, s-git/maitred#211); **the issue's comments**, read on the paths whose row can
 dispatch `reassess` — an edit, a label change or a comment — for the
 `reassess` condition, whose declaration counts the comments authored

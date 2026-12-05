@@ -95,7 +95,7 @@ func (e *Engine) vipIssue(issue *Issue, blockers []Issue) bool {
 		return true
 	}
 	for _, blocker := range blockers {
-		if blocker.IsPull || !hasLabel(&blocker, LabelOutcome) || !carriesLabel(blocker.Labels, LabelVIP) {
+		if !hasLabel(&blocker, LabelOutcome) || !carriesLabel(blocker.Labels, LabelVIP) {
 			continue // neither a forest's gate nor a labelled tracker
 		}
 		if e.vipGatedByRoot(blocker) {

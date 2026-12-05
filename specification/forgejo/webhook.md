@@ -399,10 +399,11 @@ walk pays one hop — the tracker's gate — per dispatch, and the review
 fan-out pays it once per lens (§forgejo/decisions/review-lenses). The
 unblock cascade's issue leg (§forgejo/decisions/unblock-cascade) is the
 one path that dispatches an issue without holding its blocker rows, so
-it reads them once per dispatch; the cascade's PR leg dispatches the
-state the re-fetch assembled, so the delivered issue is judged there on
-the same rows every other delivery path judges it on. That read is also
-a **declared input** of the actions the issue leg dispatches, so the leg
+it reads them once per dispatch; the cascade dispatches nothing for pull
+requests, the merge's paths being the review event, the PR comment and
+the sweep (§forgejo/decisions/unblock-cascade, s-git/maitred#211). That
+read is also a **declared input** of the actions the issue leg dispatches,
+so the leg
 builds the state the re-fetch builds — the blocker rows, and, for the row
 that dispatches `implement`, the delivery read through the auto-close
 relation as §forgejo/webhook/re-fetch reads it —
@@ -667,11 +668,11 @@ For each decision event, the re-fetch assembles the state
   membership: the row resolving to the delivery is dropped as it enters
   the engine, so a grouping issue holds a merge off only through the
   `agentic-sync-merge` label of an issue the delivery connects
-  (§forgejo/webhook/re-fetch, s-git/maitred#211). The unblock cascade's PR leg, the
-  third path that can dispatch `merge-or-wait`, assembles this same PR
-  state — connected issues and membership edges included — rather than
-  a reduced one, so the hold-off sees membership wherever a merge may
-  fire (§forgejo/decisions/unblock-cascade). For PR merged, the blocker graph
+  (§forgejo/webhook/re-fetch, s-git/maitred#211). The state the merge's
+  paths assemble is this same PR state — connected issues and membership
+  edges included — rather than a reduced one, so the hold-off sees
+  membership wherever a merge may fire, the cascade walking no delivery
+  (§forgejo/decisions/unblock-cascade, s-git/maitred#211). For PR merged, the blocker graph
   rooted at the connected issue — the non-PR issue the PR blocks.
 
 The blocker graph is re-fetched to the depth the unblock cascade walks:
