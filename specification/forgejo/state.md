@@ -185,7 +185,7 @@ watermark update for the same issue/PR.
 
 Where one critical section reaches into another key the order is
 **root first, target second**, and never the inverse. The engine's only
-such nesting is the unblock cascade's legs — PR, sync and issue — all
+such nesting is the unblock cascade's legs — sync and issue — both
 reached while `HandleEvent` still holds the cascade root's key lock, and
 the only holder allowed to take a second key's lock while holding one,
 so a future leg that dispatched from inside another key's lock would be

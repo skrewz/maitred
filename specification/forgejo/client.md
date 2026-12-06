@@ -20,7 +20,7 @@ authenticated with a bearer token:
 | list open pull requests in a repo | event filtering, reconciliation enumeration, and the landing set's delivering-PR lookup (§forgejo/decisions/sync-set) |
 | get a single issue (state, labels, author, `updated_at`, `html_url`) | authoritative issue state |
 | get a single pull request (state, merged, head sha, `mergeable`, author, body, `html_url`) | authoritative PR state |
-| list the issues an issue **blocks** (`issue-blocks`) | the unblock cascade, including cross-repo blockers |
+| list the issues an issue **blocks** (`issue-blocks`) | the unblock cascade, including cross-repo blockers — a row resolving to a pull request is dropped here too, the cascade's graph being read from both ends of every edge (§forgejo/webhook/re-fetch, s-git/maitred#212) |
 | list the issues that block an issue (`issue-dependencies`) | the unblock cascade, including cross-repo blockers, and every read of what blocks an issue — a row that resolves to a pull request is dropped as it enters the engine (§forgejo/webhook/re-fetch, s-git/maitred#211) |
 | list a pull request's reviews (event + author + commit) | the review transitions |
 | list an issue's comments (author + body) | the forest's actionable-state digest, which folds comments by anyone other than the engine's own account or the configured decomposer identity (§forgejo/decisions/actionable-state-digest) |

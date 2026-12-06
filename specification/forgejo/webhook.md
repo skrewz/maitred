@@ -540,7 +540,11 @@ For each decision event, the re-fetch assembles the state
   For issue closed, the blocker graph rooted at the closed issue —
   walked under the cascade's per-event budget of sixty-four graph reads
   (named in the code), one per distinct issue the walk reaches, so the
-  recursion a delivery may not leave unbounded is bounded here. Reads
+  recursion a delivery may not leave unbounded is bounded here. Both ends
+  of every edge are read through the same drop, so a row resolving to a
+  pull request enters the graph at neither end and every key the walk
+  emits names an issue (§forgejo/decisions/unblock-cascade,
+  s-git/maitred#212). Reads
   are graph reads, not HTTP requests: each read paginates, and the page
   count is the client's listing cost rather than this walk's
   (§forgejo/client/operations, §forgejo/decisions/unblock-cascade). A
@@ -673,7 +677,9 @@ For each decision event, the re-fetch assembles the state
   edges included — rather than a reduced one, so the hold-off sees
   membership wherever a merge may fire, the cascade walking no delivery
   (§forgejo/decisions/unblock-cascade, s-git/maitred#211). For PR merged, the blocker graph
-  rooted at the connected issue — the non-PR issue the PR blocks.
+  rooted at the connected issue — the first issue among the rows the PR
+  blocks, its pull-request rows dropped by the same read as every other
+  end of a blocking edge (s-git/maitred#212).
 
 The blocker graph is re-fetched to the depth the unblock cascade walks:
 each closed block is followed, each open block is fetched with its

@@ -193,9 +193,9 @@ type fakeAPI struct {
 	writes   map[string]string
 	writeErr error
 
-	// pullErr, when set, fails only GetPullRequest — so a test can
-	// break the cascade's PR re-fetch without breaking the event's
-	// reads (§forgejo/decisions/unblock-cascade).
+	// pullErr, when set, fails only GetPullRequest — so a test can break
+	// the read of one pull request while the repository's listings still
+	// answer (§forgejo/observability/the-outcomes-view).
 	pullErr error
 
 	// getIssueErr, when set, fails only GetIssue — so a test can break
@@ -2271,30 +2271,54 @@ func TestHandler_IssueClosed_CascadeWrapUpInadmissibleHoldsOff(t *testing.T) {
 
 // TestHandler_PRMerged_Cascade: a merged PR's connected issue is the
 // cascade root; its open blocks whose blockers are all closed are
-// dispatched.
+// dispatched. The delivery's own outbound rows enter the graph through
+// the same drop as every other end of a blocking edge, so a historical
+// pull-request row among them roots the walk at the issue beside it and
+// leaves its drop in the log (§forgejo/webhook/re-fetch,
+// s-git/maitred#212).
 func TestHandler_PRMerged_Cascade(t *testing.T) {
-	eng, api, q, _ := newTestEngine(t)
-	h := NewHandler(eng, "s3cret", nil)
-	// PR 9 (merged) blocks issue 7 (closed); 7 blocks issue 10 (open),
-	// whose only blocker is 7.
-	api.pulls[9] = testPR(9, "closed", true)
-	api.pulls[9].Merged = true
-	api.blocks[9] = []Issue{*testIssue(7, "closed")}
-	api.issues[7] = testIssue(7, "closed")
-	api.issues[10] = testIssue(10, "open")
-	api.blocks[7] = []Issue{*testIssue(10, "open")}
-	api.deps[10] = []Issue{*testIssue(7, "closed")}
+	for _, tc := range []struct {
+		name   string
+		blocks []Issue
+		drop   bool
+	}{
+		{"the issue the delivery blocks", []Issue{*testIssue(7, "closed")}, false},
+		{"a pull request's row beside it", func() []Issue {
+			row := testIssue(11, "open")
+			row.IsPull = true
+			return []Issue{*row, *testIssue(7, "closed")}
+		}(), true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			eng, api, q, _ := newTestEngine(t)
+			var log bytes.Buffer
+			eng.log = slog.New(slog.NewTextHandler(&log, &slog.HandlerOptions{Level: slog.LevelDebug}))
+			h := NewHandler(eng, "s3cret", nil)
+			// PR 9 (merged) blocks issue 7 (closed); 7 blocks issue 10
+			// (open), whose only blocker is 7.
+			api.pulls[9] = testPR(9, "closed", true)
+			api.pulls[9].Merged = true
+			api.blocks[9] = tc.blocks
+			api.issues[7] = testIssue(7, "closed")
+			api.issues[10] = testIssue(10, "open")
+			api.blocks[7] = []Issue{*testIssue(10, "open")}
+			api.deps[10] = []Issue{*testIssue(7, "closed")}
 
-	rec := serve(t, h, signedRequest(t, "s3cret", "pull_request", "closed", prPayload("o/r", 9, "closed")))
-	if rec.Code != http.StatusNoContent {
-		t.Fatalf("status = %d, want 204", rec.Code)
-	}
-	tasks := q.all()
-	if len(tasks) != 1 {
-		t.Fatalf("got %d tasks, want 1 (implement for issue 10)", len(tasks))
-	}
-	if !strings.Contains(tasks[0].Prompt, "kind=issue number=10") {
-		t.Errorf("prompt = %q, want implement for issue 10", tasks[0].Prompt)
+			rec := serve(t, h, signedRequest(t, "s3cret", "pull_request", "closed", prPayload("o/r", 9, "closed")))
+			if rec.Code != http.StatusNoContent {
+				t.Fatalf("status = %d, want 204", rec.Code)
+			}
+			tasks := q.all()
+			if len(tasks) != 1 {
+				t.Fatalf("got %d tasks, want 1 (implement for issue 10); all = %+v", len(tasks), tasks)
+			}
+			if !strings.Contains(tasks[0].Prompt, "kind=issue number=10") {
+				t.Errorf("prompt = %q, want implement for issue 10", tasks[0].Prompt)
+			}
+			if got := strings.Contains(log.String(), "dropping a pull-request row"); got != tc.drop {
+				t.Errorf("the log names a dropped pull-request row = %v, want %v:\n%s", got, tc.drop, log.String())
+			}
+		})
 	}
 }
 
@@ -2523,35 +2547,53 @@ func trackerFixtureCrossRepo(repo string) *Issue {
 // rooted at an issue in a work-item repository newly unblocks an
 // outcome tracker in an outcomes repository — the emission is
 // wrap-up, admissible where the key lives, and the tracker key's
-// watermark records wrap-up (§forgejo/decisions/unblock-cascade,
-// §forgejo/webhook/repository-roles).
+// watermark records wrap-up. Where the historical authoring left a
+// pull request's row among the tracker's blockers the wrap-up lands
+// just the same: the assembly reads that row as absent, so it holds
+// nothing over the walk (§forgejo/decisions/unblock-cascade,
+// §forgejo/webhook/repository-roles, §forgejo/webhook/re-fetch,
+// s-git/maitred#211, s-git/maitred#212).
 func TestHandler_IssueClosed_CascadeWrapUpAcrossRoleBoundary(t *testing.T) {
-	eng, api, q, store := newTestEngine(t)
-	h := NewHandler(eng, "s3cret", nil)
-	api.repos = append(api.repos, testRepoOutcomes("o/outcomes"))
-	api.issues[7] = testIssue(7, "closed")
-	tracker := trackerFixtureCrossRepo("o/outcomes")
-	api.issues[10] = tracker
-	api.blocks[7] = []Issue{*tracker}
-	api.deps[10] = []Issue{*testIssue(7, "closed")}
+	for _, tc := range []struct {
+		name string
+		deps []Issue
+	}{
+		{"issue blockers only", []Issue{*testIssue(7, "closed")}},
+		{"a pull request's row beside the closed blocker", func() []Issue {
+			row := testIssue(9, "open")
+			row.IsPull = true
+			return []Issue{*testIssue(7, "closed"), *row}
+		}()},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			eng, api, q, store := newTestEngine(t)
+			h := NewHandler(eng, "s3cret", nil)
+			api.repos = append(api.repos, testRepoOutcomes("o/outcomes"))
+			api.issues[7] = testIssue(7, "closed")
+			tracker := trackerFixtureCrossRepo("o/outcomes")
+			api.issues[10] = tracker
+			api.blocks[7] = []Issue{*tracker}
+			api.deps[10] = tc.deps
 
-	rec := serve(t, h, signedRequest(t, "s3cret", "issues", "closed", issuePayload("o/r", 7, "closed")))
-	if rec.Code != http.StatusNoContent {
-		t.Fatalf("status = %d, want 204", rec.Code)
-	}
-	tasks := q.all()
-	if len(tasks) != 1 {
-		t.Fatalf("got %d tasks, want 1 (wrap-up for tracker 10)", len(tasks))
-	}
-	if !strings.Contains(tasks[0].Prompt, "action=wrap-up repo=o/outcomes kind=issue number=10") {
-		t.Errorf("prompt = %q, want the wrap-up dispatch for o/outcomes issue 10", tasks[0].Prompt)
-	}
-	w, err := store.Load(Key{Repo: "o/outcomes", Kind: KindIssue, Number: 10})
-	if err != nil {
-		t.Fatalf("Load: %v", err)
-	}
-	if w == nil || w.Action != string(ActionWrapUp) {
-		t.Errorf("tracker watermark = %+v, want wrap-up", w)
+			rec := serve(t, h, signedRequest(t, "s3cret", "issues", "closed", issuePayload("o/r", 7, "closed")))
+			if rec.Code != http.StatusNoContent {
+				t.Fatalf("status = %d, want 204", rec.Code)
+			}
+			tasks := q.all()
+			if len(tasks) != 1 {
+				t.Fatalf("got %d tasks, want 1 (wrap-up for tracker 10)", len(tasks))
+			}
+			if !strings.Contains(tasks[0].Prompt, "action=wrap-up repo=o/outcomes kind=issue number=10") {
+				t.Errorf("prompt = %q, want the wrap-up dispatch for o/outcomes issue 10", tasks[0].Prompt)
+			}
+			w, err := store.Load(Key{Repo: "o/outcomes", Kind: KindIssue, Number: 10})
+			if err != nil {
+				t.Fatalf("Load: %v", err)
+			}
+			if w == nil || w.Action != string(ActionWrapUp) {
+				t.Errorf("tracker watermark = %+v, want wrap-up", w)
+			}
+		})
 	}
 }
 
@@ -2877,6 +2919,36 @@ func TestDispatchCascade_IssueLeg_HoldsOffForDelivery(t *testing.T) {
 	}
 }
 
+// TestDispatchCascade_RefusesAKeyOfAnotherKind: the dispatcher is the
+// cascade's point of power, so a key naming no issue fails there rather
+// than being read through the issue surface — the forge represents a
+// pull request as an issue, so the read would answer with an object no
+// caller named and dispatch, and watermark, against it
+// (§forgejo/decisions/unblock-cascade, §forgejo/client/operations,
+// s-git/maitred#212).
+func TestDispatchCascade_RefusesAKeyOfAnotherKind(t *testing.T) {
+	eng, api, q, store := newTestEngine(t)
+	// The number the wrong-kind key names does resolve to something on
+	// the issue surface, so a dispatcher that asked the question would
+	// find an issue to act on.
+	api.issues[9] = testIssue(9, "open")
+
+	key := Key{Repo: "o/r", Kind: KindPR, Number: 9}
+	if err := eng.dispatchCascade(CascadeDispatch{Key: key, Action: ActionImplement}, "alice"); !errors.Is(err, errCascadeKeyKind) {
+		t.Errorf("dispatchCascade = %v, want the wrong-kind refusal", err)
+	}
+	if tasks := q.all(); len(tasks) != 0 {
+		t.Errorf("got %d tasks, want none; all = %+v", len(tasks), tasks)
+	}
+	w, err := store.Load(key)
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if w != nil {
+		t.Errorf("watermark = %+v, want the refused key to leave the store as it found it", w)
+	}
+}
+
 // TestHandler_Cascade_Transitive: the cascade walks through closed
 // blockers — closing 7 (which blocks 8, already closed, which blocks
 // 9) unblocks 9.
@@ -2919,6 +2991,43 @@ func TestHandler_Cascade_Cycle(t *testing.T) {
 	}
 	if n := len(q.all()); n != 0 {
 		t.Errorf("got %d tasks, want 0 (cycle)", n)
+	}
+}
+
+// TestHandler_Cascade_DropsPullRequestRows: a pull request's row among a
+// closed issue's blocks is read as absent, so the walk emits no key for
+// it: the close wakes nothing, no watermark of the pull request's number
+// is written, and the log names the reference it dropped
+// (§forgejo/webhook/re-fetch, §forgejo/decisions/unblock-cascade,
+// s-git/maitred#212).
+func TestHandler_Cascade_DropsPullRequestRows(t *testing.T) {
+	eng, api, q, store := newTestEngine(t)
+	var log bytes.Buffer
+	eng.log = slog.New(slog.NewTextHandler(&log, &slog.HandlerOptions{Level: slog.LevelDebug}))
+	h := NewHandler(eng, "s3cret", nil)
+	api.issues[7] = testIssue(7, "closed")
+	row := testIssue(9, "open")
+	row.IsPull = true
+	api.blocks[7] = []Issue{*row}
+	api.issues[9] = row
+	api.pulls[9] = testPR(9, "open", true)
+
+	rec := serve(t, h, signedRequest(t, "s3cret", "issues", "closed", issuePayload("o/r", 7, "closed")))
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("status = %d, want 204", rec.Code)
+	}
+	if n := len(q.all()); n != 0 {
+		t.Fatalf("got %d tasks, want none: a delivery is no node in the graph; all = %+v", n, q.all())
+	}
+	w, err := store.Load(Key{Repo: "o/r", Kind: KindIssue, Number: 9})
+	if err != nil {
+		t.Fatalf("load watermark: %v", err)
+	}
+	if w != nil {
+		t.Errorf("watermark = %+v, want none: the walk emitted no issue key for the row", w)
+	}
+	if !strings.Contains(log.String(), "dropping a pull-request row") || !strings.Contains(log.String(), "o/r#9") {
+		t.Errorf("log does not name the dropped reference o/r#9:\n%s", log.String())
 	}
 }
 
@@ -3466,10 +3575,12 @@ func TestHandler_PRReviewed_ConnectedIssueBlockerHoldsOffMerge(t *testing.T) {
 	}
 }
 
-// TestHandler_PRReviewed_ConnectedIssueSelfEntryMerges: the PR's own
-// entry among the connected issue's blockers is not a blocker — with
-// every other blocker closed the approved PR dispatches merge-or-wait
-// (§forgejo/decisions/merge-gate).
+// TestHandler_PRReviewed_ConnectedIssueSelfEntryMerges: a pull
+// request's own row among the connected issue's blockers is read as
+// absent, so the gate never sees it and needs no exception of its own —
+// with every issue-side blocker closed the approved PR dispatches
+// merge-or-wait (§forgejo/decisions/merge-gate, §forgejo/webhook/re-fetch,
+// s-git/maitred#211, s-git/maitred#212).
 func TestHandler_PRReviewed_ConnectedIssueSelfEntryMerges(t *testing.T) {
 	eng, api, q, store, _ := mergeGateFixtures(t)
 	prSelf := testIssue(9, "open")
@@ -3588,14 +3699,16 @@ func TestHandler_ReconcilePR_ConnectedIssueBlockerHoldsOffMerge(t *testing.T) {
 	}
 }
 
-// --- The unblock cascade unblocks a held PR (§forgejo/decisions/unblock-cascade) ---------------
+// --- The unblock cascade hands a closure's unblock to the issue (§forgejo/decisions/unblock-cascade) ---
 
-// cascadePRFixtures: closing issue 7 unblocks issue 10, which an open
-// pull request delivers. The pull request's row among issue 10's
-// blockers stays in the fixture as the historical authoring this member
-// reads as absent; the listing is what the delivery is found in
-// (§forgejo/decisions/unblock-cascade, s-git/maitred#211).
-func cascadePRFixtures(t *testing.T) (*Engine, *fakeAPI, *fakeQueue, *Store, *bytes.Buffer) {
+// cascadeDeliveryFixtures: closing issue 7 unblocks issue 10, which an
+// open pull request delivers. The pull request's row among issue 10's
+// blockers stays in the fixture as the historical authoring the engine
+// reads as absent; the delivery is found in the listing of open pull
+// requests, through the auto-close reference in its body
+// (§forgejo/decisions/unblock-cascade, §forgejo/webhook/re-fetch,
+// s-git/maitred#211).
+func cascadeDeliveryFixtures(t *testing.T) (*Engine, *fakeAPI, *fakeQueue, *Store, *bytes.Buffer) {
 	t.Helper()
 	var log bytes.Buffer
 	api := newFakeAPI()
@@ -3613,39 +3726,25 @@ func cascadePRFixtures(t *testing.T) (*Engine, *fakeAPI, *fakeQueue, *Store, *by
 	prSelf.IsPull = true
 	api.deps[10] = []Issue{*testIssue(7, "closed"), *prSelf}
 	api.pulls[9] = testPR(9, "open", true)
-	// The body names issue 10 — the issue the blocking edge already
-	// connects — so the merge opt-in is read from the delivery, the
-	// only seat (§forgejo/decisions/merge-gate, s-git/maitred#228).
+	// The body names issue 10, so the delivery relation is what connects
+	// the two — no blocking edge does (§forgejo/decisions/merge-gate,
+	// s-git/maitred#228).
 	api.pulls[9].Body = "Delivers issue 10.\n\nFixes #10"
 	api.openPulls["r"] = []PullRequest{*api.pulls[9]}
-	api.reviews[9] = []Review{{Author: "bob", Event: ReviewApproved, CommitID: "sha-9"}}
-	api.blocks[9] = []Issue{*testIssue(10, "open")}
 	return eng, api, q, store, &log
 }
 
-// cascadePRDispatch drives the cascade's pull-request leg for one PR key.
-// The walk emits no key of the pull-request kind, a delivery being no
-// node in the graph, so the tests that pin this leg's own contract —
-// admission, admissibility, the re-fetch's decision and the watermark —
-// drive it directly. s-git/maitred#212 is the member that rewires the
-// closure's hand-off onto the delivery relation
-// (§forgejo/decisions/unblock-cascade, s-git/maitred#211).
-func cascadePRDispatch(t *testing.T, eng *Engine, repo string, number int) error {
-	t.Helper()
-	return eng.dispatchCascade(CascadeDispatch{Key: Key{Repo: repo, Kind: KindPR, Number: number}, Action: ActionMergeOrWait}, "alice")
-}
-
 // TestHandler_IssueClosed_DeliveredIssueUnblockedHoldsOff: the closure
-// that removed an issue's last issue-side blocker does not dispatch
-// implement while the pull request delivering it stands open — a
-// delivery is no blocker, so no row of the graph says so and the leg
-// asks the delivery relation instead, the merge waiting on the sweep,
-// the backstop the specification already names. s-git/maitred#212 is the
-// member that rewires the closure's hand-off onto that relation
-// (§forgejo/decisions/unblock-cascade, §forgejo/reconciliation/the-sweep,
-// s-git/maitred#211).
+// that removed an issue's last blocker does not dispatch implement
+// while the pull request delivering it stands open — a delivery is no
+// blocker, so no row of the graph says so and the leg asks the delivery
+// relation instead (§forgejo/decisions/unblock-cascade,
+// s-git/maitred#211). The cascade dispatches no merge of its own: a
+// delivery is no node in the graph, so the merge is the sweep's row,
+// the backstop the specification already names
+// (§forgejo/reconciliation/the-sweep, s-git/maitred#212).
 func TestHandler_IssueClosed_DeliveredIssueUnblockedHoldsOff(t *testing.T) {
-	eng, _, q, store, log := cascadePRFixtures(t)
+	eng, _, q, store, log := cascadeDeliveryFixtures(t)
 	h := NewHandler(eng, "s3cret", nil)
 
 	rec := serve(t, h, signedRequest(t, "s3cret", "issues", "closed", issuePayload("o/r", 7, "closed")))
@@ -3664,212 +3763,6 @@ func TestHandler_IssueClosed_DeliveredIssueUnblockedHoldsOff(t *testing.T) {
 	}
 	if w != nil {
 		t.Errorf("watermark = %+v, want none: a held-off dispatch records nothing", w)
-	}
-}
-
-// TestHandler_IssueClosed_CascadePRNotApprovedStaysSilent: a cascaded
-// PR that does not stand at an approved head dispatches nothing but
-// merge-or-wait — here nothing at all; the sweep is the backstop
-// (§forgejo/decisions/unblock-cascade).
-func TestHandler_IssueClosed_CascadePRNotApprovedStaysSilent(t *testing.T) {
-	eng, api, q, store, _ := cascadePRFixtures(t)
-	api.reviews[9] = []Review{{Author: "bob", Event: ReviewChangesRequested, CommitID: "sha-9"}}
-	if err := cascadePRDispatch(t, eng, "o/r", 9); err != nil {
-		t.Fatalf("cascade PR leg: %v", err)
-	}
-	if tasks := q.all(); len(tasks) != 0 {
-		t.Fatalf("got %d tasks, want none (the cascade dispatches nothing but merge-or-wait)", len(tasks))
-	}
-	w, _ := store.Load(Key{Repo: "o/r", Kind: KindPR, Number: 9})
-	if w != nil {
-		t.Errorf("watermark = %+v, want none", w)
-	}
-}
-
-// TestHandler_IssueClosed_CascadePRWithoutOptInHoldsOff:
-// the agentic-auto-merge label is a precondition of the cascade's PR
-// leg too — the PR's own re-fetch decides it, asking the predicate
-// that reads the issue seat alone — and an approved PR whose delivered
-// issue carries no opt-in holds off, the fork recorded in the decision log naming
-// the missing label and the connected issue. Nothing is
-// dispatched, no watermark is recorded, and the hold-off has no
-// backstop of its own: the next sweep is (§forgejo/decisions/unblock-cascade,
-// §forgejo/decisions/merge-gate, s-git/maitred#179).
-func TestHandler_IssueClosed_CascadePRWithoutOptInHoldsOff(t *testing.T) {
-	eng, api, q, store, log := cascadePRFixtures(t)
-	api.pulls[9].Labels = nil
-	// The delivered issue is the other seat the predicate reads, so
-	// the no-opt-in shape is empty on both: the blocking-edge stub the
-	// re-fetch carries is where the issue's labels are read from.
-	noOptIn := testIssue(10, "open")
-	noOptIn.Labels = nil
-	api.issues[10] = noOptIn
-	api.blocks[9] = []Issue{*noOptIn}
-	if err := cascadePRDispatch(t, eng, "o/r", 9); err != nil {
-		t.Fatalf("cascade PR leg: %v", err)
-	}
-	if tasks := q.all(); len(tasks) != 0 {
-		t.Fatalf("got %d tasks, want none (an approved PR with no opt-in waits on a human)", len(tasks))
-	}
-	w, _ := store.Load(Key{Repo: "o/r", Kind: KindPR, Number: 9})
-	if w != nil {
-		t.Errorf("watermark = %+v, want none", w)
-	}
-	reason := reasonFor(t, log, "o/r/pr/9")
-	if !strings.Contains(reason, LabelAgenticAutoMerge) || !strings.Contains(reason, "o/r#10") {
-		t.Errorf("decision-log reason %q does not name the missing opt-in and the connected issue o/r#10", reason)
-	}
-}
-
-// TestHandler_IssueClosed_CascadePRClosedInMeantime: a cascaded PR
-// closed or merged between the closure and the re-fetch is silent
-// (§forgejo/decisions/unblock-cascade).
-func TestHandler_IssueClosed_CascadePRClosedInMeantime(t *testing.T) {
-	eng, api, q, _, _ := cascadePRFixtures(t)
-	api.pulls[9] = testPR(9, "closed", true)
-	if err := cascadePRDispatch(t, eng, "o/r", 9); err != nil {
-		t.Fatalf("cascade PR leg: %v", err)
-	}
-	if tasks := q.all(); len(tasks) != 0 {
-		t.Fatalf("got %d tasks, want none (PR closed in the meantime)", len(tasks))
-	}
-}
-
-// TestHandler_IssueClosed_CascadePRInadmissibleInOutcomesRepo: the
-// cascaded PR key's admissibility is judged by the roles of the
-// repository holding the PR; merge-or-wait needs the work-item role,
-// and the hold-off is recorded in the decision log
-// (§forgejo/webhook/repository-roles).
-func TestHandler_IssueClosed_CascadePRInadmissibleInOutcomesRepo(t *testing.T) {
-	eng, api, q, store, log := cascadePRFixtures(t)
-	api.repos = []Repository{testRepo("o/r"), testRepoOutcomes("o/other")}
-	prCross := testIssue(9, "open")
-	prCross.IsPull = true
-	prCross.Repository = "o/other"
-	api.deps[10] = []Issue{*testIssue(7, "closed"), *prCross}
-
-	if err := cascadePRDispatch(t, eng, "o/other", 9); err != nil {
-		t.Fatalf("cascade PR leg: %v", err)
-	}
-
-	if tasks := q.all(); len(tasks) != 0 {
-		t.Fatalf("got %d tasks, want none (merge-or-wait is inadmissible in an outcomes repo)", len(tasks))
-	}
-	if reason := reasonFor(t, log, "o/other/pr/9"); !strings.Contains(reason, "inadmissible") {
-		t.Errorf("cascade hold-off reason %q does not name the inadmissibility", reason)
-	}
-	w, _ := store.Load(Key{Repo: "o/other", Kind: KindPR, Number: 9})
-	if w != nil {
-		t.Errorf("watermark = %+v, want none", w)
-	}
-}
-
-// TestHandler_IssueClosed_CascadePRFetchFailure: a failed PR re-fetch
-// on the cascade dispatch is a logged dispatch failure — nothing
-// dispatched, no watermark, the sweep retries. It mirrors the issue
-// key's failure handling (§forgejo/decisions/unblock-cascade).
-func TestHandler_IssueClosed_CascadePRFetchFailure(t *testing.T) {
-	eng, api, q, store, _ := cascadePRFixtures(t)
-	api.pullErr = errors.New("PR fetch failed")
-
-	if err := cascadePRDispatch(t, eng, "o/r", 9); err == nil {
-		t.Fatal("want the failed PR read to fail the leg")
-	}
-
-	if tasks := q.all(); len(tasks) != 0 {
-		t.Fatalf("got %d tasks, want none (failed PR fetch)", len(tasks))
-	}
-	w, _ := store.Load(Key{Repo: "o/r", Kind: KindPR, Number: 9})
-	if w != nil {
-		t.Errorf("watermark = %+v, want none", w)
-	}
-}
-
-// TestHandler_IssueClosed_CascadePRWatermarkHolds: a newly unblocked
-// PR whose watermark already records merge-or-wait at the current head
-// and which carries no merge opt-in is not re-dispatched — the
-// revision-keyed guard stays on the cascade's PR leg for a PR nobody
-// opted into merging (§forgejo/decisions/unblock-cascade,
-// §forgejo/decisions/loop-prevention).
-func TestHandler_IssueClosed_CascadePRWatermarkHolds(t *testing.T) {
-	eng, api, q, store, _ := cascadePRFixtures(t)
-	// The no-opt-in shape is empty on the seat the merge rows read:
-	// it is the delivered issue's label that is cleared here, not a
-	// label on the pull request (s-git/maitred#228).
-	noOptIn := testIssue(10, "open")
-	noOptIn.Labels = nil
-	api.issues[10] = noOptIn
-	api.blocks[9] = []Issue{*noOptIn}
-	if err := store.Save(Key{Repo: "o/r", Kind: KindPR, Number: 9},
-		Watermark{Action: string(ActionMergeOrWait), Revision: "sha-9"}); err != nil {
-		t.Fatalf("Save: %v", err)
-	}
-
-	if err := cascadePRDispatch(t, eng, "o/r", 9); err != nil {
-		t.Fatalf("cascade PR leg: %v", err)
-	}
-
-	if tasks := q.all(); len(tasks) != 0 {
-		t.Fatalf("got %d tasks, want none (already dispatched at the head)", len(tasks))
-	}
-}
-
-// TestHandler_IssueClosed_CascadePRReFiresWithOptIn: the cascade's PR
-// leg is one of the paths a ready PR re-fires merge-or-wait on, the
-// watermark notwithstanding — a PR opted into merging and approved at
-// head re-dispatches even though the watermark already records the
-// action at that frozen head, because a cascade dispatch that went
-// nowhere would otherwise never recover outside the sweep
-// (s-git/maitred#197, §forgejo/reconciliation/the-state-is-the-watermark).
-func TestHandler_IssueClosed_CascadePRReFiresWithOptIn(t *testing.T) {
-	eng, _, q, store, _ := cascadePRFixtures(t)
-	if err := store.Save(Key{Repo: "o/r", Kind: KindPR, Number: 9},
-		Watermark{Action: string(ActionMergeOrWait), Revision: "sha-9"}); err != nil {
-		t.Fatalf("Save: %v", err)
-	}
-
-	if err := cascadePRDispatch(t, eng, "o/r", 9); err != nil {
-		t.Fatalf("cascade PR leg: %v", err)
-	}
-
-	tasks := q.all()
-	if len(tasks) != 1 {
-		t.Fatalf("got %d tasks, want 1 (merge-or-wait re-fired at the recorded head); all = %+v", len(tasks), tasks)
-	}
-	if !strings.Contains(tasks[0].Prompt, "action=merge-or-wait repo=o/r kind=pr number=9") {
-		t.Errorf("prompt = %q, want merge-or-wait for o/r PR 9", tasks[0].Prompt)
-	}
-	w, _ := store.Load(Key{Repo: "o/r", Kind: KindPR, Number: 9})
-	if w == nil || w.Action != string(ActionMergeOrWait) || !slotIsDigest(w.Revision) {
-		t.Errorf("watermark = %+v, want merge-or-wait recorded at the digest of the inputs the merge row declares", w)
-	}
-}
-
-// TestHandler_IssueClosed_CascadePROptedInWithBlockedConnectedIssue:
-// the re-fire is bounded by the state, not by the watermark — the
-// merge gate stays ahead of the row on the cascade's PR leg, so an
-// opted-in PR whose connected issue is still blocked records a
-// hold-off naming that blocker and enqueues nothing on a head the
-// watermark already records (s-git/maitred#197,
-// §forgejo/decisions/merge-gate).
-func TestHandler_IssueClosed_CascadePROptedInWithBlockedConnectedIssue(t *testing.T) {
-	eng, api, q, store, log := cascadePRFixtures(t)
-	api.blocks[9] = append(api.blocks[9], *testIssue(12, "open"))
-	api.deps[12] = []Issue{*testIssue(11, "open")}
-	if err := store.Save(Key{Repo: "o/r", Kind: KindPR, Number: 9},
-		Watermark{Action: string(ActionMergeOrWait), Revision: "sha-9"}); err != nil {
-		t.Fatalf("Save: %v", err)
-	}
-
-	if err := cascadePRDispatch(t, eng, "o/r", 9); err != nil {
-		t.Fatalf("cascade PR leg: %v", err)
-	}
-
-	if tasks := q.all(); len(tasks) != 0 {
-		t.Fatalf("got %d tasks, want none (the merge gate holds the re-fire off)", len(tasks))
-	}
-	if reason := reasonFor(t, log, "o/r/pr/9"); !strings.Contains(reason, "o/r#11") {
-		t.Errorf("hold-off reason %q does not name the open blocker", reason)
 	}
 }
 
@@ -4133,62 +4026,6 @@ func TestHandler_Reconcile_MergeReFireBoundedPerInterval(t *testing.T) {
 	}
 	if reason := lastReasonFor(t, &log, "o/r/pr/9"); !strings.Contains(reason, "reconcile interval") {
 		t.Errorf("decision reason %q does not name the re-fire bound", reason)
-	}
-}
-
-// TestHandler_IssueClosed_CascadePRReFireBoundedPerInterval: the
-// cascade's PR leg is bounded like every other path — a close, reopen,
-// close on an issue the walk reaches dispatches the merge once, not
-// once per close, whatever repository the close landed in
-// (§forgejo/decisions/unblock-cascade,
-// §forgejo/decisions/loop-prevention).
-func TestHandler_IssueClosed_CascadePRReFireBoundedPerInterval(t *testing.T) {
-	eng, _, q, store, log := cascadePRFixtures(t)
-	if err := store.Save(Key{Repo: "o/r", Kind: KindPR, Number: 9},
-		Watermark{Action: string(ActionMergeOrWait), Revision: "sha-9"}); err != nil {
-		t.Fatalf("Save: %v", err)
-	}
-
-	for i := 0; i < 2; i++ {
-		if err := cascadePRDispatch(t, eng, "o/r", 9); err != nil {
-			t.Fatalf("cascade PR leg: %v", err)
-		}
-	}
-
-	tasks := q.all()
-	if len(tasks) != 1 {
-		t.Fatalf("got %d tasks, want 1 (the second re-fire is bounded); all = %+v", len(tasks), tasks)
-	}
-	if reason := lastReasonFor(t, log, "o/r/pr/9"); !strings.Contains(reason, "reconcile interval") {
-		t.Errorf("decision reason %q does not name the re-fire bound", reason)
-	}
-}
-
-// TestHandler_IssueClosed_CascadePROutOfRemit: a newly unblocked PR in a
-// repository holding no maitred role is a recorded hold-off on the
-// cascade key — admission is tested the same way as for issue keys
-// (§forgejo/webhook/repository-roles, §forgejo/observability/the-decision-log).
-func TestHandler_IssueClosed_CascadePROutOfRemit(t *testing.T) {
-	eng, api, q, store, log := cascadePRFixtures(t)
-	api.repos = []Repository{testRepo("o/r"), testRepoDisabled("o/other")}
-	prCross := testIssue(9, "open")
-	prCross.IsPull = true
-	prCross.Repository = "o/other"
-	api.deps[10] = []Issue{*testIssue(7, "closed"), *prCross}
-
-	if err := cascadePRDispatch(t, eng, "o/other", 9); err != nil {
-		t.Fatalf("cascade PR leg: %v", err)
-	}
-
-	if tasks := q.all(); len(tasks) != 0 {
-		t.Fatalf("got %d tasks, want none (repo holds no role)", len(tasks))
-	}
-	if reason := reasonFor(t, log, "o/other/pr/9"); !strings.Contains(reason, "holds no maitred role") {
-		t.Errorf("cascade hold-off reason %q does not name the missing role", reason)
-	}
-	w, _ := store.Load(Key{Repo: "o/other", Kind: KindPR, Number: 9})
-	if w != nil {
-		t.Errorf("watermark = %+v, want none", w)
 	}
 }
 
@@ -5253,126 +5090,6 @@ func TestHandler_IssueClosed_CascadeEmitsSyncSetCandidate(t *testing.T) {
 	// (§forgejo/decisions/sync-set).
 	if n := api.callCount("GetIssue:outcomes/11"); n == 0 {
 		t.Error("the set was never read: the walk's gate must not hold back a set whose members are all opted in")
-	}
-}
-
-// cascadePRSetFixtures: the cascade's PR leg inside a landing set.
-// Closing issue 7 unblocks the labelled member issue 10 — its only
-// remaining open blocker is its connected PR 9 — and issue 10 is a
-// member of the open sync issue 11 in the outcomes repository, whose
-// other member (issue 5) stands open without the member label, so the
-// set is not ready. The membership edge is blocks[10]: delete it and
-// the set reads as retired (§forgejo/decisions/sync-set,
-// §forgejo/decisions/unblock-cascade).
-func cascadePRSetFixtures(t *testing.T) (*Engine, *fakeAPI, *fakeQueue, *Store, *bytes.Buffer) {
-	t.Helper()
-	eng, api, q, store, log := cascadePRFixtures(t)
-	api.repos = syncOutcomesRepos()
-	syncSetFixtures(api)
-	member := api.issues[10]
-	// A member is opted into the set, never into merging on its own.
-	member.Labels = []string{LabelAgenticSyncMerge}
-	api.issues[5] = testIssue(5, "open") // open, unlabelled: a member awaiting a human
-	api.deps[11] = []Issue{*member, *api.issues[5]}
-	api.blocks[9] = []Issue{*member} // PR 9 delivers issue 10, not fixture member 4
-	// The delivery names the member it auto-closes. Fixture member 4
-	// stands outside this set here, so the body names issue 10: a body
-	// still reading "Fixes #4" would connect 4 to this PR through the
-	// reference the approval path now reads as well
-	// (§forgejo/webhook/re-fetch).
-	api.pulls[9].Body = "Delivers issue 10.\n\nCloses #10"
-	api.blocks[10] = []Issue{*api.issues[11]}
-	return eng, api, q, store, log
-}
-
-// TestHandler_IssueClosed_CascadePRLegNeverMergesSetMember: the merge
-// the unblock cascade fires is the third path to merge-or-wait, and a
-// member of an open landing set must not be merged by it — closing the
-// last issue-side blocker of a labelled member whose set is not ready
-// dispatches nothing, records no PR watermark, and leaves the hold-off
-// in the decision log naming the set (§forgejo/decisions/sync-set,
-// §forgejo/decisions/unblock-cascade).
-func TestHandler_IssueClosed_CascadePRLegNeverMergesSetMember(t *testing.T) {
-	eng, _, q, store, log := cascadePRSetFixtures(t)
-	if err := cascadePRDispatch(t, eng, "o/r", 9); err != nil {
-		t.Fatalf("cascade PR leg: %v", err)
-	}
-	if tasks := q.all(); len(tasks) != 0 {
-		t.Fatalf("got %d tasks, want none: an open set lands its member PR, not the cascade %+v", len(tasks), tasks)
-	}
-	w, err := store.Load(Key{Repo: "o/r", Kind: KindPR, Number: 9})
-	if err != nil {
-		t.Fatalf("load watermark: %v", err)
-	}
-	if w != nil {
-		t.Errorf("PR watermark = %+v, want none: the cascade's PR leg held off", w)
-	}
-	if reason := reasonFor(t, log, "o/r/pr/9"); !strings.Contains(reason, "sync set") {
-		t.Errorf("cascade PR hold-off %q does not name the landing set it is waiting for", reason)
-	}
-}
-
-// TestHandler_IssueClosed_CascadePRLegFindsTheSetThroughTheBody: the
-// third path to merge-or-wait reads the delivery the same way. Closing
-// the last issue-side blocker unblocks the member's PR — and that PR
-// records no blocking edge anywhere, being connected to its member only
-// by the reference in its body. The cascade's PR leg still sees the open
-// set, holds the merge off and emits the set instead
-// (§forgejo/decisions/unblock-cascade, §forgejo/webhook/re-fetch,
-// s-git/maitred#180).
-func TestHandler_IssueClosed_CascadePRLegFindsTheSetThroughTheBody(t *testing.T) {
-	eng, api, q, store, log := cascadePRSetFixtures(t)
-	api.blocks[9] = nil // the PR blocks nothing: the body carries the delivery
-	if err := cascadePRDispatch(t, eng, "o/r", 9); err != nil {
-		t.Fatalf("cascade PR leg: %v", err)
-	}
-	if tasks := q.all(); len(tasks) != 0 {
-		t.Fatalf("got %d tasks, want none: an open set lands its member PR, not the cascade: %+v", len(tasks), tasks)
-	}
-	w, err := store.Load(Key{Repo: "o/r", Kind: KindPR, Number: 9})
-	if err != nil {
-		t.Fatalf("load watermark: %v", err)
-	}
-	if w != nil {
-		t.Errorf("PR watermark = %+v, want none: the cascade's PR leg held off", w)
-	}
-	if reason := reasonFor(t, log, "o/r/pr/9"); !strings.Contains(reason, "sync set") {
-		t.Errorf("cascade PR hold-off %q does not name the landing set it is waiting for", reason)
-	}
-}
-
-// TestHandler_IssueClosed_CascadePRLegMergesRetiredSetMember: the
-// other reading of the member label, pinned where it is reachable.
-// With the set retired — the decomposer deletes rather than closes, so
-// the membership edge is gone — there is no set whose decision to wait
-// for, and the cascade's PR leg merges the member's approved PR like
-// any other newly unblocked one (§forgejo/decisions/sync-set,
-// §forgejo/decisions/unblock-cascade).
-func TestHandler_IssueClosed_CascadePRLegMergesRetiredSetMember(t *testing.T) {
-	eng, api, q, store, _ := cascadePRSetFixtures(t)
-	delete(api.blocks, 10) // the set was retired: no membership edge left
-	// The delivery opts into merging through its own label — the
-	// stale set label retires with the set, and the issue seat is the
-	// only seat (§forgejo/decisions/sync-set,
-	// §forgejo/decisions/merge-gate, s-git/maitred#228).
-	api.issues[10].Labels = []string{LabelAgenticAutoMerge}
-	api.blocks[9][0].Labels = api.issues[10].Labels
-	if err := cascadePRDispatch(t, eng, "o/r", 9); err != nil {
-		t.Fatalf("cascade PR leg: %v", err)
-	}
-	tasks := q.all()
-	if len(tasks) != 1 {
-		t.Fatalf("got %d tasks, want 1 (merge-or-wait for the orphaned member's PR); all = %+v", len(tasks), tasks)
-	}
-	if !strings.Contains(tasks[0].Prompt, "action=merge-or-wait repo=o/r kind=pr number=9") {
-		t.Errorf("prompt = %q, want merge-or-wait for o/r PR 9", tasks[0].Prompt)
-	}
-	w, err := store.Load(Key{Repo: "o/r", Kind: KindPR, Number: 9})
-	if err != nil {
-		t.Fatalf("load watermark: %v", err)
-	}
-	if w == nil || w.Action != string(ActionMergeOrWait) || !slotIsDigest(w.Revision) {
-		t.Errorf("PR watermark = %+v, want merge-or-wait recorded at the digest of the inputs the merge row declares", w)
 	}
 }
 
@@ -6606,60 +6323,6 @@ func TestDispatchCascade_IssueLegRecordsTheRefetchedDigest(t *testing.T) {
 	})
 	if w.Revision != want {
 		t.Errorf("watermark revision = %q, want the re-fetch's digest %q", w.Revision, want)
-	}
-}
-
-// TestHandler_IssueClosed_CascadeVIPDeliveredIssueDispatchesAtTeacher:
-// the cascade's PR leg lands the delivery, so it judges the vip label on
-// the state its re-fetch assembled — the delivered issue's label lifts
-// the merge-or-wait dispatch exactly as it lifts the approval path's
-// (§forgejo/webhook/vip-priority, §forgejo/decisions/unblock-cascade).
-func TestHandler_IssueClosed_CascadeVIPDeliveredIssueDispatchesAtTeacher(t *testing.T) {
-	cases := []struct {
-		name  string
-		label func(*fakeAPI)
-		want  string
-	}{
-		{
-			name:  "no carrier wears the label",
-			label: func(*fakeAPI) {},
-			want:  "",
-		},
-		{
-			name: "the delivered issue carries vip",
-			label: func(api *fakeAPI) {
-				api.issues[10].Labels = append(api.issues[10].Labels, LabelVIP)
-				api.blocks[9][0].Labels = api.issues[10].Labels // the delivery's row
-			},
-			want: PriorityTeacher,
-		},
-		{
-			name: "the pull request carries vip",
-			label: func(api *fakeAPI) {
-				api.pulls[9].Labels = append(api.pulls[9].Labels, LabelVIP)
-			},
-			want: PriorityTeacher,
-		},
-	}
-
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			eng, api, q, _, _ := cascadePRFixtures(t)
-			tc.label(api)
-			if err := cascadePRDispatch(t, eng, "o/r", 9); err != nil {
-				t.Fatalf("cascade PR leg: %v", err)
-			}
-			tasks := q.all()
-			if len(tasks) != 1 {
-				t.Fatalf("got %d tasks, want 1 (merge-or-wait for PR 9)", len(tasks))
-			}
-			if !strings.Contains(tasks[0].Prompt, "action=merge-or-wait") {
-				t.Errorf("prompt = %q, want merge-or-wait", tasks[0].Prompt)
-			}
-			if tasks[0].Priority != tc.want {
-				t.Errorf("priority = %q, want %q", tasks[0].Priority, tc.want)
-			}
-		})
 	}
 }
 

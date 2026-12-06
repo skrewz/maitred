@@ -380,9 +380,9 @@ re-firing (§forgejo/decisions/label-triggered-review).
 
 The **merge gate is the only place work is stopped**, and it stops it
 by holding off, never by closing: whichever path can dispatch
-`merge-or-wait` — the review event, a PR comment, the sweep's PR path,
-or the unblock cascade's — reads the connected issues' open blockers
-first (§forgejo/decisions/merge-gate) and requires the
+`merge-or-wait` — the review event, a PR comment and the sweep's PR path
+— reads the connected issues' open blockers first
+(§forgejo/decisions/merge-gate) and requires the
 `agentic-auto-merge` opt-in on the issue its body closes
 (s-git/maitred#179, s-git/maitred#228), and the
 review, rebase, fix and merge rows decide everything else. A pull request opened against work
@@ -562,8 +562,8 @@ request reviews (§forgejo/decisions/transition-table).
 carries the `agentic-auto-merge` label and no connected issue of the PR
 has an open blocker**. The label is the opt-in and the precondition
 of the dispatch on every path that can reach it — the review event, a
-PR comment, the sweep's approved row, and the unblock cascade's PR
-leg: an approved chain with no opt-in holds off, its reason naming
+PR comment and the sweep's approved row: an approved chain with no
+opt-in holds off, its reason naming
 the missing label and the connected issues, so the wait is visible on
 the dashboard rather than merely unwitnessed (s-git/maitred#179). A
 PR's **connected issues** are the issues its body auto-closes,
@@ -604,8 +604,8 @@ merge in (§forgejo/observability/the-decision-log). The gate is
 the merge-path twin of the open-blocker rule that holds off `reassess`
 (§forgejo/decisions/transition-table), and every path that dispatches
 `merge-or-wait` consults both halves of the gate through one shared
-branch (`decideChainReported`): the review event, a PR comment, the
-sweep's PR path, and the held PR the unblock cascade unblocks.
+branch (`decideChainReported`): the review event, a PR comment and the
+sweep's PR path.
 
 A pull request is never among the blockers the gate counts: a
 dependency row resolving to one is read as absent wherever the engine
@@ -619,9 +619,8 @@ should not have started is held off upstream, at the member's
 `implement` (§forgejo/decisions/commissioning). A PR whose gate closed
 after it opened is therefore legitimate work waiting to land — it holds
 off silently on the merge path, the hold-off reason names each open
-blocker as `repo#number`,
-cross-repo included — and the unblock cascade (or the sweep) moves it
-when its blockers close.
+blocker as `repo#number`, cross-repo included — and the sweep moves it when
+its blockers close (§forgejo/decisions/unblock-cascade, s-git/maitred#212).
 
 The gate reads dependency rows of the connected issues; where none are
 recorded, the gate sees no blockers and merges as before — it never
@@ -938,7 +937,12 @@ specification already names for a hand-off the cascade could not make
 pull-request kind: no row reaches one, a delivery being no node in the
 graph, so the cascade dispatches nothing for pull requests and the
 merge's paths are the review event, the PR comment and the sweep
-(§forgejo/decisions/merge-gate).
+(§forgejo/decisions/merge-gate). The dispatcher holds that rule at its
+own entry, refusing a key of any kind but an issue rather than fetching
+the number through the issue surface: the forge represents a pull
+request as an issue, so a wrong-kind key read that way would decide,
+dispatch and watermark an object no caller named
+(§forgejo/client/operations).
 
 The walk itself is label-blind: labelled nodes are visited and
 traversed, so graph walking stays independent of what is finally
@@ -1166,7 +1170,7 @@ text is one fact more, not the same fact twice
 (§forgejo/decisions/actions, s-git/maitred#262); the PR's reviews,
 for the review transitions; the PR's labels, for the label-triggered review override
 (§forgejo/decisions/label-triggered-review); for PR reviewed, PR
-commented, the sweep's PR path and the unblock cascade's PR leg, the
+commented and the sweep's PR path, the
 **connected issues** — the union of the issues the PR's body
 auto-closes and the issues it blocks, each with its blockers
 (§forgejo/webhook/re-fetch) — for the merge gate

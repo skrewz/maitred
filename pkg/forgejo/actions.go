@@ -1018,7 +1018,7 @@ func mergeOrWaitReady(e Event, s State) (Decision, readyAnswer) {
 	if d, ok := syncMemberSetHoldOff(pr, s); ok {
 		return d, readyNo
 	}
-	if open := mergeGateOpenBlockers(e, s); len(open) > 0 {
+	if open := mergeGateOpenBlockers(s); len(open) > 0 {
 		return holdOffUnsatisfied(ActionMergeOrWait, fmt.Sprintf("PR %d stands at approving reviews from every lens, but a connected issue is blocked by %s; not merging", pr.Number, issueRefs(open)), "connected issues' blockers"), readyNo
 	}
 	ref, optedIn := mergeOptedIn(pr, e.Repo, s.ConnectedIssues)

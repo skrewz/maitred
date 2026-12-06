@@ -462,15 +462,16 @@ func (e *Engine) refetch(ev Event) (Event, State, error) {
 					// (§forgejo/decisions/inputs).
 					return ev, State{}, err
 				}
-				for i := range blocks {
-					if !blocks[i].IsPull {
-						root, err := e.graphNode(&blocks[i])
-						if err != nil {
-							return ev, State{}, err
-						}
-						st.CascadeRoot = root
-						break
+				// The delivery's own outbound rows are a blocking-edge
+				// listing like any other, so they enter the graph through
+				// the same drop and the root is the first issue among them
+				// (§forgejo/webhook/re-fetch).
+				if roots := e.dropPullRequestRows(owner, name, ev.Number, blocks); len(roots) > 0 {
+					root, err := e.graphNode(&roots[0])
+					if err != nil {
+						return ev, State{}, err
 					}
+					st.CascadeRoot = root
 				}
 			}
 		}
@@ -956,15 +957,15 @@ func isRefLead(b byte) bool {
 // issues — those its body auto-closes and those its blocking edges name
 // — each with its blockers, and the landing-set membership, the open
 // sync issues it belongs to, read through a connected member's
-// membership edge. Both paths that can dispatch
-// merge-or-wait for a PR build this state here, the event's re-fetch and
-// the unblock cascade's PR leg, so the hold-off cannot see membership on
+// membership edge. Every path that can dispatch merge-or-wait for a PR
+// builds this state here — the event's re-fetch and the sweep's synthetic
+// PR event, which takes it — so the hold-off cannot see membership on
 // one and be blind to it on the other: a member of an open set never
 // merges on its own, whichever direction the approval arrived from. The
 // body the references are read from is the pull request's own, already
 // fetched, so a delivery that names no issue costs no read beyond the
 // edge hop it always did (§forgejo/webhook/re-fetch,
-// §forgejo/decisions/sync-set, §forgejo/decisions/unblock-cascade).
+// §forgejo/decisions/sync-set, §forgejo/decisions/merge-gate).
 // edges is the delivery's blocking-edge listing, handed to
 // connectedIssues: nil reads it here, a slice pays for the listing the
 // caller screened
@@ -1237,11 +1238,19 @@ const maxEventWalkReads = 64
 // wraps it in the name of the read that could not be paid for.
 var errCascadeWalkBudget = errors.New("the graph-read budget is spent, so the graph read is incomplete")
 
+// errCascadeKeyKind names the refusal dispatchCascade makes at a key it
+// cannot act on: a bug in an emitter rather than a state to decide
+// (§forgejo/decisions/unblock-cascade).
+var errCascadeKeyKind = errors.New("the unblock cascade emits issue keys alone")
+
 // graphNode builds the blocker-graph node for issue: its blocks, each
 // open block with its blockers, each closed block followed recursively —
 // the shape the unblock cascade walks. A visited set terminates cycles,
-// a read set asks each issue once, and the read budget bounds the walk
-// (§forgejo/webhook/re-fetch, §forgejo/decisions/unblock-cascade).
+// a read set asks each issue once, and the read budget bounds the walk.
+// Both ends of every edge are read without a pull-request row, so the
+// graph holds issues alone and every key the walk emits names one
+// (§forgejo/webhook/re-fetch, §forgejo/decisions/unblock-cascade,
+// s-git/maitred#212).
 func (e *Engine) graphNode(issue *Issue) (*IssueNode, error) {
 	budget := maxCascadeWalkReads
 	visited := map[Key]bool{issueKey(issue): true}
@@ -1276,6 +1285,7 @@ func (e *Engine) fillNode(issue *Issue, visited map[Key]bool, read map[Key][]Iss
 	if err != nil {
 		return nil, err
 	}
+	blocks = e.dropPullRequestRows(owner, name, issue.Number, blocks)
 	node.Blocks = make([]IssueNode, len(blocks))
 	for i := range blocks {
 		b := blocks[i]
@@ -1859,9 +1869,13 @@ func (e *Engine) cascadeHoldOffReason(ch CascadeHoldOff) string {
 // already-dispatched (action, revision) is not re-dispatched
 // (§forgejo/decisions/unblock-cascade). A sync-set candidate — whose
 // emission's action is sync — is dispatched through dispatchSyncSet.
-// A newly unblocked PR key — whose
-// emission's action is merge-or-wait — is dispatched through
-// dispatchCascadePR. Admissibility is judged by the roles of the
+// A key of another kind is refused at this line rather than read: the
+// forge represents a pull request as an issue, so the issue surface
+// would answer for a pull-request number with an object no caller named
+// (§forgejo/client/operations). A closure hands off through the issue it
+// unblocked, and the merge is the sweep's row
+// (§forgejo/decisions/unblock-cascade, §forgejo/reconciliation/the-sweep).
+// Admissibility is judged by the roles of the
 // repository holding the key, never the repository whose closure
 // rooted the cascade: implement requires the work-item role and
 // wrap-up the outcomes role, so a cascade rooted at a work-item
@@ -1872,13 +1886,13 @@ func (e *Engine) cascadeHoldOffReason(ch CascadeHoldOff) string {
 // re-checks the emission — the state wins over the graph data
 // (§forgejo/decisions/unblock-cascade).
 func (e *Engine) dispatchCascade(cd CascadeDispatch, sender string) error {
+	if cd.Key.Kind != KindIssue {
+		return fmt.Errorf("cascade dispatch on %s: %w", cd.Key, errCascadeKeyKind)
+	}
 	if cd.Action == ActionSync {
 		return e.dispatchSyncSet(cd, sender)
 	}
 	k := cd.Key
-	if k.Kind == KindPR {
-		return e.dispatchCascadePR(k, sender)
-	}
 	r, err := e.repoRoles(k.Repo)
 	if err != nil || !r.any() {
 		// A cascade key is tested the same way as the event path, and its
@@ -1974,114 +1988,6 @@ func (e *Engine) dispatchCascade(cd CascadeDispatch, sender string) error {
 		return err
 	}
 	return e.store.Save(k, watermarkAt(w, string(cd.Action), rev))
-}
-
-// dispatchCascadePR dispatches the unblock cascade for a newly unblocked PR
-// key (§forgejo/decisions/unblock-cascade): the closure that rooted
-// the cascade closed the last issue-side blocker of the PR's connected
-// issue, so the merge the gate held off now fires — merge-or-wait and
-// nothing else. Admission and admissibility are judged by the roles of
-// the repository holding the PR, never the repository whose closure
-// rooted the cascade (§forgejo/webhook/repository-roles), and the
-// re-fetched PR state decides: only a decision of merge-or-wait
-// dispatches — a PR not standing at an approved head, a PR whose gate
-// still sees an open blocker on re-fetch, a PR whose delivered issue
-// carries no
-// agentic-auto-merge opt-in, and a PR whose connected issue is a
-// member of an open landing set all dispatch nothing, each recorded
-// in the decision log with the sweep as the backstop
-// (§forgejo/decisions/merge-gate, §forgejo/decisions/sync-set). The PR
-// key's own watermark applies before dispatching, the state-governed merge row
-// of an opted-in PR excepted, and that row is paced here by the re-fire
-// bound (§forgejo/decisions/loop-prevention). The leg can be woken by a
-// close in a repository holding no maitred role —
-// handleCascadeOnlyClose reads through the graph on purpose — but it is
-// admitted and judged by the roles of the PR's own repository and
-// re-fetches the PR, so such a close can repeat a dispatch the bound
-// already covers, never a merge the gate would refuse
-// (§forgejo/reconciliation/the-state-is-the-watermark); the set's own
-// decision is not emitted from here — the walk follows the closed
-// node's edges only — and stays the sweep's row to make.
-func (e *Engine) dispatchCascadePR(k Key, sender string) error {
-	ev := Event{Type: EventPRReviewed, Repo: k.Repo, Kind: KindPR, Number: k.Number, Sender: sender}
-	r, err := e.repoRoles(k.Repo)
-	if err != nil || !r.any() {
-		held := holdOffOutOfRemit(k.Repo)
-		if err != nil {
-			held = holdOffScopeUnknown(k.Repo, err)
-		}
-		e.recordDecision(k, ev, State{}, held)
-		return nil
-	}
-	if !admissibleInRoles(ActionMergeOrWait, r) {
-		e.recordDecision(k, ev, State{}, holdOffActionInadmissible(ActionMergeOrWait, k.Repo))
-		return nil
-	}
-	owner, name := splitRepo(k.Repo)
-	pr, err := e.api.GetPullRequest(owner, name, k.Number)
-	if err != nil {
-		return err
-	}
-	if !prOpen(pr) {
-		return nil // closed or merged in the meantime: nothing to dispatch
-	}
-	reviews, err := e.api.ListPullRequestReviews(owner, name, k.Number)
-	if err != nil {
-		return err
-	}
-	// The cascade's PR leg decides on the same state the event path
-	// assembles — connected issues and their landing-set membership
-	// included. Without the membership hop the hold-off would see no
-	// membership at all and a member of an open set would merge here, on
-	// the one path the labels table forbids it on
-	// (§forgejo/decisions/sync-set, §forgejo/decisions/unblock-cascade).
-	st := State{PR: pr, Reviews: reviews, ImplementerIdentity: e.cfg.ImplementerIdentity, ReviewLenses: e.cfg.Reviews}
-	if err := e.fetchPRSetState(owner, name, k.Number, &st, nil); err != nil {
-		return err
-	}
-	// Insurance against the re-fetched state, through the same pure
-	// decision and the same gate the event path takes, under this PR
-	// key's lock exactly as the event path takes it: the watermark read,
-	// the bound's check and the dispatch that stamps it are one critical
-	// section. It is reached while the cascade root's lock is held, so
-	// locks go root first and target second — the one nesting
-	// §forgejo/state/concurrency permits — and the PR is re-fetched above
-	// the lock, so no walk re-enters a key this leg holds
-	// (§forgejo/state/concurrency, §forgejo/decisions/unblock-cascade).
-	var d Decision
-	var dispErr error
-	e.store.WithKeyLock(k, func() {
-		w, err := e.store.loadLocked(k)
-		if err != nil {
-			e.log.Warn("load watermark (continuing without)", "key", k.String(), "error", err)
-			w = nil
-		}
-		d = e.boundReFire(k, ev, st, w, Decide(ev, st, w))
-		if d.Action == ActionMergeOrWait {
-			// The dispatch carries the assembled state, not the bare
-			// pull request: the delivered issue's labels are read from
-			// the connected-issue rows this path already fetched, so
-			// the merge the gate now releases is judged on the same
-			// carriers the event path judges, with no read the decision
-			// did not already pay (§forgejo/webhook/vip-priority).
-			// taskURL, taskTitle and revisionFor read st.PR, which the
-			// assembled state carries unchanged, so nothing but the
-			// tier can differ.
-			if dispErr = e.dispatch(ev, st, ActionMergeOrWait); dispErr == nil {
-				dispErr = e.store.saveLocked(k, watermarkAt(w, string(ActionMergeOrWait), digestFor(ActionMergeOrWait, ev, st)))
-			}
-			return
-		}
-		// A fork of merge-or-wait — a landing-set member, or a re-fire the
-		// bound has caught — is recorded like the sibling cascade
-		// dispatchers record theirs: this path has no backstop of its
-		// own and the decision log is the engine's only observability, so
-		// it must leave a line naming why, not only a queue that stayed
-		// empty (§forgejo/decisions/unblock-cascade,
-		// §forgejo/observability/the-decision-log).
-		e.recordDecision(k, ev, st, d)
-	})
-	return dispErr
 }
 
 // dispatchSyncSet dispatches the sync-set candidate the cascade walk
@@ -2235,23 +2141,31 @@ func issueKey(issue *Issue) Key {
 	return Key{Repo: issue.Repository, Kind: KindIssue, Number: issue.Number}
 }
 
-// blockingRows is the engine's one read of the rows that block an issue.
-// A row that resolves to a pull request is dropped: `blocks` means
-// *cannot proceed while this is open*, and a delivery is not something a
-// work item waits on, so a pull request is never a node in the graph.
-// Nothing forbids such a row from existing — maitred#171 retired the
-// authoring half, and the rows recorded before it stay in the forge's data
-// — so the shape is retired by being unread rather than by failing the
-// read, and every drop leaves a debug line naming the reference it
-// dropped, the way every other dropped relation does
+// blockingRows is the engine's one read of the rows that block an issue,
+// and no row resolving to a pull request survives it
 // (§forgejo/webhook/re-fetch, §forgejo/decisions/merge-gate,
-// s-git/maitred#211). The rows kept are in the order the forge listed
-// them.
+// s-git/maitred#211).
 func (e *Engine) blockingRows(owner, name string, number int) ([]Issue, error) {
 	rows, err := e.api.IssueDependencies(owner, name, number)
 	if err != nil {
 		return nil, err
 	}
+	return e.dropPullRequestRows(owner, name, number, rows), nil
+}
+
+// dropPullRequestRows is the engine's one answer to a pull request
+// standing in a blocking-edge listing, read from either end of the edge.
+// `blocks` means *cannot proceed while this is open*, and a delivery is
+// neither something a work item waits on nor a work item waiting on one,
+// so a pull request is never a node in the graph. Nothing forbids such a
+// row from existing — maitred#171 retired the authoring half, and the rows
+// recorded before it stay in the forge's data — so the shape is retired by
+// being unread rather than by failing the read, and every drop leaves a
+// debug line naming the reference it dropped, the way every other dropped
+// relation does (§forgejo/webhook/re-fetch,
+// §forgejo/decisions/merge-gate, s-git/maitred#211, s-git/maitred#212).
+// The rows kept are in the order the forge listed them.
+func (e *Engine) dropPullRequestRows(owner, name string, number int, rows []Issue) []Issue {
 	listing := owner + "/" + name
 	kept := make([]Issue, 0, len(rows))
 	for i := range rows {
@@ -2260,10 +2174,10 @@ func (e *Engine) blockingRows(owner, name string, number int) ([]Issue, error) {
 			continue
 		}
 		e.log.Debug("dropping a pull-request row from a blocker listing",
-			"issue", listing+"#"+strconv.Itoa(number),
+			"listing", listing+"#"+strconv.Itoa(number),
 			"dropped", rowRepository(&rows[i], listing)+"#"+strconv.Itoa(rows[i].Number))
 	}
-	return kept, nil
+	return kept
 }
 
 // issueDelivery reads the pull request delivering State.Issue — the one
