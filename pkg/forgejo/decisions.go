@@ -205,14 +205,6 @@ type State struct {
 	// predicate's input, fetched when the issue under consideration
 	// carries the sync label (§forgejo/decisions/sync-set).
 	SyncMembers []SyncMember
-	// SyncSets are the open sync issues the pull request under
-	// consideration blocks **directly**: the shape whose predicate side
-	// reads the PR as a member whose delivery is itself. Read on the
-	// paths that assemble PR state for the merge gate, from the
-	// grouping issue's own dependency rows — the edge is already in the
-	// graph the assembly holds, so the read costs nothing
-	// (§forgejo/decisions/sync-set, §forgejo/webhook/re-fetch).
-	SyncSets []Issue
 	// ImplementerIdentity is the configured login of the identity that
 	// implements work and fixes review feedback
 	// (§forgejo/config/implementer-identity). It is a declared
@@ -1614,13 +1606,6 @@ func syncSetCouldBeReady(blockers []IssueNode) bool {
 		if b.Issue.State != "open" {
 			continue // landed, or finished by a human
 		}
-		if b.Issue.IsPull {
-			// A PR row is a member whose delivery is itself: whether it
-			// stands approved at head, mergeable and opted in is a fact
-			// the graph does not carry, so the predicate's read of the
-			// PR decides it (§forgejo/decisions/sync-set).
-			continue
-		}
 		if !hasLabel(&b.Issue, LabelAgenticSyncMerge) {
 			return false // a member awaiting a human: the set cannot land
 		}
@@ -1790,10 +1775,9 @@ func openBlockers(blockers []Issue) []Issue {
 // syncMemberSetHoldOff is the approval path's sync-set hold-off,
 // consulted by every path about to dispatch merge-or-wait, ahead of
 // the merge gate: when the PR is a member of an open landing set —
-// through a connected issue carrying agentic-sync-merge, or because it
-// blocks a grouping issue **directly** and is its own delivery —
-// landing is the set's decision, not the individual PR's, and
-// merge-or-wait must never merge it. The hold-off
+// through a connected issue carrying agentic-sync-merge — landing is
+// the set's decision, not the individual PR's, and merge-or-wait must
+// never merge it. The hold-off
 // is silent (an unready set is not an event worth a comment) and
 // emits the members' open sync sets as sync dispatches against the
 // grouping issues, so the last approval that completes a set
@@ -1802,20 +1786,20 @@ func openBlockers(blockers []Issue) []Issue {
 // alone: a member issue that also carries agentic-auto-merge is the
 // authoring error the hold-off exists to contain and holds off
 // whatever sets exist, naming the set
-// it belongs to and the member's merging opt-in — and so is a direct
-// member opted into merging through the issue its own body delivers,
-// since the direct member IS the pull request. The pull request's own
-// agentic-auto-merge label names no error and grants nothing: it is a
-// label the member may carry, not a seat that opts anything in
+// it belongs to and the member's merging opt-in. The pull request's
+// own agentic-auto-merge label names no error and grants nothing: it
+// is a label the member may carry, not a seat that opts anything in
 // (s-git/maitred#228) — and a
 // member of no open set — its set
 // retired by the decomposer, which deletes rather than closes — has
 // no set whose decision to wait for, and holding off would strand an
 // approved deliverable with no backstop, so its stale label is no
 // gate and ok is false, letting the caller's merge gate decide on.
-// ok is likewise false when no connected issue is a member at all.
-func syncMemberSetHoldOff(pr *PullRequest, prRepo string, s State) (Decision, bool) {
-	var members, dualLabelled, directSets []string
+// ok is likewise false when no connected issue is a member at all: a
+// grouping issue the delivery merely happens to block holds nothing
+// over it (§forgejo/decisions/sync-set, s-git/maitred#213).
+func syncMemberSetHoldOff(pr *PullRequest, s State) (Decision, bool) {
+	var members, dualLabelled []string
 	var emissions []CascadeDispatch
 	seen := map[Key]bool{}
 	emit := func(set *Issue) {
@@ -1825,16 +1809,6 @@ func syncMemberSetHoldOff(pr *PullRequest, prRepo string, s State) (Decision, bo
 		}
 		seen[k] = true
 		emissions = append(emissions, CascadeDispatch{Key: k, Action: ActionSync})
-	}
-	// The PR's own membership: it stands in a grouping issue's blockers,
-	// so the row is the member and its delivery is itself — the shape the
-	// predicate already reads, held off here on the same terms
-	// (§forgejo/decisions/sync-set).
-	direct := len(s.SyncSets) > 0
-	for i := range s.SyncSets {
-		set := &s.SyncSets[i]
-		directSets = append(directSets, fmt.Sprintf("%s#%d", set.Repository, set.Number))
-		emit(set)
 	}
 	for i := range s.ConnectedIssues {
 		c := &s.ConnectedIssues[i]
@@ -1850,7 +1824,7 @@ func syncMemberSetHoldOff(pr *PullRequest, prRepo string, s State) (Decision, bo
 			emit(&c.SyncSets[j])
 		}
 	}
-	if len(members) == 0 && !direct {
+	if len(members) == 0 {
 		return Decision{}, false
 	}
 	if len(emissions) == 0 && len(dualLabelled) == 0 {
@@ -1861,36 +1835,15 @@ func syncMemberSetHoldOff(pr *PullRequest, prRepo string, s State) (Decision, bo
 		// (§forgejo/decisions/sync-set).
 		return Decision{}, false
 	}
-	// The membership clause, composed once so the plain hold-off and
-	// the authoring-error sentence name one membership state with one
-	// sentence and cannot drift apart
-	// (§forgejo/observability/the-decision-log).
-	membership := fmt.Sprintf("its connected issue %s is a member of a sync set", strings.Join(members, ", "))
-	if direct {
-		who := fmt.Sprintf("it is a direct member of the open sync set grouped by %s", strings.Join(directSets, ", "))
-		if len(members) > 0 {
-			membership = fmt.Sprintf("%s and %s", membership, who)
-		} else {
-			membership = who
-		}
-	}
-	reason := fmt.Sprintf("PR %d stands at an approved review, but %s; landing is the set's decision, not the PR's", pr.Number, membership)
+	reason := fmt.Sprintf("PR %d stands at an approved review, but its connected issue %s is a member of a sync set; landing is the set's decision, not the PR's", pr.Number, strings.Join(members, ", "))
 	if len(dualLabelled) > 0 {
+		// The membership clause is composed once, so the plain hold-off
+		// and the authoring-error sentence name one membership state
+		// with one sentence and cannot drift apart
+		// (§forgejo/observability/the-decision-log).
 		reason = fmt.Sprintf("PR %d stands at an approved review, but its connected issue %s carries both %s and %s%s", pr.Number, strings.Join(dualLabelled, ", "), LabelAgenticSyncMerge, LabelAgenticAutoMerge, dualOptInError)
-	} else if ref, optedIn := mergeOptedIn(pr, prRepo, s.ConnectedIssues); optedIn && direct {
-		// A direct member is its own delivery, so the merging opt-in its
-		// body's delivered issue carries is the member's own: opted into
-		// the set through its edge and into merging through that issue
-		// is the authoring error the hold-off exists to contain. The
-		// seat named is always the issue's — the pull request's own
-		// labels grant nothing (s-git/maitred#228) — and an opt-in on a
-		// co-delivered issue the direct member's body names nowhere, or
-		// on any issue at all off a direct member's body, opts the
-		// member into nothing
-		// (§forgejo/decisions/sync-set, §forgejo/decisions/merge-gate).
-		reason = fmt.Sprintf("PR %d stands at an approved review, but %s and %s%s", pr.Number, membership, issueOptInClause(ref), dualOptInError)
 	}
-	d := holdOffUnsatisfiedInput(reason, "connected issues' sync sets", "sync sets")
+	d := holdOffUnsatisfiedInput(reason, "connected issues' sync sets")
 	d.Cascade = emissions
 	return d, true
 }

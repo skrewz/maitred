@@ -119,72 +119,6 @@ func closedSyncMemberFixture(number int) SyncMember {
 	}}
 }
 
-// prMemberFixture is a member of a landing set that blocks the
-// grouping issue directly as a pull request: the PR is its own
-// delivery, so the predicate holds it to the same test it asks of a
-// member's delivering PR (§forgejo/decisions/sync-set).
-func prMemberFixture(number int, mergeable bool, optedIn bool) SyncMember {
-	m := SyncMember{Issue: Issue{
-		Number:     number,
-		State:      "open",
-		IsPull:     true,
-		Repository: "o/r",
-		UpdatedAt:  testTime,
-	}}
-	if optedIn {
-		m.Issue.Labels = []string{LabelAgenticSyncMerge}
-	}
-	m.PR = openPR("sha-" + strconv.Itoa(number))
-	m.PR.Mergeable = mergeable
-	m.Reviews = []Review{{Event: ReviewApproved, Author: "carol", CommitID: m.PR.HeadSHA, SubmittedAt: testTime}}
-	return m
-}
-
-// closedPRMemberFixture is a direct PR member whose delivery landed:
-// merged, which is ready whatever its labels
-// (§forgejo/decisions/sync-set).
-func closedPRMemberFixture(number int) SyncMember {
-	m := prMemberFixture(number, true, true)
-	m.Issue.State = "closed"
-	return m
-}
-
-// directPRMemberConnected builds the graph a pull request sees when it
-// blocks a grouping issue **directly**: the connected issue is the
-// grouping issue itself — it carries `sync`, not the member label — and
-// the PR under test stands in its blockers, which is what makes the row
-// a member whose delivery is itself. The sets column is the membership
-// the PR's own assembly records from that edge
-// (§forgejo/decisions/sync-set, §forgejo/webhook/re-fetch).
-func directPRMemberConnected(syncNumber int, withPRInBlockers bool) ConnectedIssue {
-	set := syncIssueFixture(syncNumber)
-	set.Repository = "o/outcomes"
-	c := ConnectedIssue{
-		Issue:    *set,
-		Blockers: []Issue{{Number: 5, State: "closed", Repository: "o/r"}},
-	}
-	if withPRInBlockers {
-		c.Blockers = append(c.Blockers, gateBlockerPR("o/r", 9, "open"))
-	}
-	return c
-}
-
-// directPRMemberState is the state of a pull request that is itself a
-// member of an open landing set: the grouping issue among its connected
-// issues, and the set the assembly read off it
-// (§forgejo/decisions/sync-set).
-func directPRMemberState(pr *PullRequest, syncNumber int) State {
-	set := syncIssueFixture(syncNumber)
-	set.Repository = "o/outcomes"
-	return State{
-		ReviewLenses:    testLenses,
-		PR:              pr,
-		Reviews:         []Review{review("APPROVED", "carol", testTime)},
-		ConnectedIssues: []ConnectedIssue{directPRMemberConnected(syncNumber, true)},
-		SyncSets:        []Issue{*set},
-	}
-}
-
 // syncMemberConnected builds the connected issue of a PR under test
 // when it is a member of a landing set: it carries agentic-sync-merge
 // and points at the open sync issue it belongs to
@@ -1191,32 +1125,6 @@ func TestDecide(t *testing.T) {
 			event:      issueEvent(EventReconcile),
 			state:      State{ReviewLenses: testLenses, Issue: syncIssueFixture(7), SyncMembers: []SyncMember{syncMemberFixture(4, 40), closedSyncMemberFixture(5)}},
 			wantAction: ActionSync,
-		},
-		{
-			// A pull request blocking the grouping issue directly is a
-			// member the graph put in front of the set: the predicate
-			// reads its own state rather than deciding past it
-			// (§forgejo/decisions/sync-set).
-			name:       "reconcile sync issue whose direct PR member is approved at head dispatches sync",
-			event:      issueEvent(EventReconcile),
-			state:      State{ReviewLenses: testLenses, Issue: syncIssueFixture(7), SyncMembers: []SyncMember{prMemberFixture(9, true, true), closedSyncMemberFixture(5)}},
-			wantAction: ActionSync,
-		},
-		{
-			name:       "reconcile sync issue whose direct PR member has landed dispatches sync",
-			event:      issueEvent(EventReconcile),
-			state:      State{ReviewLenses: testLenses, Issue: syncIssueFixture(7), SyncMembers: []SyncMember{closedPRMemberFixture(9), closedSyncMemberFixture(5)}},
-			wantAction: ActionSync,
-		},
-		{
-			name:  "reconcile sync issue whose direct PR member is not mergeable holds off",
-			event: issueEvent(EventReconcile),
-			state: State{ReviewLenses: testLenses, Issue: syncIssueFixture(7), SyncMembers: []SyncMember{prMemberFixture(9, false, true), closedSyncMemberFixture(5)}},
-		},
-		{
-			name:  "reconcile sync issue whose direct PR member carries no opt-in holds off",
-			event: issueEvent(EventReconcile),
-			state: State{ReviewLenses: testLenses, Issue: syncIssueFixture(7), SyncMembers: []SyncMember{prMemberFixture(9, true, false), closedSyncMemberFixture(5)}},
 		},
 		{
 			name:  "reconcile sync issue with an unlabelled open member holds off — the member awaits a human",
@@ -3191,94 +3099,32 @@ func TestDecide_SyncSetApprovalHoldOffNamesTheSet(t *testing.T) {
 	}
 }
 
-// TestDecide_SyncSetApprovalHoldOffDirectPRMember pins the approval
-// hold-off on the shape whose predicate side reads the row: a pull
-// request blocking a grouping issue directly is a member whose delivery
-// is itself, so its approval never merges it — the set's decision lands
-// it, and the set is emitted from the hold-off whatever path the
-// approval arrived on. The connected issue carries `sync`, not the
-// member label, so this is the one membership the approval side cannot
-// read off a connected issue's labels (§forgejo/decisions/sync-set).
-func TestDecide_SyncSetApprovalHoldOffDirectPRMember(t *testing.T) {
-	for _, tc := range []struct {
-		name  string
-		event Event
-		state State
-	}{
-		{
-			name:  "review event",
-			event: prEvent(EventPRReviewed, "carol"),
-			state: directPRMemberState(openPR("abc"), 11),
-		},
-		{
-			name:  "sweep PR path standing at an approved head",
-			event: prEvent(EventReconcile, "maitred"),
-			state: directPRMemberState(openPR("abc"), 11),
-		},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			d := Decide(tc.event, tc.state, nil)
-			if d.Action != "" || !d.HoldOff() {
-				t.Fatalf("decision = %+v, want a hold-off dispatching nothing", d)
-			}
-			if !strings.Contains(d.Reason, "sync set") || !strings.Contains(d.Reason, "o/outcomes#11") {
-				t.Errorf("hold-off reason = %q, want it to name the sync set and the grouping issue o/outcomes#11", d.Reason)
-			}
-			want := CascadeDispatch{
-				Key:    Key{Repo: "o/outcomes", Kind: KindIssue, Number: 11},
-				Action: ActionSync,
-			}
-			if len(d.Cascade) != 1 || d.Cascade[0] != want {
-				t.Errorf("cascade = %+v, want the set emitted: %+v", d.Cascade, want)
-			}
-		})
-	}
-}
-
-// TestDecide_SyncSetApprovalHoldOffDirectPRMemberDualLabel: a direct
-// member opted into the set through its edge into the grouping issue's
-// blockers and into merging through the issue its own body delivers is
-// the same authoring error the member issue's dual label is. The
-// merging seat is the delivered issue's: the pull request's own labels
-// opt nothing in (§forgejo/decisions/sync-set,
-// §forgejo/decisions/merge-gate, s-git/maitred#228).
-func TestDecide_SyncSetApprovalHoldOffDirectPRMemberDualLabel(t *testing.T) {
-	pr := labelledPR("abc", LabelAgenticSyncMerge)
-	closesIssues(pr, "o/r#4")
-	state := directPRMemberState(pr, 11)
-	state.ConnectedIssues = append(state.ConnectedIssues, connectedIssueLabelled("o/r", 4, LabelAgenticAutoMerge))
-	d := Decide(prEvent(EventPRReviewed, "carol"), state, nil)
-	if d.Action != "" || !d.HoldOff() {
-		t.Fatalf("decision = %+v, want a hold-off dispatching nothing", d)
-	}
-	if !strings.Contains(d.Reason, "direct member of the open sync set") {
-		t.Errorf("hold-off reason = %q, want the set membership named", d.Reason)
-	}
-	if !strings.Contains(d.Reason, "its issue o/r#4 carries "+LabelAgenticAutoMerge) {
-		t.Errorf("hold-off reason = %q, want the merging opt-in named at the issue seat", d.Reason)
-	}
-	if !strings.Contains(d.Reason, "authoring error") {
-		t.Errorf("hold-off reason = %q, want the double opt-in named as an authoring error", d.Reason)
-	}
-}
-
-// TestDecide_SyncSetApprovalDirectMembershipNeedsThePRsOwnEdge pins the
-// gate's condition: it is the PR's own entry in the grouping issue's
-// blockers that makes it a member, not the presence of a sync issue
-// among the connected issues. A grouping issue the PR does not block
-// holds nothing over it, so the merge gate decides on
-// (§forgejo/decisions/sync-set).
-func TestDecide_SyncSetApprovalDirectMembershipNeedsThePRsOwnEdge(t *testing.T) {
-	state := directPRMemberState(openPR("abc"), 11)
-	state.ConnectedIssues = []ConnectedIssue{directPRMemberConnected(11, false)}
-	state.SyncSets = nil
-	// With the direct membership edge gone, the opt-in on the issue
-	// the body delivers carries the merge through
-	// (§forgejo/decisions/merge-gate, s-git/maitred#228).
-	state = optedIntoMerge(state)
+// TestDecide_SyncSetApprovalGroupingIssueGatesNothing: the membership
+// the hold-off reads is the label on a connected issue. An open sync
+// issue among the connected issues is not by itself a gate — a
+// grouping issue a delivery merely happens to block holds nothing over
+// it — so the approval decides on through the merge gate, the opt-in on
+// the delivered issue carrying the merge through
+// (§forgejo/decisions/sync-set, §forgejo/decisions/merge-gate,
+// s-git/maitred#213).
+func TestDecide_SyncSetApprovalGroupingIssueGatesNothing(t *testing.T) {
+	set := syncIssueFixture(11)
+	set.Repository = "o/outcomes"
+	state := optedIntoMerge(State{
+		ReviewLenses: testLenses,
+		PR:           openPR("abc"),
+		Reviews:      []Review{review("APPROVED", "carol", testTime)},
+		ConnectedIssues: []ConnectedIssue{{
+			Issue:    *set,
+			Blockers: []Issue{{Number: 5, State: "closed", Repository: "o/r"}},
+		}},
+	})
 	d := Decide(prEvent(EventPRReviewed, "carol"), state, nil)
 	if d.Action != ActionMergeOrWait {
-		t.Errorf("action = %q, want %q (%s)", d.Action, ActionMergeOrWait, d.Reason)
+		t.Errorf("action = %q, want %q: a sync issue among the connected issues gates nothing (%s)", d.Action, ActionMergeOrWait, d.Reason)
+	}
+	if len(d.Cascade) != 0 {
+		t.Errorf("cascade = %+v, want no sync-set candidate from a grouping issue the delivery merely blocks", d.Cascade)
 	}
 }
 
@@ -3890,11 +3736,9 @@ func TestDecide_MergeOptInReadFromTheIssueSeat(t *testing.T) {
 // question through the same predicate the merge row asks it, so the
 // two reads cannot disagree about the same pull request. The merging
 // seat is always an issue's (s-git/maitred#228): the error is named
-// when the member issue itself carries both labels, and — since a
-// direct member is its own delivery — when a direct member's own body
-// delivers an opted-in issue. The pull request's own labels pair with
-// nothing: an opt-in on a work item the pull request co-delivers is
-// that item's own and names no authoring error
+// when the member issue itself carries both labels. The pull request's
+// own labels pair with nothing: an opt-in on a work item the pull
+// request co-delivers is that item's own and names no authoring error
 // (§forgejo/decisions/sync-set, §forgejo/decisions/merge-gate).
 func TestDecide_SyncSetDualOptInReadFromTheIssueSeat(t *testing.T) {
 	for _, tc := range []struct {
@@ -3904,52 +3748,10 @@ func TestDecide_SyncSetDualOptInReadFromTheIssueSeat(t *testing.T) {
 		wantNoError bool
 	}{
 		{
-			// The merging opt-in sits on a work item the pull request
-			// co-delivers, not on the member: nothing here opted the
-			// member into merging, so membership holds the merge off
-			// without an authoring error to retire.
-			name: "a direct member co-delivering an opted-in issue names no authoring error",
-			state: func() State {
-				state := directPRMemberState(openPR("abc"), 11)
-				state.ConnectedIssues = append(state.ConnectedIssues, connectedIssueLabelled("o/r", 4, LabelAgenticAutoMerge))
-				return state
-			}(),
-			wantNoError: true,
-			want:        []string{"direct member of the open sync set", "landing is the set's decision"},
-		},
-		{
-			// The pull request's own label is no seat and grants
-			// nothing: a direct member whose PR self-labels is held
-			// off by membership alone, with no authoring error to
-			// retire (s-git/maitred#228).
-			name:  "a direct member's opt-in on the pull request names no error",
-			state: directPRMemberState(labelledPR("abc", LabelAgenticAutoMerge), 11),
-			want:  []string{"direct member of the open sync set", "landing is the set's decision"},
-		},
-		{
-			name:  "a direct member whose pull request carries both labels names no error",
-			state: directPRMemberState(labelledPR("abc", LabelAgenticSyncMerge, LabelAgenticAutoMerge), 11),
-			want:  []string{"direct member of the open sync set", "landing is the set's decision"},
-		},
-		{
-			// The merging opt-in the direct member's own delivery
-			// carries is the member's own: opted into the set through
-			// its edge and into merging through that issue is the
-			// authoring error the hold-off contains, named at the
-			// issue seat.
-			name: "a direct member delivering an opted-in issue names the error",
-			state: func() State {
-				state := directPRMemberState(openPR("abc"), 11)
-				state = optedIntoMerge(state)
-				return state
-			}(),
-			want: []string{"direct member of the open sync set", "its issue o/r#4 carries", "authoring error"},
-		},
-		{
 			// The membership the approval side reads off a connected
 			// issue's labels: the PR's own label is not one of the
 			// member's seats, so membership holds alone.
-			name: "an indirect member's opt-in on the pull request names no error",
+			name: "a member's opt-in on the pull request names no error",
 			state: State{
 				ReviewLenses:    testLenses,
 				PR:              labelledPR("abc", LabelAgenticAutoMerge),
@@ -3959,7 +3761,7 @@ func TestDecide_SyncSetDualOptInReadFromTheIssueSeat(t *testing.T) {
 			want: []string{"sync set", "landing is the set's decision"},
 		},
 		{
-			name: "an indirect member co-delivering an opted-in issue names no authoring error",
+			name: "a member co-delivering an opted-in issue names no authoring error",
 			state: State{
 				ReviewLenses:    testLenses,
 				PR:              openPR("abc"),
@@ -3970,14 +3772,12 @@ func TestDecide_SyncSetDualOptInReadFromTheIssueSeat(t *testing.T) {
 			want:        []string{"sync set", "landing is the set's decision"},
 		},
 		{
-			// The opt-in's issue seat is read, but the membership is
-			// indirect — the PR is a member through a connected
-			// issue's label, not its own edge — so the delivered
-			// opt-in belongs to the co-delivered work item, not the
-			// member: the authoring-error branch belongs to direct
-			// members (whose delivery is themselves) alone and must
-			// not fire here (§forgejo/decisions/sync-set).
-			name: "an indirect member delivering an opted-in issue names no authoring error",
+			// The opt-in's issue seat is read, but it sits on a
+			// co-delivered work item and never on the member: the
+			// member is opted into the set alone, so there is no
+			// double opt-in to name
+			// (§forgejo/decisions/sync-set).
+			name: "a member delivering an opted-in issue names no authoring error",
 			state: func() State {
 				return State{
 					ReviewLenses:    testLenses,
@@ -3990,16 +3790,7 @@ func TestDecide_SyncSetDualOptInReadFromTheIssueSeat(t *testing.T) {
 			want:        []string{"sync set", "landing is the set's decision"},
 		},
 		{
-			name: "a direct member with no merging opt-in is held off by membership alone",
-			state: func() State {
-				state := directPRMemberState(openPR("abc"), 11)
-				state.ConnectedIssues = append(state.ConnectedIssues, connectedIssueLabelled("o/r", 4))
-				return state
-			}(),
-			wantNoError: true,
-		},
-		{
-			name: "an indirect member with no merging opt-in is held off by membership alone",
+			name: "a member with no merging opt-in is held off by membership alone",
 			state: State{
 				ReviewLenses:    testLenses,
 				PR:              openPR("abc"),

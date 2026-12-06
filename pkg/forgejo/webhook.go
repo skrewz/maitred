@@ -956,8 +956,7 @@ func isRefLead(b byte) bool {
 // issues — those its body auto-closes and those its blocking edges name
 // — each with its blockers, and the landing-set membership, the open
 // sync issues it belongs to, read through a connected member's
-// membership edges or, where the PR stands in a grouping issue's own
-// blockers, through that edge. Both paths that can dispatch
+// membership edge. Both paths that can dispatch
 // merge-or-wait for a PR build this state here, the event's re-fetch and
 // the unblock cascade's PR leg, so the hold-off cannot see membership on
 // one and be blind to it on the other: a member of an open set never
@@ -976,58 +975,39 @@ func (e *Engine) fetchPRSetState(owner, name string, number int, st *State, edge
 		return err
 	}
 	st.ConnectedIssues = connected
-	return e.fetchSyncSets(owner, name, number, st)
+	return e.fetchSyncSets(st)
 }
 
 // fetchSyncSets reads the landing-set membership of the pull request in
-// st, from the connected issues the assembly already holds. Two edges
-// make a PR a member. A connected issue carrying agentic-sync-merge is
-// the ordinary one: the hop to the open sync issues it blocks is taken
-// only for members, so the ordinary PR path costs what it always did. A
-// connected issue carrying `sync` whose blockers include this PR is the
-// direct one, and it names nothing: only the label on a connected issue
-// makes a PR a member, a pull request being no node in the graph for the
-// listing to carry (§forgejo/webhook/re-fetch,
-// §forgejo/decisions/sync-set, s-git/maitred#211).
-func (e *Engine) fetchSyncSets(owner, name string, number int, st *State) error {
-	prRepo := owner + "/" + name
+// st, from the connected issues the assembly already holds. One edge
+// makes a PR a member: a connected issue carrying agentic-sync-merge,
+// through whose membership edge the hop to the open sync issues it
+// blocks is taken — only for members, so the ordinary PR path costs
+// what it always did. A pull request is no node in the graph, so a
+// grouping issue the delivery merely happens to block holds nothing
+// over it and the presence of a `sync` issue among the connected issues
+// is not by itself a gate (§forgejo/webhook/re-fetch,
+// §forgejo/decisions/sync-set, s-git/maitred#211, s-git/maitred#213).
+func (e *Engine) fetchSyncSets(st *State) error {
 	for i := range st.ConnectedIssues {
 		c := &st.ConnectedIssues[i]
-		if hasLabel(&c.Issue, LabelAgenticSyncMerge) {
-			co, cn := splitRepo(c.Issue.Repository)
-			blocks, err := e.api.IssueBlocks(co, cn, c.Issue.Number)
-			if err != nil {
-				return err
-			}
-			for j := range blocks {
-				b := blocks[j]
-				if b.IsPull || b.State != "open" || !hasLabel(&b, LabelSync) {
-					continue // only open grouping issues are membership edges
-				}
-				c.SyncSets = append(c.SyncSets, b)
-			}
+		if !hasLabel(&c.Issue, LabelAgenticSyncMerge) {
 			continue
 		}
-		if c.Issue.State == "open" && hasLabel(&c.Issue, LabelSync) && blocksPull(c.Blockers, prRepo, number) {
-			st.SyncSets = append(st.SyncSets, c.Issue)
+		co, cn := splitRepo(c.Issue.Repository)
+		blocks, err := e.api.IssueBlocks(co, cn, c.Issue.Number)
+		if err != nil {
+			return err
+		}
+		for j := range blocks {
+			b := blocks[j]
+			if b.IsPull || b.State != "open" || !hasLabel(&b, LabelSync) {
+				continue // only open grouping issues are membership edges
+			}
+			c.SyncSets = append(c.SyncSets, b)
 		}
 	}
 	return nil
-}
-
-// blocksPull reports whether the blocker rows include the pull request
-// under consideration. The rows a delivery could be found in are dropped
-// as they enter the engine, so no listing hands it one
-// (§forgejo/decisions/sync-set, §forgejo/webhook/re-fetch,
-// s-git/maitred#211).
-func blocksPull(blockers []Issue, repo string, number int) bool {
-	for i := range blockers {
-		b := &blockers[i]
-		if b.IsPull && b.State == "open" && b.Number == number && b.Repository == repo {
-			return true
-		}
-	}
-	return false
 }
 
 // syncMembers projects the blocking issues of a sync issue onto the
@@ -1050,35 +1030,17 @@ func blocksPull(blockers []Issue, repo string, number int) bool {
 // on the label alone whatever its PR says.
 //
 // A row that resolves to a pull request never reaches this projection, a
-// pull request being no node in the graph, so no pull request is ever a
-// member and the branch below it — reading the row's own state in place
-// of a delivering PR's — stands for nothing
+// pull request being no node in the graph and no delivery ever a member:
+// the row is dropped as it enters the engine, so the set is the issues
+// beside it, each judged by its own auto-closing delivery
 // (§forgejo/decisions/sync-set, §forgejo/webhook/re-fetch,
-// s-git/maitred#211).
+// s-git/maitred#211, s-git/maitred#213).
 func (e *Engine) syncMembers(blockers []Issue) ([]SyncMember, error) {
 	var members []SyncMember
 	listing := make(map[string][]PullRequest)
 	for i := range blockers {
 		b := blockers[i]
 		m := SyncMember{Issue: b}
-		owner, name := splitRepo(b.Repository)
-		if b.IsPull {
-			if b.State == "open" {
-				pr, err := e.api.GetPullRequest(owner, name, b.Number)
-				if err != nil {
-					return nil, err
-				}
-				if prOpen(pr) {
-					reviews, err := e.api.ListPullRequestReviews(owner, name, b.Number)
-					if err != nil {
-						return nil, err
-					}
-					m.PR, m.Reviews = pr, reviews
-				}
-			}
-			members = append(members, m)
-			continue
-		}
 		if b.State == "open" && hasLabel(&b, LabelAgenticSyncMerge) {
 			pr, reviews, err := e.deliveryPR(&b, b.Repository, listing)
 			if err != nil {
@@ -2069,8 +2031,8 @@ func (e *Engine) dispatchCascadePR(k Key, sender string) error {
 	}
 	// The cascade's PR leg decides on the same state the event path
 	// assembles — connected issues and their landing-set membership
-	// included. Without the membership hop the hold-off would read an
-	// empty SyncSets and a member of an open set would merge here, on
+	// included. Without the membership hop the hold-off would see no
+	// membership at all and a member of an open set would merge here, on
 	// the one path the labels table forbids it on
 	// (§forgejo/decisions/sync-set, §forgejo/decisions/unblock-cascade).
 	st := State{PR: pr, Reviews: reviews, ImplementerIdentity: e.cfg.ImplementerIdentity, ReviewLenses: e.cfg.Reviews}
