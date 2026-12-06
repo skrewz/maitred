@@ -418,7 +418,7 @@ func (e *Engine) gateHoldsDeliveryOff(pr *PullRequest, repo string, gates map[st
 	if err := e.fetchPRSetState(owner, name, pr.Number, &st, rows); err != nil {
 		return false, fmt.Errorf("delivery %s#%d: %w", repo, pr.Number, err)
 	}
-	if _, held := syncMemberSetHoldOff(pr, repo, st); held {
+	if _, held := syncMemberSetHoldOff(pr, st); held {
 		return true, nil // the wait is the set's landing, not a person
 	}
 	// The event names the delivery alone — the two fields the gate's blocker

@@ -75,7 +75,7 @@ import (
 // close.
 var inputPaths = map[string][]string{
 	"State.Issue":    {"issue.state", "issue.labels", "issue.sync label", "issue.body", "issue.updated_at"},
-	"State.PR":       {"PR.state", "PR.mergeable", "PR.head sha", "PR.labels", "PR.author"},
+	"State.PR":       {"PR.state", "PR.mergeable", "PR.head sha", "PR.labels", "PR.author", "connected issues"},
 	"State.Blockers": {"blockers.states"},
 	// A connected pull request is one of the issue's blockers, so it stands
 	// where the issue does (§forgejo/webhook/re-fetch).
@@ -100,7 +100,6 @@ var inputPaths = map[string][]string{
 	"State.ConnectedIssues":                         {"connected issues"},
 	"State.ConnectedIssues.ConnectedIssue.Blockers": {"connected issues' blockers"},
 	"State.ConnectedIssues.ConnectedIssue.SyncSets": {"connected issues' sync sets"},
-	"State.SyncSets":                                {"sync sets"},
 	// A landing set's member is the row the set waits on, its delivery and
 	// that delivery's reviews (§forgejo/decisions/sync-set).
 	"State.SyncMembers":                    {"sync members"},
@@ -123,7 +122,7 @@ var inputPaths = map[string][]string{
 // to an author.
 var inputFields = map[string]map[string][]string{
 	"Issue": {
-		"State":  {"issue.state", "blockers.states", "connected issues", "connected issues' blockers", "connected issues' sync sets", "sync sets", "sync members", "blocked downstream edges"},
+		"State":  {"issue.state", "blockers.states", "connected issues", "connected issues' blockers", "connected issues' sync sets", "sync members", "blocked downstream edges"},
 		"Labels": {"issue.labels", "issue.sync label"},
 		"Body":   {"issue.body"},
 		// The fold states the activity timestamp so a declared digest moves;
@@ -138,6 +137,13 @@ var inputFields = map[string]map[string][]string{
 		"HeadSHA":   {"PR.head sha", "members' PRs"},
 		"Labels":    {"PR.labels"},
 		"Author":    {"PR.author"},
+		// The body is read for one fact alone: which issues it names as
+		// the delivery's work — the connected-issues input is defined
+		// as the issues the PR's body auto-closes beside the issues it
+		// blocks, read through the forge's closing-keyword grammar
+		// (§forgejo/decisions/inputs, §forgejo/decisions/merge-gate,
+		// §forgejo/webhook/re-fetch, s-git/maitred#213).
+		"Body": {"connected issues"},
 	},
 	"Review": {
 		"Event":     {"reviews"},

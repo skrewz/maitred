@@ -5189,16 +5189,19 @@ func TestHandler_Reconcile_SyncIssueDispatchesTheSet(t *testing.T) {
 
 // TestHandler_Reconcile_PullRequestRowIsNoSetMember: a pull request found
 // among a grouping issue's blockers is read as absent — it is no member,
-// so the set is judged on the issues beside the row and the sweep lands it.
-// The row names nothing the predicate reads, and the decision log names the
-// reference it dropped (§forgejo/decisions/sync-set, s-git/maitred#211).
+// so the set is judged on the issues beside the row and the sweep lands
+// it, and the log names the reference it dropped
+// (§forgejo/decisions/sync-set, §forgejo/webhook/re-fetch,
+// s-git/maitred#211, s-git/maitred#213).
 func TestHandler_Reconcile_PullRequestRowIsNoSetMember(t *testing.T) {
 	eng, api, q, store := newTestEngine(t)
+	var log bytes.Buffer
+	eng.log = slog.New(slog.NewTextHandler(&log, &slog.HandlerOptions{Level: slog.LevelDebug}))
 	api.repos = syncOutcomesRepos()
 	syncSetFixtures(api)
 	prAsIssue := testIssue(9, "open")
 	prAsIssue.IsPull = true
-	api.deps[11] = []Issue{*testIssue(5, "closed"), *prAsIssue}
+	api.deps[11] = []Issue{*api.issues[4], *testIssue(5, "closed"), *prAsIssue}
 
 	eng.HandleEvent(Event{Type: EventReconcile, Repo: "o/outcomes", Kind: KindIssue, Number: 11, Sender: "maitred"})
 	tasks := q.all()
@@ -5207,6 +5210,9 @@ func TestHandler_Reconcile_PullRequestRowIsNoSetMember(t *testing.T) {
 	}
 	if !strings.Contains(tasks[0].Prompt, "action=sync repo=o/outcomes kind=issue number=11") {
 		t.Errorf("prompt = %q, want the sync dispatch for o/outcomes issue 11", tasks[0].Prompt)
+	}
+	if !strings.Contains(log.String(), "dropping a pull-request row") || !strings.Contains(log.String(), "o/r#9") {
+		t.Errorf("log does not name the dropped reference o/r#9:\n%s", log.String())
 	}
 	w, err := store.Load(Key{Repo: "o/outcomes", Kind: KindIssue, Number: 11})
 	if err != nil {
@@ -5674,11 +5680,12 @@ func TestHandler_Sync_NoPrompt_HoldsOffWithoutWatermark(t *testing.T) {
 	}
 }
 
-// directPRSetFixtures wires the shape whose predicate side syncMembers
-// reads: the pull request blocks the grouping issue **directly**, so the
-// PR is a member whose delivery is itself — the set's last open blocker,
-// opted in, mergeable and approved at head, beside a closed member 5
-// (§forgejo/decisions/sync-set).
+// directPRSetFixtures wires the shape a grouping issue's blockers can
+// still hold from before s-git/maitred#171: the pull request's row
+// standing among the grouping issue's blockers. A pull request is a
+// delivery, never a member, so the assembly drops the row and every
+// path below reads the set as the issues beside it
+// (§forgejo/decisions/sync-set, §forgejo/webhook/re-fetch).
 func directPRSetFixtures(t *testing.T) (*Engine, *fakeAPI, *fakeQueue, *Store, *bytes.Buffer) {
 	t.Helper()
 	api := newFakeAPI()
@@ -5713,9 +5720,8 @@ func directPRSetFixtures(t *testing.T) (*Engine, *fakeAPI, *fakeQueue, *Store, *
 // request among a grouping issue's blockers is read as absent, so the
 // approval neither joins the PR to the set nor emits the set from that
 // row, and the merge holds off on the seat the body leaves empty. The
-// sweep stays the set's backstop, and rewiring the discovery is
-// s-git/maitred#213
-// (§forgejo/decisions/sync-set, s-git/maitred#211).
+// sweep stays the set's backstop
+// (§forgejo/decisions/sync-set, s-git/maitred#211, s-git/maitred#213).
 func TestHandler_PRReviewed_DirectPRRowDispatchesNeitherSetNorMerge(t *testing.T) {
 	eng, _, q, store, log := directPRSetFixtures(t)
 	h := NewHandler(eng, "s3cret", nil)

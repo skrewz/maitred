@@ -203,7 +203,7 @@ func init() {
 			inputs: []string{
 				"PR.state", "PR.mergeable", "PR.head sha", "reviews",
 				"connected issues", "connected issues' blockers",
-				"connected issues' sync sets", "sync sets",
+				"connected issues' sync sets",
 				"config.review lenses", "event.kind", "event.repo", "event.number",
 			},
 			ready:  mergeOrWaitReady,
@@ -744,13 +744,6 @@ var declaredInputFolds = map[string]func(subject string, s State) []string{
 		}
 		return facts
 	},
-	"sync sets": func(_ string, s State) []string {
-		facts := make([]string, 0, len(s.SyncSets))
-		for i := range s.SyncSets {
-			facts = append(facts, syncSetFact(&s.SyncSets[i]))
-		}
-		return facts
-	},
 	"sync members": func(_ string, s State) []string {
 		// The landing-set predicate reads two facts of a member: its
 		// state, and whether it carries the membership opt-in
@@ -1022,7 +1015,7 @@ func mergeOrWaitReady(e Event, s State) (Decision, readyAnswer) {
 	if !gate.mergeFires() {
 		return Decision{}, readyNotApplicable
 	}
-	if d, ok := syncMemberSetHoldOff(pr, e.Repo, s); ok {
+	if d, ok := syncMemberSetHoldOff(pr, s); ok {
 		return d, readyNo
 	}
 	if open := mergeGateOpenBlockers(e, s); len(open) > 0 {
@@ -1192,9 +1185,8 @@ func teardownForestReady(e Event, s State) (Decision, readyAnswer) {
 // syncReady is the landing-set predicate: an open sync issue
 // dispatches sync once every blocking issue is closed — landed, or
 // finished by a human — or stands with its delivering PR approved at
-// head and mergeable while carrying agentic-sync-merge; a pull
-// request that blocks the grouping issue directly is held to the same
-// test through its own state (§forgejo/decisions/sync-set). An unready
+// head and mergeable while carrying agentic-sync-merge
+// (§forgejo/decisions/sync-set). An unready
 // set holds off silently — the hold-off is at home only in the
 // decision log.
 func syncReady(_ Event, s State) (Decision, readyAnswer) {
@@ -1213,21 +1205,11 @@ func syncReady(_ Event, s State) (Decision, readyAnswer) {
 			continue // a closed member's work has landed, or a human finished it
 		}
 		ref := fmt.Sprintf("%s#%d", m.Issue.Repository, m.Issue.Number)
-		if m.Issue.IsPull {
-			ref = fmt.Sprintf("%s PR #%d", m.Issue.Repository, m.Issue.Number)
-		}
 		switch {
 		case !hasLabel(&m.Issue, LabelAgenticSyncMerge):
 			notReady = append(notReady, fmt.Sprintf("%s is open without the %s label: a member awaiting a human must be closed before the set lands", ref, LabelAgenticSyncMerge))
 		case m.PR == nil || !prOpen(m.PR) || !m.PR.Mergeable:
-			if m.Issue.IsPull {
-				// A PR member is its own delivery: what is not ready is
-				// the PR itself, not some PR hanging off an issue
-				// (§forgejo/decisions/sync-set).
-				notReady = append(notReady, fmt.Sprintf("%s is not an open, mergeable pull request", ref))
-			} else {
-				notReady = append(notReady, fmt.Sprintf("%s has no mergeable open PR", ref))
-			}
+			notReady = append(notReady, fmt.Sprintf("%s has no mergeable open PR", ref))
 		default:
 			if !allLensesApproved(m.Reviews, s.ReviewLenses, m.PR.HeadSHA) {
 				notReady = append(notReady, fmt.Sprintf("%s is not approved at head %s", ref, m.PR.HeadSHA))
