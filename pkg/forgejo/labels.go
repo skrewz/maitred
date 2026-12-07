@@ -96,14 +96,26 @@ const (
 	LabelVIP = "vip"
 	// LabelApprovedForest is the forest reviewer's verdict that a
 	// forest may stand as written: attached to the forest's tracker,
-	// it holds the forest quiet — no further review is asked until
-	// something moves — and its absence is what owes the review
-	// (§forgejo/decisions/transition-table, s-git/maitred#301). The
-	// counterpart verdict, `unapproved-forest`, states what the
-	// reviewer found wrong; the engine reads only the absence of
-	// approval. It is a label, so the engine asks the forge's label
-	// rights and nothing more: whoever may label the tracker may write
-	// this verdict, exactly as with the other labels the engine
-	// decides on (s-git/maitred#301).
+	// it holds the forest quiet — no further review is asked, and no
+	// curation wakes, until a folded fact moves — and its absence is
+	// what owes the review (§forgejo/decisions/transition-table,
+	// s-git/maitred#301, s-git/maitred#302). With the verdict below it
+	// is a verdict the engine reads as a **presence**: the fold states
+	// no movement of either label, so attaching this one wakes no
+	// curation and the comment the reviewer posts alongside it does
+	// (§forgejo/decisions/actionable-state-digest, s-git/maitred#302).
+	// It is a label, so the engine asks the forge's label rights and
+	// nothing more: whoever may label the tracker may write this
+	// verdict, exactly as with the other labels the engine decides on
+	// (s-git/maitred#301).
 	LabelApprovedForest = "approved-forest"
+	// LabelUnapprovedForest is the forest reviewer's counterpart
+	// verdict, stating what it found wrong with the forest. Its
+	// presence on the tracker is what wakes curation whatever else the
+	// forest's state holds — a rejection being a state the curation run
+	// cannot move, so the sweep asks that forest back until the verdict
+	// changes — and, like the verdict above, it folds nowhere, because
+	// both roles move these two labels
+	// (§forgejo/decisions/actionable-state-digest, s-git/maitred#302).
+	LabelUnapprovedForest = "unapproved-forest"
 )

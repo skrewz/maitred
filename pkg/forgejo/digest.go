@@ -25,21 +25,33 @@ var digestMemberLabels = []string{
 	LabelAgenticSyncMerge,
 }
 
-// ForestDigest computes the actionable-state digest of one forest: a
-// hex SHA-256 over exactly the facts a decompose re-run could act on,
-// so the same state always yields a byte-identical digest and a change
-// to any folded fact moves it (§forgejo/decisions/actionable-state-digest).
-// The digest is deterministic and order-insensitive — listings are
-// folded as sets of facts, never as a transcript — and a forest's last
-// observed digest can be stored through the state store's forest slot
-// (§forgejo/state/forest-digest), and the digest gates the `decompose`
-// dispatch on the digest moving. Alongside the overall digest the
-// function reports the fold's sub-digest per component present in the
-// fold (the decompose declaration's component set, read through
-// foldComponents): the gate stores both, because naming which
-// component moved between two observations needs the per-component
-// baseline — a changed overall digest alone says only that something
-// moved (§forgejo/decisions/actionable-state-digest, s-git/maitred#209).
+// forestObservation is what one fold of a forest reports: its
+// actionable-state digest, the sub-digest per component present in the
+// fold, and the reviewer's standing verdict beside them — the one fact
+// the fold reads of a tracker and states without folding, because both
+// roles move the verdict labels and folding either would wake one role
+// out of the forest it had just answered
+// (§forgejo/decisions/actionable-state-digest, s-git/maitred#302).
+type forestObservation struct {
+	digest     string
+	parts      map[string]string
+	unapproved bool
+}
+
+// ForestDigest folds one forest and reports what the fold knows: its
+// actionable-state digest — a hex SHA-256 over exactly the facts a
+// decompose re-run could act on, so the same state always yields a
+// byte-identical digest and a change to any folded fact moves it
+// (§forgejo/decisions/actionable-state-digest) — the sub-digest per
+// component present in the fold (the decompose declaration's component
+// set, read through foldComponents), and whether a tracker of the forest
+// stands under the reviewer's rejection. The gate carries all three:
+// naming which component moved between two observations needs the
+// per-component baseline — a changed overall digest alone says only that
+// something moved — and a verdict is a standing rather than a movement,
+// so it can answer for a forest whose digest has not moved
+// (§forgejo/decisions/actionable-state-digest, s-git/maitred#209,
+// s-git/maitred#302).
 //
 // The forest is named by its ideation root and read through the issues
 // the root blocks: isTracker's reading of those rows — the outcome label
@@ -59,12 +71,18 @@ var digestMemberLabels = []string{
 // would re-trigger the run that wrote it, are the trackers' bodies
 // (which carry the current-state block the engine rewrites every run),
 // the trackers' updated_at, members' bodies, and any comment authored
-// by the decomposer identity or the engine's own account. The engine's
-// own account is required: unlike the optional decomposer identity, an
-// unset one folds the engine's own report comments, so the digest moves
-// on every sweep and each run re-triggers the run that wrote it once
-// dispatch is gated on it. An empty comment author is never treated as
-// an unset identity.
+// by the decomposer identity or the engine's own account. The two verdict
+// labels a forest reviewer writes on a tracker are excluded the same way
+// and read differently: the fold states the standing of
+// `unapproved-forest` beside the digest and folds the movement of
+// neither label, because the reviewer attaches them and the curation run
+// strips them — presence, not movement, is the rule
+// (§forgejo/decisions/actionable-state-digest, s-git/maitred#302). The
+// engine's own account is required: unlike the optional decomposer
+// identity, an unset one folds the engine's own report comments, so the
+// digest moves on every sweep and each run re-triggers the run that wrote
+// it once dispatch is gated on it. An empty comment author is never
+// treated as an unset identity.
 //
 // A failed read is an error, not an omission: no digest is reported
 // rather than a partial one, and the caller decides what a missing
@@ -82,12 +100,12 @@ var digestMemberLabels = []string{
 // scope fails the fold at the first
 // fact beyond the root's own repository, the way it fails the drawing
 // (§forgejo/webhook/the-scope-cache).
-func (e *Engine) ForestDigest(root *Issue, engineAccount, decomposerIdentity string) (string, map[string]string, error) {
+func (e *Engine) ForestDigest(root *Issue, engineAccount, decomposerIdentity string) (*forestObservation, error) {
 	f, err := e.forestFold(root, engineAccount, decomposerIdentity)
 	if err != nil {
-		return "", nil, err
+		return nil, err
 	}
-	return f.sum(), f.componentSums(), nil
+	return &forestObservation{digest: f.sum(), parts: f.componentSums(), unapproved: f.unapproved}, nil
 }
 
 // forestFold reads the forest and folds its actionable facts.
@@ -147,7 +165,19 @@ func (e *Engine) forestFold(root *Issue, engineAccount, decomposerIdentity strin
 		// the forest and a closed member is done, either of which is
 		// plainly actionable.
 		f.fact(kind, ref, "state", b.State)
-		if !tracker {
+		if tracker {
+			// A tracker contributes nothing folded beyond its state — and
+			// the fold reads one thing of it beside the digest: the
+			// reviewer's standing verdict. It is stated and never folded,
+			// in either direction, because the reviewer attaches these two
+			// labels and the curation run strips them with every update,
+			// so folding either would wake one role out of the forest it
+			// had just answered (§forgejo/decisions/actionable-state-digest,
+			// s-git/maitred#302).
+			if hasLabel(&b, LabelUnapprovedForest) {
+				f.unapproved = true
+			}
+		} else {
 			// A member adds its kind/landing labels and the state of every
 			// blocker it has, read through IssueDependencies so blockers
 			// outside the forest are included. A tracker contributes nothing
@@ -260,6 +290,12 @@ func forestRef(repo string, number int) string {
 // summed per component without a second read.
 type fold struct {
 	facts []foldedFact
+	// unapproved is the verdict the fold reports and folds nowhere: a
+	// tracker of the forest carries `unapproved-forest`, the reviewer's
+	// rejection that makes the forest eligible for curation at an
+	// unchanged digest (§forgejo/decisions/actionable-state-digest,
+	// s-git/maitred#302).
+	unapproved bool
 }
 
 // foldedFact is one fact: its component and its encoded text.

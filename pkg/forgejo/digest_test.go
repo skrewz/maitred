@@ -70,11 +70,24 @@ func digestRoot() Issue {
 	return root
 }
 
-// digestFold is one test fold of a fixture forest: the digest, its component
-// sub-digests and any error it reported.
-func digestFold(t *testing.T, f *fakeAPI, root *Issue) (string, map[string]string, error) {
+// digestFold is one test fold of a fixture forest: everything the fold
+// reports — the digest, its component sub-digests and the reviewer's
+// standing verdict beside them — and any error it reported.
+func digestFold(t *testing.T, f *fakeAPI, root *Issue) (*forestObservation, error) {
 	t.Helper()
 	return digestScopeEngine(f).ForestDigest(root, digestEngine, digestDecomposer)
+}
+
+// digestObservation folds a fixture forest and hands back what the fold
+// reports, failing the test over a read that went wrong.
+func digestObservation(t *testing.T, f *fakeAPI) *forestObservation {
+	t.Helper()
+	root := digestRoot()
+	obs, err := digestFold(t, f, &root)
+	if err != nil {
+		t.Fatalf("ForestDigest: %v", err)
+	}
+	return obs
 }
 
 // digestScopeEngine is the minimal engine a fixture fold needs: the digest
@@ -96,14 +109,14 @@ func digest(t *testing.T, f *fakeAPI) string {
 
 func digestOf(t *testing.T, f *fakeAPI, root *Issue) string {
 	t.Helper()
-	got, _, err := digestFold(t, f, root)
+	got, err := digestFold(t, f, root)
 	if err != nil {
 		t.Fatalf("ForestDigest: %v", err)
 	}
-	if len(got) != 64 || strings.TrimLeft(got, "0123456789abcdef") != "" {
-		t.Fatalf("digest = %q, want a 64-hex-character SHA-256", got)
+	if len(got.digest) != 64 || strings.TrimLeft(got.digest, "0123456789abcdef") != "" {
+		t.Fatalf("digest = %q, want a 64-hex-character SHA-256", got.digest)
 	}
-	return got
+	return got.digest
 }
 
 func TestForestDigestDeterministic(t *testing.T) {
@@ -155,6 +168,80 @@ func TestForestDigestExcludedFacts(t *testing.T) {
 		f.blocks[1][1].Body = "member three's plan, restated"
 		if got := digest(t, f); got != base {
 			t.Errorf("member body moved the digest: %s vs %s", got, base)
+		}
+	})
+}
+
+// TestForestDigestVerdictLabels: the two verdict labels a forest reviewer
+// leaves on its tracker fold nowhere, in either direction, because both
+// roles move them — the reviewer attaching them and the curation run
+// stripping them with every update — and either direction folded would
+// wake one role out of the forest it had just answered. What the fold
+// reports instead is the negative verdict's **presence**, stated beside
+// the digest; the comment the reviewer posts alongside counts as the
+// input any other author's comment is
+// (§forgejo/decisions/actionable-state-digest, s-git/maitred#302).
+func TestForestDigestVerdictLabels(t *testing.T) {
+	base := digest(t, digestForest())
+	t.Run("a verdict label's movement folds nowhere", func(t *testing.T) {
+		// There is no axis here: the fold states no verdict, so a label
+		// attached and a label stripped leave the same digest.
+		for _, verdict := range []string{LabelApprovedForest, LabelUnapprovedForest} {
+			f := digestForest()
+			f.blocks[1][0].Labels = append(f.blocks[1][0].Labels, verdict)
+			if got := digest(t, f); got != base {
+				t.Errorf("moving %s on the tracker moved the digest: %s vs %s", verdict, got, base)
+			}
+		}
+	})
+	t.Run("a verdict attached with a comment moves the digest by the comment", func(t *testing.T) {
+		labelled := digestForest()
+		labelled.blocks[1][0].Labels = append(labelled.blocks[1][0].Labels, LabelApprovedForest)
+		if got := digest(t, labelled); got != base {
+			t.Fatalf("attaching %s moved the digest: %s vs %s", LabelApprovedForest, got, base)
+		}
+		withComment := digestForest()
+		withComment.blocks[1][0].Labels = append(withComment.blocks[1][0].Labels, LabelApprovedForest)
+		withComment.comments[2] = append(withComment.comments[2], Comment{Author: "reviewer", Body: "the forest omits the rollback"})
+		if got := digest(t, withComment); got == base {
+			t.Error("the reviewer's comment on the tracker folded nowhere: the verdict would be all the reviewer ever said that counted")
+		}
+	})
+	t.Run("the fold reports a tracker standing unapproved", func(t *testing.T) {
+		f := digestForest()
+		f.blocks[1][0].Labels = append(f.blocks[1][0].Labels, LabelUnapprovedForest)
+		obs := digestObservation(t, f)
+		if !obs.unapproved {
+			t.Error("a forest whose tracker carries unapproved-forest was reported as standing approved")
+		}
+		if obs.digest != base {
+			t.Errorf("reporting the verdict moved the digest: %s vs %s", obs.digest, base)
+		}
+	})
+	t.Run("a forest standing approved or under no verdict reports none", func(t *testing.T) {
+		if digestObservation(t, digestForest()).unapproved {
+			t.Error("a forest standing under no verdict reported the reviewer's rejection")
+		}
+		f := digestForest()
+		f.blocks[1][0].Labels = append(f.blocks[1][0].Labels, LabelApprovedForest)
+		if digestObservation(t, f).unapproved {
+			t.Error("a forest standing under approved-forest reported the reviewer's rejection")
+		}
+	})
+	t.Run("the verdict is a tracker's label", func(t *testing.T) {
+		// The verdict is written on the tracker, so a member carrying it
+		// says nothing of the reviewer's standing (§forgejo/decisions/transition-table).
+		f := digestForest()
+		f.blocks[1][1].Labels = append(f.blocks[1][1].Labels, LabelUnapprovedForest)
+		if digestObservation(t, f).unapproved {
+			t.Error("a verdict label carried by a member was reported as the forest's verdict")
+		}
+	})
+	t.Run("the verdict is matched case-insensitively", func(t *testing.T) {
+		f := digestForest()
+		f.blocks[1][0].Labels = append(f.blocks[1][0].Labels, strings.ToUpper(LabelUnapprovedForest))
+		if !digestObservation(t, f).unapproved {
+			t.Error("a verdict label written another case was not the verdict")
 		}
 	})
 }
@@ -410,7 +497,7 @@ func TestForestDigestPaysTheAdmissionTest(t *testing.T) {
 		// (§forgejo/webhook/the-scope-cache).
 		eng := NewEngine(f, nil, testConfig(), nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
 		root := digestRoot()
-		if _, _, err := eng.ForestDigest(&root, digestEngine, digestDecomposer); err == nil {
+		if _, err := eng.ForestDigest(&root, digestEngine, digestDecomposer); err == nil {
 			t.Fatal("the fold digested on an unknown scope")
 		}
 	})
@@ -564,34 +651,71 @@ func TestForestGate_CommissionedTrackerWithNoOpenBlockers(t *testing.T) {
 	}
 }
 
+// TestForestGate_ObservesTheVerdictBesideTheDigest: the arming leg that
+// reads the forest also reads the reviewer's standing verdict on its
+// tracker, and states it beside the digest rather than among the folded
+// facts — so the gate can answer for a forest whose digest has not moved
+// because a verdict label moves nothing
+// (§forgejo/decisions/actionable-state-digest, s-git/maitred#302).
+func TestForestGate_ObservesTheVerdictBesideTheDigest(t *testing.T) {
+	observe := func(t *testing.T, labels ...string) *ForestDigestGate {
+		t.Helper()
+		eng, api, _, _ := newTestEngine(t)
+		root := Issue{Number: 1, State: "closed", Repository: "o/r", UpdatedAt: testTime, Labels: []string{LabelIdeation}}
+		tracker := Issue{Number: 2, State: "open", Repository: "o/r", UpdatedAt: testTime, Labels: labels}
+		api.issues[1], api.issues[2] = &root, &tracker
+		api.blocks[1] = []Issue{tracker}
+		api.deps[2] = []Issue{root}
+		eng.refreshScopeCache(api.repos)
+		g, err := eng.forestGate(Event{Kind: KindIssue, Type: EventReconcile, Repo: "o/r", Number: tracker.Number}, &tracker, api.deps[2])
+		if err != nil {
+			t.Fatalf("forestGate on a tracker standing under a verdict: %v", err)
+		}
+		if g == nil || g.Current == "" {
+			t.Fatalf("the gate armed with no observation: %+v", g)
+		}
+		return g
+	}
+
+	if g := observe(t, LabelOutcome, LabelUnapprovedForest); !g.Unapproved {
+		t.Error("a tracker carrying unapproved-forest armed a gate that reports no rejection")
+	}
+	if g := observe(t, LabelOutcome, LabelApprovedForest); g.Unapproved {
+		t.Error("a tracker carrying approved-forest armed a gate reporting the forest rejected")
+	}
+	if g := observe(t, LabelOutcome); g.Unapproved {
+		t.Error("a tracker standing under no verdict armed a gate reporting the forest rejected")
+	}
+}
+
 // TestForestDigestReadFailures pins that a failed read is an error, not
 // an omission: the digest reports no value rather than a partial one
 // (§forgejo/decisions/actionable-state-digest).
 func TestForestDigestReadFailures(t *testing.T) {
 	root := digestRoot()
 	t.Run("no root", func(t *testing.T) {
-		if _, _, err := digestFold(t, digestForest(), nil); err == nil {
+		if _, err := digestFold(t, digestForest(), nil); err == nil {
 			t.Fatal("a forest with no root digested without error")
 		}
 	})
 	t.Run("blocks listing fails", func(t *testing.T) {
 		f := digestForest()
 		f.issueBlocksErr = errors.New("boom")
-		if _, _, err := digestFold(t, f, &root); err == nil {
+		if _, err := digestFold(t, f, &root); err == nil {
 			t.Fatal("a failed blocks read digested without error")
 		}
 	})
 	t.Run("dependencies fail", func(t *testing.T) {
 		f := digestForest()
 		f.depsErr = errors.New("boom")
-		if _, _, err := digestFold(t, f, &root); err == nil {
+		if _, err := digestFold(t, f, &root); err == nil {
 			t.Fatal("a failed dependencies read digested without error")
 		}
 	})
 	t.Run("comments fail", func(t *testing.T) {
 		f := digestForest()
 		f.commentsErr = errors.New("boom")
-		if _, _, err := digestFold(t, f, &root); err == nil {
+		if _, err := digestFold(t, f, &root); err == nil {
 			t.Fatal("a failed comments read digested without error")
 		}
 	})
@@ -608,18 +732,18 @@ func TestForestDigestIdentities(t *testing.T) {
 	root := digestRoot()
 	f := digestForest()
 	eng := digestScopeEngine(f)
-	withDecomposer, _, err := eng.ForestDigest(&root, digestEngine, digestDecomposer)
+	withDecomposer, err := eng.ForestDigest(&root, digestEngine, digestDecomposer)
 	if err != nil {
 		t.Fatalf("ForestDigest: %v", err)
 	}
-	withoutDecomposer, _, err := eng.ForestDigest(&root, digestEngine, "")
+	withoutDecomposer, err := eng.ForestDigest(&root, digestEngine, "")
 	if err != nil {
 		t.Fatalf("ForestDigest: %v", err)
 	}
-	if withDecomposer == withoutDecomposer {
+	if withDecomposer.digest == withoutDecomposer.digest {
 		t.Error("an unset decomposer identity still excluded the decomposer's comments")
 	}
-	if _, _, err := eng.ForestDigest(&root, "", digestDecomposer); err == nil {
+	if _, err := eng.ForestDigest(&root, "", digestDecomposer); err == nil {
 		t.Error("an unset engine account digested without error")
 	}
 }
@@ -678,14 +802,14 @@ func TestForestDigestRowsWithoutRepository(t *testing.T) {
 // sub-digests (§forgejo/decisions/actionable-state-digest).
 func digestPartsOf(t *testing.T, f *fakeAPI, root *Issue) (string, map[string]string) {
 	t.Helper()
-	overall, parts, err := digestFold(t, f, root)
+	obs, err := digestFold(t, f, root)
 	if err != nil {
 		t.Fatalf("ForestDigest: %v", err)
 	}
-	if len(overall) != 64 || strings.TrimLeft(overall, "0123456789abcdef") != "" {
-		t.Fatalf("overall digest = %q, want a 64-hex-character SHA-256", overall)
+	if len(obs.digest) != 64 || strings.TrimLeft(obs.digest, "0123456789abcdef") != "" {
+		t.Fatalf("overall digest = %q, want a 64-hex-character SHA-256", obs.digest)
 	}
-	return overall, parts
+	return obs.digest, obs.parts
 }
 
 // TestForestDigestPartsCoverTheFixtureComponents pins the fixture's

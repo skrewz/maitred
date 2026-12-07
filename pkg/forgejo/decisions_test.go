@@ -5223,3 +5223,151 @@ func TestDecide_ForestReviewRows(t *testing.T) {
 		}
 	})
 }
+
+// verdictGate is the digest gate as re-fetch assembly reports a forest
+// standing under the reviewer's rejection: the actionable-state digest
+// unchanged — a verdict label folds nowhere — and the verdict stated
+// beside it (§forgejo/decisions/actionable-state-digest, s-git/maitred#302).
+func verdictGate(moved ...string) *ForestDigestGate {
+	g := digestGateObservation(moved...)
+	g.Unapproved = true
+	return g
+}
+
+// rejectedForestState is the sweep's commissioned tracker whose reviewer
+// attached unapproved-forest to it: the forest's digest has not moved,
+// because nothing but the verdict did
+// (§forgejo/decisions/actionable-state-digest, s-git/maitred#302).
+func rejectedForestState() State {
+	st := commissionedTrackerFixture()
+	st.ForestGate = verdictGate()
+	st.ForestReviewerIdentity = "forest-reviewer"
+	st.Issue.Labels = append(st.Issue.Labels, LabelUnapprovedForest)
+	return st
+}
+
+// approvedForestState is the stable state: a commissioned tracker standing
+// under approved-forest at a digest nothing has moved
+// (§forgejo/decisions/transition-table, s-git/maitred#302).
+func approvedForestState(moved ...string) State {
+	st := commissionedTrackerFixture()
+	st.ForestGate = digestGateObservation(moved...)
+	st.ForestReviewerIdentity = "forest-reviewer"
+	approvedTracker(st.Issue)
+	return st
+}
+
+// TestDecide_DecomposeVerdict: the forest's review verdict decides what
+// wakes curation. A tracker carrying unapproved-forest is dispatched for
+// curation on the sweep at an unchanged digest — the root's row or the
+// tracker's, whatever else the forest's state holds — the reason naming
+// the verdict as what woke it; a forest standing under approved-forest
+// wakes neither curation nor review until a folded fact moves; and the
+// verdict's own movement wakes nothing, because no verdict label folds
+// (§forgejo/decisions/actionable-state-digest, s-git/maitred#302).
+func TestDecide_DecomposeVerdict(t *testing.T) {
+	t.Run("the sweep's tracker is curated on the verdict at an unchanged digest", func(t *testing.T) {
+		d := Decide(issueEvent(EventReconcile), rejectedForestState(), nil)
+		if d.Action != ActionDecompose {
+			t.Fatalf("decision = %+v, want the curation a rejected forest is owed", d)
+		}
+		if !strings.Contains(d.Reason, LabelUnapprovedForest) {
+			t.Errorf("reason = %q, want it to name the verdict label as what woke the row", d.Reason)
+		}
+	})
+
+	t.Run("the root's row is curated on its tracker's verdict", func(t *testing.T) {
+		// A tracker exists from the first curation run, so a forest the
+		// reviewer rejected while its root still stands is rejected
+		// whatever way its root stands: the root's row carries that
+		// curation, and the gate it consults read the tracker's verdict.
+		st := State{ReviewLenses: testLenses, Issue: ideationIssue(), ForestGate: verdictGate()}
+		d := Decide(issueEvent(EventReconcile), st, nil)
+		if d.Action != ActionDecompose {
+			t.Fatalf("decision = %+v, want the curation a rejected forest is owed under a standing root", d)
+		}
+		if !strings.Contains(d.Reason, LabelUnapprovedForest) {
+			t.Errorf("reason = %q, want it to name the verdict label as what woke the row", d.Reason)
+		}
+	})
+
+	t.Run("the verdict outranks the close it would otherwise land", func(t *testing.T) {
+		// A forest whose every member has closed is ready to close, and
+		// a forest the reviewer found wanting is not done: the curation
+		// row asks first and the verdict is what makes it ready.
+		st := landedForestFixture()
+		st.ForestGate = verdictGate()
+		st.ForestReviewerIdentity = "forest-reviewer"
+		st.Issue.Labels = append(st.Issue.Labels, LabelUnapprovedForest)
+		d := Decide(issueEvent(EventReconcile), st, nil)
+		if d.Action != ActionDecompose {
+			t.Fatalf("decision = %+v, want curation over the close a rejected forest cannot land", d)
+		}
+	})
+
+	t.Run("a moved digest still dispatches on the components that moved", func(t *testing.T) {
+		st := rejectedForestState()
+		st.ForestGate = verdictGate("member")
+		d := Decide(issueEvent(EventReconcile), st, nil)
+		if d.Action != ActionDecompose {
+			t.Fatalf("decision = %+v, want decompose: a member moved", d)
+		}
+		if !strings.Contains(d.Reason, "member") {
+			t.Errorf("reason = %q, want the component that moved, which the verdict leg never replaces", d.Reason)
+		}
+	})
+
+	t.Run("a forest at rest under the verdict dispatches neither row", func(t *testing.T) {
+		st := approvedForestState()
+		d := Decide(issueEvent(EventReconcile), st, nil)
+		if d.Dispatched {
+			t.Fatalf("decision = %+v, want the stable state an approved forest holds", d)
+		}
+		if d.Action == ActionDecompose || d.Action == ActionForestReview {
+			t.Errorf("decision = %+v, want neither curation nor review from an approved, unmoved forest", d)
+		}
+	})
+
+	t.Run("the same forest wakes curation when a folded fact moves", func(t *testing.T) {
+		for _, moved := range []struct {
+			component string
+			fact      string
+		}{{"comment", "a human comment"}, {"member", "a member's state or label"}} {
+			st := approvedForestState(moved.component)
+			d := Decide(issueEvent(EventReconcile), st, nil)
+			if d.Action != ActionDecompose {
+				t.Fatalf("decision = %+v, want curation once %s moved", d, moved.fact)
+			}
+		}
+	})
+
+	t.Run("attaching a verdict label dispatches no curation", func(t *testing.T) {
+		// The reviewer's label is no folded fact, so the relabel that
+		// carries the verdict asks the rows beside the curation row and
+		// leaves that row where the digest left it.
+		st := approvedForestState()
+		d := Decide(issueEvent(EventIssueLabelsChanged), st, nil)
+		if d.Action == ActionDecompose {
+			t.Fatalf("decision = %+v, want no curation from a verdict label's arrival", d)
+		}
+		if d.Dispatched {
+			t.Fatalf("decision = %+v, want attaching the verdict to a stable forest to dispatch nothing at all", d)
+		}
+	})
+
+	t.Run("the verdict re-fire is paced by the bound", func(t *testing.T) {
+		// A verdict the curation run cannot move leaves the row at a
+		// revision it cannot move, which is the re-fire bound's to pace
+		// rather than one dispatch per sweep
+		// (§forgejo/reconciliation/rows-that-re-fire-at-a-digest-they-cannot-move).
+		st := rejectedForestState()
+		rev := digestFor(ActionDecompose, Event{}, st)
+		d := Decide(issueEvent(EventReconcile), st, &Watermark{Action: string(ActionDecompose), Revision: rev})
+		if d.Action != ActionDecompose || !d.StateGoverned {
+			t.Fatalf("decision = %+v, want the state-governed re-fire a rejected forest re-asks", d)
+		}
+		if !strings.Contains(d.Reason, LabelUnapprovedForest) {
+			t.Errorf("reason = %q, want the re-fire to keep naming the verdict as what woke it", d.Reason)
+		}
+	})
+}

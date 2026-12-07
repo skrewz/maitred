@@ -404,7 +404,7 @@ row to land (§forgejo/decisions/merge-gate,
 | `merge-or-wait` | the PR is open, **every configured lens holds an undismissed approval at head**, no connected issue has an open blocker (the merge gate, §forgejo/decisions/merge-gate), and the issue its body closes carries `agentic-auto-merge` (§forgejo/decisions/merge-gate, s-git/maitred#179, s-git/maitred#228) | an approved opted-in PR sits at a **frozen head** — nothing more is pushed to it — so the chain, the labels and the head are all fixed until the merge lands, and a merge run that died would otherwise never be retried on an event |
 | `rebase` | the pull request is open and not mergeable | a rebase that landed moved the head, which is in the digest; a head a dead rebase left unmoved is the same state that asked for it |
 | `implement`, `reassess` | the issue is open, unblocked and awaiting its delivery, or edited or commented on since (§forgejo/decisions/actions) | an attempt that died before opening a pull request left every fact the fold states as it found it (§forgejo/reconciliation/the-state-is-the-watermark) |
-| `decompose`, `wrap-up`, `teardown-forest` | the forest's or the tracker's state the row names — for `decompose`, with its **digest gate** asked first (§forgejo/decisions/actionable-state-digest) | a run that died left those facts as it found them, and the gate is a suppression of its own, asked before the watermark and stated among these inputs when armed (§forgejo/state/forest-digest) |
+| `decompose`, `wrap-up`, `teardown-forest` | the forest's or the tracker's state the row names — for `decompose`, with its **digest gate** asked first, and with the gate's verdict leg answering where the comparison holds off, a tracker carrying `unapproved-forest` being a state its own run cannot move (§forgejo/decisions/actionable-state-digest, s-git/maitred#302) | a run that died left those facts as it found them, and the gate is a suppression of its own, asked before the watermark and stated among these inputs when armed (§forgejo/state/forest-digest) |
 | `forest-review` | the tracker is open, a root gates it, and it carries no `approved-forest`, under a declared forest reviewer identity (§forgejo/decisions/transition-table, s-git/maitred#301) | the tracker's labels and the rows gating it are the fold — an edge that arrives or goes moves it, the review's own run moves nothing until the verdict lands, and a review that died left the tracker exactly as it was, so the forest is owed the ask again |
 
 The `merge-or-wait` row and the fan-out re-fire for the reason a
@@ -463,7 +463,12 @@ anything a decomposition run could act on has moved: the forest's
 actionable-state digest at re-fetch time against the digest the store last
 observed for that forest (§forgejo/decisions/actionable-state-digest,
 §forgejo/state/forest-digest). Unchanged, the row holds off, and a quiet
-forest pays the fold — graph and comment reads, no task. The fold is
+forest pays the fold — graph and comment reads, no task — unless a
+tracker of that forest carries `unapproved-forest`: the reviewer's
+rejection is a state no curation run can move, so it wakes the row at
+the unchanged digest, its reason naming the verdict label and the re-fire
+bound spacing the re-fires (§forgejo/decisions/actionable-state-digest,
+s-git/maitred#302). The fold is
 computed once per gated row, not once per forest: a quiet forest with an
 open root pays one digest computation per sweep, and one whose root has
 closed pays one per open tracker of a commissioned forest whose row the
