@@ -237,6 +237,33 @@ func TestForestDigestVerdictLabels(t *testing.T) {
 			t.Error("a verdict label carried by a member was reported as the forest's verdict")
 		}
 	})
+	t.Run("a closed tracker states no verdict", func(t *testing.T) {
+		// Every other reading of the verdict is of an open tracker, and
+		// the row that could change one holds a closed tracker off, so a
+		// rejection worn by a closed forest would pace the sweep with no
+		// row left that could end it.
+		f := digestForest()
+		f.blocks[1][0].State = "closed"
+		f.blocks[1][0].Labels = append(f.blocks[1][0].Labels, LabelUnapprovedForest)
+		if digestObservation(t, f).unapproved {
+			t.Error("a closed tracker carrying unapproved-forest was reported as the forest's verdict")
+		}
+	})
+	t.Run("the approval outranks a rejection standing beside it", func(t *testing.T) {
+		// A reviewer approving without stripping the rejection, or a human
+		// labelling around the reviewer, leaves both verdicts on one
+		// tracker; the stable state is the answer, as it is wherever the
+		// approval is read (§forgejo/decisions/transition-table).
+		f := digestForest()
+		f.blocks[1][0].Labels = append(f.blocks[1][0].Labels, LabelUnapprovedForest, LabelApprovedForest)
+		obs := digestObservation(t, f)
+		if obs.unapproved {
+			t.Error("a tracker carrying both verdicts was reported as standing rejected: the rejection outranked the approval that ends the forest's wait")
+		}
+		if obs.digest != base {
+			t.Errorf("the two verdicts standing together moved the digest: %s vs %s", obs.digest, base)
+		}
+	})
 	t.Run("the verdict is matched case-insensitively", func(t *testing.T) {
 		f := digestForest()
 		f.blocks[1][0].Labels = append(f.blocks[1][0].Labels, strings.ToUpper(LabelUnapprovedForest))
@@ -686,6 +713,33 @@ func TestForestGate_ObservesTheVerdictBesideTheDigest(t *testing.T) {
 	if g := observe(t, LabelOutcome); g.Unapproved {
 		t.Error("a tracker standing under no verdict armed a gate reporting the forest rejected")
 	}
+	if g := observe(t, LabelOutcome, LabelUnapprovedForest, LabelApprovedForest); g.Unapproved {
+		t.Error("a tracker carrying both verdicts armed a gate reporting the forest rejected")
+	}
+
+	// A closed tracker is the one state whose verdict no row could
+	// change, so the root's own gate must report nothing for it: the
+	// alternative is that row re-firing on the verdict every interval
+	// with no row left that could end it.
+	t.Run("a closed tracker arms the root's gate with no verdict", func(t *testing.T) {
+		eng, api, _, _ := newTestEngine(t)
+		root := Issue{Number: 1, State: "open", Repository: "o/r", UpdatedAt: testTime, Labels: []string{LabelIdeation}}
+		tracker := Issue{Number: 2, State: "closed", Repository: "o/r", UpdatedAt: testTime, Labels: []string{LabelOutcome, LabelUnapprovedForest}}
+		api.issues[1], api.issues[2] = &root, &tracker
+		api.blocks[1] = []Issue{tracker}
+		api.deps[2] = []Issue{root}
+		eng.refreshScopeCache(api.repos)
+		g, err := eng.forestGate(Event{Kind: KindIssue, Type: EventReconcile, Repo: "o/r", Number: root.Number}, &root, api.blocks[1])
+		if err != nil {
+			t.Fatalf("forestGate over a closed tracker: %v", err)
+		}
+		if g == nil || g.Current == "" {
+			t.Fatalf("the gate armed with no observation: %+v", g)
+		}
+		if g.Unapproved {
+			t.Error("a closed tracker carrying unapproved-forest armed the root's gate reporting the forest rejected")
+		}
+	})
 }
 
 // TestForestDigestReadFailures pins that a failed read is an error, not

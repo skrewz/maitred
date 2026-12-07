@@ -463,11 +463,12 @@ anything a decomposition run could act on has moved: the forest's
 actionable-state digest at re-fetch time against the digest the store last
 observed for that forest (§forgejo/decisions/actionable-state-digest,
 §forgejo/state/forest-digest). Unchanged, the row holds off, and a quiet
-forest pays the fold — graph and comment reads, no task — unless a
-tracker of that forest carries `unapproved-forest`: the reviewer's
-rejection is a state no curation run can move, so it wakes the row at
-the unchanged digest, its reason naming the verdict label and the re-fire
-bound spacing the re-fires (§forgejo/decisions/actionable-state-digest,
+forest pays the fold — graph and comment reads, no task — unless an
+open tracker of that forest carries `unapproved-forest` and none carries
+`approved-forest`: the reviewer's rejection is a state no curation run
+can move, so it wakes the row at the unchanged digest, its reason naming
+the verdict label and the re-fire bound spacing the re-fires
+(§forgejo/decisions/actionable-state-digest,
 s-git/maitred#302). The fold is
 computed once per gated row, not once per forest: a quiet forest with an
 open root pays one digest computation per sweep, and one whose root has

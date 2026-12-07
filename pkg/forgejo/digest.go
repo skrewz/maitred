@@ -44,9 +44,9 @@ type forestObservation struct {
 // byte-identical digest and a change to any folded fact moves it
 // (§forgejo/decisions/actionable-state-digest) — the sub-digest per
 // component present in the fold (the decompose declaration's component
-// set, read through foldComponents), and whether a tracker of the forest
-// stands under the reviewer's rejection. The gate carries all three:
-// naming which component moved between two observations needs the
+// set, read through foldComponents), and whether an open tracker of the
+// forest stands under the reviewer's rejection. The gate carries all
+// three: naming which component moved between two observations needs the
 // per-component baseline — a changed overall digest alone says only that
 // something moved — and a verdict is a standing rather than a movement,
 // so it can answer for a forest whose digest has not moved
@@ -74,9 +74,10 @@ type forestObservation struct {
 // by the decomposer identity or the engine's own account. The two verdict
 // labels a forest reviewer writes on a tracker are excluded the same way
 // and read differently: the fold states the standing of
-// `unapproved-forest` beside the digest and folds the movement of
-// neither label, because the reviewer attaches them and the curation run
-// strips them — presence, not movement, is the rule
+// `unapproved-forest` beside the digest — of an open tracker alone, and
+// nowhere `approved-forest` stands — and folds the movement of neither
+// label, because the reviewer attaches them and the curation run strips
+// them: presence, not movement, is the rule
 // (§forgejo/decisions/actionable-state-digest, s-git/maitred#302). The
 // engine's own account is required: unlike the optional decomposer
 // identity, an unset one folds the engine's own report comments, so the
@@ -105,7 +106,7 @@ func (e *Engine) ForestDigest(root *Issue, engineAccount, decomposerIdentity str
 	if err != nil {
 		return nil, err
 	}
-	return &forestObservation{digest: f.sum(), parts: f.componentSums(), unapproved: f.unapproved}, nil
+	return &forestObservation{digest: f.sum(), parts: f.componentSums(), unapproved: f.unapproved()}, nil
 }
 
 // forestFold reads the forest and folds its actionable facts.
@@ -172,10 +173,20 @@ func (e *Engine) forestFold(root *Issue, engineAccount, decomposerIdentity strin
 			// in either direction, because the reviewer attaches these two
 			// labels and the curation run strips them with every update,
 			// so folding either would wake one role out of the forest it
-			// had just answered (§forgejo/decisions/actionable-state-digest,
-			// s-git/maitred#302).
-			if hasLabel(&b, LabelUnapprovedForest) {
-				f.unapproved = true
+			// had just answered. It is read of an open tracker alone, the
+			// way every other reading of the verdict reads it: the row that
+			// could change a verdict holds a closed tracker off, so a
+			// rejection standing on one would pace the forest with no row
+			// left that could end it
+			// (§forgejo/decisions/actionable-state-digest,
+			// §forgejo/decisions/transition-table, s-git/maitred#302).
+			if b.State == "open" {
+				if hasLabel(&b, LabelApprovedForest) {
+					f.verdictApproved = true
+				}
+				if hasLabel(&b, LabelUnapprovedForest) {
+					f.verdictRejected = true
+				}
 			}
 		} else {
 			// A member adds its kind/landing labels and the state of every
@@ -290,12 +301,23 @@ func forestRef(repo string, number int) string {
 // summed per component without a second read.
 type fold struct {
 	facts []foldedFact
-	// unapproved is the verdict the fold reports and folds nowhere: a
-	// tracker of the forest carries `unapproved-forest`, the reviewer's
-	// rejection that makes the forest eligible for curation at an
-	// unchanged digest (§forgejo/decisions/actionable-state-digest,
+	// Which of the two verdict labels stands on an open tracker of the
+	// forest. Neither folds; both are read, because one settles the
+	// other (§forgejo/decisions/actionable-state-digest,
 	// s-git/maitred#302).
-	unapproved bool
+	verdictApproved bool
+	verdictRejected bool
+}
+
+// unapproved is the verdict the fold reports: an open tracker of the
+// forest carries the reviewer's rejection and no tracker carries the
+// approval. The approval is what outranks a rejection because it is the
+// stable state — the one in which neither curation nor review asks — and
+// both verdicts standing at once is a reviewer having read the forest
+// the rejection asked for while the stale label stood
+// (§forgejo/decisions/transition-table, s-git/maitred#302).
+func (f *fold) unapproved() bool {
+	return f.verdictRejected && !f.verdictApproved
 }
 
 // foldedFact is one fact: its component and its encoded text.

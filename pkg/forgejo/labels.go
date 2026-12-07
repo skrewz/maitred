@@ -111,11 +111,15 @@ const (
 	LabelApprovedForest = "approved-forest"
 	// LabelUnapprovedForest is the forest reviewer's counterpart
 	// verdict, stating what it found wrong with the forest. Its
-	// presence on the tracker is what wakes curation whatever else the
-	// forest's state holds — a rejection being a state the curation run
-	// cannot move, so the sweep asks that forest back until the verdict
-	// changes — and, like the verdict above, it folds nowhere, because
-	// both roles move these two labels
-	// (§forgejo/decisions/actionable-state-digest, s-git/maitred#302).
+	// presence on an open tracker is what wakes curation whatever else
+	// the forest's state holds — a rejection being a state the curation
+	// run cannot move, so the sweep asks that forest back until the
+	// verdict changes — and, like the verdict above, it folds nowhere,
+	// because both roles move these two labels. Where both verdicts
+	// stand, this one is read as nothing: the approval above is the
+	// stable state and the one that ends the forest's wait, so a
+	// rejection left standing beside it is stale rather than owed a run
+	// (§forgejo/decisions/actionable-state-digest,
+	// §forgejo/decisions/transition-table, s-git/maitred#302).
 	LabelUnapprovedForest = "unapproved-forest"
 )
