@@ -1535,7 +1535,9 @@ async function testOutcomesPage(page, results) {
   // forest stalled on its edges or its people. The muting says *not
   // commissioned*, never *fault*: the row keeps its ⚠️ entries, and the
   // dim never sinks below the half opacity the spec floors it at
-  // (§forgejo/observability/the-outcomes-view, s-git/maitred#285).
+  // (§forgejo/observability/the-outcomes-view, s-git/maitred#285). The
+  // dim spares the heading and the row's own background, whose colours
+  // keep the dimmed forest reading as a forest (s-git/maitred#304).
   const uncommissioned = await page.evaluate(() => {
     renderOutcomes({
       engine_status: 'enabled',
@@ -1575,14 +1577,21 @@ async function testOutcomesPage(page, results) {
       ],
     });
     const rows = [...document.querySelectorAll('#outcomes-list .outcomes-row')];
-    // Read the dim itself rather than a pixel: the row carries one
-    // filter, and the spec floors its opacity at half.
+    // Read the dim itself rather than a pixel: it hangs on the row's
+    // children other than the heading, the spec floors their opacity
+    // at half, and the heading and the row's own background keep
+    // their colour (s-git/maitred#304).
     const dim = (row) => {
-      const s = getComputedStyle(row);
-      const within = /opacity\((\d*\.?\d+)\)/.exec(s.filter);
+      const body = [...row.children].filter(el => !el.classList.contains('outcomes-title'));
+      const styles = body.map(el => getComputedStyle(el));
+      const within = styles.length ? /opacity\((\d*\.?\d+)\)/.exec(styles[0].filter) : null;
+      const heading = getComputedStyle(row.querySelector('.outcomes-title'));
       return {
-        greyed: s.filter !== 'none' || parseFloat(s.opacity) < 1,
-        opacity: within ? parseFloat(within[1]) : parseFloat(s.opacity),
+        greyed: body.length > 0 && styles.every(s => s.filter !== 'none'),
+        opacity: within ? parseFloat(within[1]) : 1,
+        headingFilter: heading.filter,
+        headingColor: heading.color,
+        background: getComputedStyle(row).backgroundColor,
       };
     };
     return {
@@ -1603,6 +1612,16 @@ async function testOutcomesPage(page, results) {
   results.push(assert(
     !uncommissioned.commissioned.greyed,
     'A commissioned forest — root closed, work still in flight — carries no dim'
+  ));
+  results.push(assert(
+    uncommissioned.never.headingFilter === 'none'
+      && uncommissioned.never.headingColor === 'rgb(167, 139, 250)'
+      && uncommissioned.retiring.headingFilter === 'none',
+    `The dim spares the heading's colour: an uncommissioned row's title wears no filter and keeps the outcomes purple (got: filter "${uncommissioned.never.headingFilter}", colour "${uncommissioned.never.headingColor}")`
+  ));
+  results.push(assert(
+    uncommissioned.never.background === 'rgb(30, 41, 59)',
+    `The dim spares the row's own background: an uncommissioned row keeps the outcomes slate (got: "${uncommissioned.never.background}")`
   ));
   results.push(assert(
     uncommissioned.warning.includes('\u26a0\ufe0f')

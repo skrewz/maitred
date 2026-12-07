@@ -436,12 +436,15 @@ The row's shape is the same on both tabs; only the payload's lists
 differ. A forest whose ideation root the payload says is **open** is
 **uncommissioned** — commissioning being the root's closure
 (§forgejo/decisions/commissioning) — and its row renders with a
-greyed-out look: one presentation rule on the row mutes links, badges
-and picture alike, and the dim rides on the row alone, so a picture
-enlarged from a dimmed row draws in full colour. The muting says *not
-commissioned*, never *fault*: warnings keep their ⚠️ entries on the
-dimmed row, and the dim never sinks below half opacity, so an entry
-stays readable. A stalled forest whose root has closed wears no dim, so
+greyed-out look: one presentation rule mutes everything the row
+holds except its heading, hanging on the row's children alone, so
+the forest's title and the row's own colours keep their colour
+while links, badges and picture dim alike and a picture enlarged
+from a dimmed row draws in full colour (s-git/maitred#304). The
+muting says *not commissioned*, never *fault*: warnings keep their
+⚠️ entries on the dimmed row, and the dim never sinks below half
+opacity, so an entry stays readable. A stalled forest whose root
+has closed wears no dim, so
 the two read apart at a glance (s-git/maitred#285); a forest under
 retirement greys alike, retiring one being the human reopening its root
 (§forgejo/decisions/forest-teardown). A forest never commissioned has no
