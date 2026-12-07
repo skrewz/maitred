@@ -421,9 +421,7 @@ func (e *Engine) gateHoldsDeliveryOff(pr *PullRequest, repo string, gates map[st
 	if _, held := syncMemberSetHoldOff(pr, st); held {
 		return true, nil // the wait is the set's landing, not a person
 	}
-	// The event names the delivery alone — the two fields the gate's blocker
-	// test consults, to exclude the delivery from its own blockers.
-	open := mergeGateOpenBlockers(Event{Kind: KindPR, Repo: repo, Number: pr.Number}, st)
+	open := mergeGateOpenBlockers(st)
 	for i := range open {
 		if gates[warningKey(rowRepository(&open[i], repo), open[i].Number)] {
 			continue // the forest's own rows are membership, not a wait

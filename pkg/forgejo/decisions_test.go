@@ -121,10 +121,12 @@ func closedSyncMemberFixture(number int) SyncMember {
 
 // syncMemberConnected builds the connected issue of a PR under test
 // when it is a member of a landing set: it carries agentic-sync-merge
-// and points at the open sync issue it belongs to
-// (§forgejo/decisions/sync-set).
+// and points at the open sync issue it belongs to. It carries no
+// blocker row for the PR itself — a pull request is no blocker, so the
+// assembly hands none (§forgejo/decisions/sync-set,
+// §forgejo/webhook/re-fetch, s-git/maitred#212).
 func syncMemberConnected(number, syncNumber int) ConnectedIssue {
-	c := connectedIssueOf(number, gateBlockerPR("o/r", 9, "open"))
+	c := connectedIssueOf(number)
 	c.Issue.Labels = []string{LabelAgenticSyncMerge}
 	set := syncIssueFixture(syncNumber)
 	c.SyncSets = []Issue{*set}
@@ -189,15 +191,6 @@ const testImplementerIdentity = "s-autonomics-implementer"
 // merge gate (§forgejo/decisions/merge-gate).
 func gateBlocker(repo string, number int, state string) Issue {
 	return Issue{Number: number, State: state, Repository: repo}
-}
-
-// gateBlockerPR returns a pull-request blocker on a connected issue —
-// a connected open PR, which is the PR's own entry when the numbers
-// match (§forgejo/decisions/merge-gate).
-func gateBlockerPR(repo string, number int, state string) Issue {
-	b := gateBlocker(repo, number, state)
-	b.IsPull = true
-	return b
 }
 
 // connectedIssueOf builds one of the PR's connected issues, carrying
@@ -968,16 +961,6 @@ func TestDecide(t *testing.T) {
 				ReviewLenses: testLenses,
 				PR:           openPR("abc"), Reviews: []Review{review("APPROVED", "carol", testTime)},
 				ConnectedIssues: []ConnectedIssue{connectedIssueOf(7, gateBlocker("o/r", 3, "closed"))},
-			}),
-			wantAction: ActionMergeOrWait,
-		},
-		{
-			name:  "PR review approved where the only open blocker is the PR itself dispatches merge-or-wait",
-			event: prEvent(EventPRReviewed, "carol"),
-			state: optedIntoMerge(State{
-				ReviewLenses: testLenses,
-				PR:           openPR("abc"), Reviews: []Review{review("APPROVED", "carol", testTime)},
-				ConnectedIssues: []ConnectedIssue{connectedIssueOf(7, gateBlockerPR("o/r", 9, "open"))},
 			}),
 			wantAction: ActionMergeOrWait,
 		},
@@ -1852,7 +1835,7 @@ func TestDecide_ActivityBlockerHoldOffNamesBlockers(t *testing.T) {
 // approved, mergeable PR whose connected issue has an open blocker
 // dispatches no merge-or-wait — on the review event and on the sweep —
 // with a reason naming the open blockers, cross-repo included, and not
-// the closed ones or the PR itself (§forgejo/decisions/merge-gate).
+// the closed ones (§forgejo/decisions/merge-gate).
 func TestDecide_MergeGateHoldOffNamesBlockers(t *testing.T) {
 	state := State{
 		ReviewLenses: testLenses,
@@ -1862,7 +1845,6 @@ func TestDecide_MergeGateHoldOffNamesBlockers(t *testing.T) {
 			gateBlocker("o/r", 3, "open"),
 			gateBlocker("other/repo", 12, "open"),
 			gateBlocker("o/r", 5, "closed"),
-			gateBlockerPR("o/r", 9, "open"), // the PR's own entry: not a blocker
 		)},
 	}
 	for _, tt := range []struct {
@@ -1884,9 +1866,9 @@ func TestDecide_MergeGateHoldOffNamesBlockers(t *testing.T) {
 				t.Errorf("%s: reason %q does not name blocker %s", tt.name, d.Reason, want)
 			}
 		}
-		for _, not := range []string{"o/r#5", "o/r#9"} {
+		for _, not := range []string{"o/r#5"} {
 			if strings.Contains(d.Reason, not) {
-				t.Errorf("%s: reason %q names a closed blocker or the PR itself (%s)", tt.name, d.Reason, not)
+				t.Errorf("%s: reason %q names a closed blocker (%s)", tt.name, d.Reason, not)
 			}
 		}
 	}
@@ -2155,11 +2137,6 @@ func TestUnblockCascade(t *testing.T) {
 	node := func(repo string, number int, state string) IssueNode {
 		return IssueNode{Issue: Issue{Number: number, State: state, Repository: repo}}
 	}
-	pullNode := func(repo string, number int, state string) IssueNode {
-		n := node(repo, number, state)
-		n.Issue.IsPull = true
-		return n
-	}
 
 	tests := []struct {
 		name      string
@@ -2240,32 +2217,6 @@ func TestUnblockCascade(t *testing.T) {
 				Key:    Key{Repo: "o/r", Kind: KindIssue, Number: 2},
 				Issue:  &Issue{Number: 2, State: "open", Repository: "o/r", Labels: []string{LabelOutcome}},
 				Reason: "issue 2 is an open outcome tracker still blocked by other/repo#3; wrap-up held off",
-			}},
-		},
-		{
-			// A tracker's work is delivered by its members, never by a pull
-			// request of its own: the PR is emitted merge-or-wait and the
-			// tracker is named as still held — the walk is never silent for a
-			// tracker it does not emit for
-			// (§forgejo/decisions/unblock-cascade).
-			name: "a tracker held only by its connected open PR is named, not silent",
-			root: &IssueNode{
-				Issue: Issue{Number: 1, State: "closed", Repository: "o/r"},
-				Blocks: []IssueNode{
-					{
-						Issue: Issue{Number: 2, State: "open", Repository: "o/r", Labels: []string{LabelOutcome}},
-						Blockers: []IssueNode{
-							node("o/r", 1, "closed"),
-							pullNode("o/r", 9, "open"),
-						},
-					},
-				},
-			},
-			want: []CascadeDispatch{{Key: Key{Repo: "o/r", Kind: KindPR, Number: 9}, Action: ActionMergeOrWait}},
-			wantHolds: []CascadeHoldOff{{
-				Key:    Key{Repo: "o/r", Kind: KindIssue, Number: 2},
-				Issue:  &Issue{Number: 2, State: "open", Repository: "o/r", Labels: []string{LabelOutcome}},
-				Reason: "issue 2 is an open outcome tracker still blocked by o/r#9; wrap-up held off",
 			}},
 		},
 		{
@@ -2473,80 +2424,6 @@ func TestUnblockCascade(t *testing.T) {
 				},
 			},
 			want: []CascadeDispatch{{Key: Key{Repo: "o/r", Kind: KindIssue, Number: 2}, Action: ActionImplement}},
-		},
-		{
-			// A closed issue-side blocker unblocks the connected
-			// open PR, not the issue: the PR is the work
-			// (§forgejo/decisions/unblock-cascade).
-			name: "an issue whose remaining open blocker is its connected PR unblocks the PR",
-			root: &IssueNode{
-				Issue: Issue{Number: 1, State: "closed", Repository: "o/r"},
-				Blocks: []IssueNode{
-					{
-						Issue: Issue{Number: 2, State: "open", Repository: "o/r"},
-						Blockers: []IssueNode{
-							node("o/r", 1, "closed"),
-							pullNode("o/r", 9, "open"),
-						},
-					},
-				},
-			},
-			want: []CascadeDispatch{{Key: Key{Repo: "o/r", Kind: KindPR, Number: 9}, Action: ActionMergeOrWait}},
-		},
-		{
-			name: "a connected PR unblocked by two issues is unblocked once",
-			root: &IssueNode{
-				Issue: Issue{Number: 1, State: "closed", Repository: "o/r"},
-				Blocks: []IssueNode{
-					{
-						Issue: Issue{Number: 2, State: "open", Repository: "o/r"},
-						Blockers: []IssueNode{
-							node("o/r", 1, "closed"),
-							pullNode("o/r", 9, "open"),
-						},
-					},
-					{
-						Issue: Issue{Number: 3, State: "open", Repository: "o/r"},
-						Blockers: []IssueNode{
-							node("o/r", 1, "closed"),
-							pullNode("o/r", 9, "open"),
-						},
-					},
-				},
-			},
-			want: []CascadeDispatch{{Key: Key{Repo: "o/r", Kind: KindPR, Number: 9}, Action: ActionMergeOrWait}},
-		},
-		{
-			name: "an issue still blocked on the issue side is not unblocked, connected PR included",
-			root: &IssueNode{
-				Issue: Issue{Number: 1, State: "closed", Repository: "o/r"},
-				Blocks: []IssueNode{
-					{
-						Issue: Issue{Number: 2, State: "open", Repository: "o/r"},
-						Blockers: []IssueNode{
-							node("o/r", 1, "closed"),
-							node("o/r", 3, "open"),
-							pullNode("o/r", 9, "open"),
-						},
-					},
-				},
-			},
-		},
-		{
-			name: "a cross-repo connected PR carries its own key",
-			root: &IssueNode{
-				Issue: Issue{Number: 1, State: "closed", Repository: "o/r"},
-				Blocks: []IssueNode{
-					{
-						Issue: Issue{Number: 2, State: "open", Repository: "o/r"},
-						Blockers: []IssueNode{
-							node("o/r", 1, "closed"),
-							pullNode("other/repo", 9, "open"),
-						},
-					},
-				},
-			},
-			want: []CascadeDispatch{{Key: Key{Repo: "other/repo", Kind: KindPR, Number: 9}, Action: ActionMergeOrWait}},
 		},
 		{
 			name: "a cycle terminates",
@@ -3351,7 +3228,7 @@ func TestDecide_SyncSetMemberEdgeCaseReasons(t *testing.T) {
 // dispatches whenever the state calls for it — the PR is open, every lens
 // approves at head, no connected issue has an open blocker, and its
 // delivered issue carries the agentic-auto-merge label — on the review
-// event, the PR-commented event, the unblock cascade's PR leg and the
+// event, the PR-commented event and the
 // sweep alike (s-git/maitred#197, s-git/maitred#228). An approved
 // opted-in PR sits at a frozen head once the chain approves, so the
 // digest the row declares is a value the engine cannot move: the row
@@ -4254,9 +4131,8 @@ func TestDecide_TeardownSparesTheTrackerInCount(t *testing.T) {
 // agentic-auto-merge label on the delivered issue is a precondition of
 // merge-or-wait on
 // every path that can dispatch it — the review event, PR commented
-// (which decides as the sweep's PR path), the sweep's approved row,
-// and the cascade's PR leg, which takes the review-event row on the
-// PR's own re-fetch (§forgejo/decisions/unblock-cascade). An
+// (which decides as the sweep's PR path) and the sweep's approved row
+// (§forgejo/decisions/merge-gate). An
 // approved, mergeable PR with no opt-in holds off, its reason naming
 // the missing label and the connected issue; the labelled PR still
 // dispatches, and the sync-set hold-off still sits ahead of this row

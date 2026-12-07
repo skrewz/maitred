@@ -391,10 +391,11 @@ The unblock cascade's legs are the one place the comparison still
 suppresses beside the landing set's: a leg is a declaration that a
 relation moved, not a re-read of the whole state, so a leg arriving at a
 digest the watermark records does nothing and the sweep stays its
-backstop (§forgejo/decisions/unblock-cascade). What the cascade shares
-with the rows this section names is the pace: a `merge-or-wait` leg runs
-the same decision and the same re-fire bound the event path runs
-(§forgejo/decisions/loop-prevention).
+backstop (§forgejo/decisions/unblock-cascade). Since s-git/maitred#212
+retired the cascade's only `merge-or-wait` leg, every leg of it
+suppresses this way, and the merge a cascade cannot make is the sweep's
+row to land (§forgejo/decisions/merge-gate,
+§forgejo/reconciliation/the-sweep).
 
 | Row | The state that re-calls it | Why the dispatch cannot move the digest |
 |---|---|---|

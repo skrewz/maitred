@@ -195,8 +195,8 @@ type State struct {
 	// its body auto-closes and those its blocking edges name — each with
 	// its own blockers: the input to the merge gate
 	// (§forgejo/decisions/merge-gate) and to the landing-set read
-	// (§forgejo/decisions/sync-set). Read for PR reviewed, PR commented,
-	// the sweep's synthetic PR event, and the unblock cascade's PR leg —
+	// (§forgejo/decisions/sync-set). Read for PR reviewed, PR commented
+	// and the sweep's synthetic PR event —
 	// every path that can dispatch a merge; empty when neither relation
 	// connects an issue.
 	ConnectedIssues []ConnectedIssue
@@ -1497,14 +1497,16 @@ func decidePRMerged(s State) Decision {
 }
 
 // unblockCascade walks the blocker graph from the closed issue and
-// returns the dispatches for the objects it now unblocks — open
-// issues with all their issue-side blockers closed (dispatched
+// returns the dispatches for the objects it now unblocks — open issues
+// with all their blockers closed (dispatched
 // implement, or wrap-up when the issue carries the outcome label) —
 // each exactly once, plus the hold-offs of the open outcome trackers the
 // walk finds still blocked: every tracker it visits without emitting
-// for it is named, so no tracker is passed over in silence. It emits no
-// key of the pull-request kind: a delivery is never a blocker, so the
-// walk reaches no pull-request row (§forgejo/webhook/re-fetch,
+// for it is named, so no tracker is passed over in silence. A delivery is
+// no node in the graph, so every key the walk emits is an issue: the
+// closure hands the change off through the issue, whose delivery the
+// dispatch asks of the delivery relation
+// (§forgejo/webhook/re-fetch, §forgejo/decisions/unblock-cascade,
 // s-git/maitred#211). The dispatch's action is classified at
 // emission from the node's labels (the walk itself stays
 // label-blind); a newly unblocked tracker dispatches wrap-up, never
@@ -1519,7 +1521,6 @@ func unblockCascade(root *IssueNode) ([]CascadeDispatch, []CascadeHoldOff) {
 		emissions []CascadeDispatch
 		holds     []CascadeHoldOff
 	)
-	seenPR := map[Key]bool{}
 	visited := map[Key]bool{
 		{Repo: root.Issue.Repository, Kind: KindIssue, Number: root.Issue.Number}: true,
 	}
@@ -1549,34 +1550,15 @@ func unblockCascade(root *IssueNode) ([]CascadeDispatch, []CascadeHoldOff) {
 					}
 					continue
 				}
-				// A delivery is not a blocker, so no listing reaches
-				// this branch: rows resolving to a pull request are
-				// dropped at the assembly, and dispatchCascade asks
-				// the delivery relation instead
-				// (§forgejo/decisions/unblock-cascade,
-				// §forgejo/webhook/re-fetch, s-git/maitred#211).
-				var emitted bool
-				if prs := openPullBlockers(b.Blockers); len(prs) > 0 && allClosed(issueBlockers(b.Blockers)) {
-					for _, p := range prs {
-						pk := Key{Repo: p.Repository, Kind: KindPR, Number: p.Number}
-						if seenPR[pk] {
-							continue // unblocked once, even by several issues
-						}
-						seenPR[pk] = true
-						emissions = append(emissions, CascadeDispatch{Key: pk, Action: ActionMergeOrWait})
-					}
-				} else if allClosed(b.Blockers) {
-					emitted = true
+				if allClosed(b.Blockers) {
 					emissions = append(emissions, CascadeDispatch{Key: k, Action: cascadeAction(&b.Issue)})
+					continue
 				}
 				// A tracker the walk does not emit for is not silent
-				// either: the hold-off names what still holds it — an
-				// open issue blocker, or the open PR whose merge will
-				// fire its wrap-up (§forgejo/decisions/unblock-cascade).
-				if !emitted {
-					if h, ok := trackerStillBlocked(&b.Issue, b.Blockers); ok {
-						holds = append(holds, h)
-					}
+				// either: the hold-off names the open blockers that
+				// still hold it (§forgejo/decisions/unblock-cascade).
+				if h, ok := trackerStillBlocked(&b.Issue, b.Blockers); ok {
+					holds = append(holds, h)
 				}
 			}
 		}
@@ -1690,34 +1672,6 @@ func cascadeActionFitsState(action Action, issue *Issue) (Decision, bool) {
 		return holdOffForestSeeding(action, issue.Number, label), false
 	}
 	return Decision{}, true
-}
-
-// issueBlockers returns the non-pull-request entries of a blocker
-// list — the issue-side blockers the cascade tests
-// (§forgejo/decisions/unblock-cascade).
-func issueBlockers(blockers []IssueNode) []IssueNode {
-	var issues []IssueNode
-	for i := range blockers {
-		if !blockers[i].Issue.IsPull {
-			issues = append(issues, blockers[i])
-		}
-	}
-	return issues
-}
-
-// openPullBlockers returns the open pull-request entries of a
-// blocker list. A dependency row resolving to a pull request is dropped
-// as it enters the engine, so no listing hands it any
-// (§forgejo/webhook/re-fetch, §forgejo/decisions/unblock-cascade,
-// s-git/maitred#211).
-func openPullBlockers(blockers []IssueNode) []Issue {
-	var pulls []Issue
-	for i := range blockers {
-		if blockers[i].Issue.IsPull && blockers[i].Issue.State == "open" {
-			pulls = append(pulls, blockers[i].Issue)
-		}
-	}
-	return pulls
 }
 
 // allClosed reports whether every blocker is closed; no blockers is
@@ -1905,24 +1859,19 @@ const dualOptInError = "; a member is opted into the set, never into merging on 
 // mergeGateOpenBlockers is the merge gate's shared test, consulted by
 // every path that dispatches merge-or-wait: the open blockers of the
 // PR's connected issues, which must be none
-// (§forgejo/decisions/merge-gate). The PR's own entry in a connected
-// issue's blocker list is not
-// a blocker — the PR is that issue's delivery vehicle (the
-// issue-blocks record that connects them makes the PR one of the
-// issue's blockers) — so it is excluded; every other open blocker
-// counts, cross-repo included.
-func mergeGateOpenBlockers(ev Event, s State) []Issue {
+// (§forgejo/decisions/merge-gate). Every open row the assembly handed
+// over counts, cross-repo included. A pull request is no blocker and
+// reaches its own merge decision through the auto-close relation its
+// body carries, so no row of this listing is one
+// (§forgejo/webhook/re-fetch, §forgejo/decisions/merge-gate,
+// s-git/maitred#211).
+func mergeGateOpenBlockers(s State) []Issue {
 	var open []Issue
 	for i := range s.ConnectedIssues {
 		for j := range s.ConnectedIssues[i].Blockers {
-			b := s.ConnectedIssues[i].Blockers[j]
-			if b.State != "open" {
-				continue
+			if b := s.ConnectedIssues[i].Blockers[j]; b.State == "open" {
+				open = append(open, b)
 			}
-			if b.IsPull && b.Number == ev.Number && b.Repository == ev.Repo {
-				continue // the PR itself
-			}
-			open = append(open, b)
 		}
 	}
 	return open
