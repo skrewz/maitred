@@ -2034,17 +2034,17 @@ func TestCascadeActionFitsState(t *testing.T) {
 			wantOK:   true,
 		},
 		{
-			// The order stands beside the gate: a forest being
-			// deleted is read by no one, so this close waits behind no
-			// such read — while the deletion runs it is the root's own
-			// open edge that holds the tracker (§forgejo/decisions/
-			// forest-teardown, s-git/maitred#301).
-			name:     "wrap-up fits the tracker gated by an ordered root",
-			action:   ActionWrapUp,
-			issue:    &Issue{Number: 2, State: "open", Repository: "o/r", Labels: []string{LabelOutcome}},
-			blockers: []Issue{{Number: 3, State: "open", Repository: "o/r", Labels: []string{LabelIdeation, LabelTeardownForest}}},
-			reviewer: "forest-reviewer",
-			wantOK:   true,
+			// The order modifies the root's row and nothing else:
+			// the tracker an ordered root gates is owed the read
+			// like any other unapproved forest, and this close waits
+			// behind it (§forgejo/decisions/forest-teardown,
+			// s-git/maitred#301).
+			name:       "wrap-up holds off behind the read an ordered tracker owes",
+			action:     ActionWrapUp,
+			issue:      &Issue{Number: 2, State: "open", Repository: "o/r", Labels: []string{LabelOutcome}},
+			blockers:   []Issue{{Number: 3, State: "open", Repository: "o/r", Labels: []string{LabelIdeation, LabelTeardownForest}}},
+			reviewer:   "forest-reviewer",
+			wantReason: "wrap-up holds off: issue.labels — issue 2 is an open outcome tracker whose forest carries no approved-forest: the forest-review row asks before the close, and the sweep is where it asks",
 		},
 		{
 			// With no reviewer declared the review row is inert, so the
@@ -5166,11 +5166,11 @@ func TestDecide_ForestReviewRows(t *testing.T) {
 		}
 	})
 
-	t.Run("a forest under the teardown order owes no read", func(t *testing.T) {
-		// The order stands where the forest does not: no one reads a
-		// forest being deleted, the close waits behind no such read,
-		// and while the deletion runs it is the root's own edge that
-		// keeps a spared tracker from reading as finished
+	t.Run("a forest mid-teardown is owed the read as any other", func(t *testing.T) {
+		// The order modifies the root's row and nothing else: the
+		// tracker an ordered root gates is owed the read like any
+		// other unapproved forest, and while the deletion runs it is
+		// the root's own open edge that holds the close
 		// (§forgejo/decisions/forest-teardown, s-git/maitred#301).
 		ordered := func(state string) State {
 			st := landedForestFixture()
@@ -5180,15 +5180,15 @@ func TestDecide_ForestReviewRows(t *testing.T) {
 			st.Blockers[0].Labels = append(st.Blockers[0].Labels, LabelTeardownForest)
 			return st
 		}
-		if d := Decide(issueEvent(EventReconcile), ordered("open"), nil); d.Dispatched {
-			t.Fatalf("decision = %+v, want a forest being deleted read by no one", d)
+		if d := Decide(issueEvent(EventReconcile), ordered("open"), nil); d.Action != ActionForestReview {
+			t.Fatalf("decision = %+v, want the read an unapproved forest owes order or no order", d)
 		}
 		st := ordered("closed")
-		if d := Decide(issueEvent(EventReconcile), st, nil); d.Action != ActionWrapUp {
-			t.Fatalf("decision = %+v, want the close an ordered forest does not defer", d)
+		if d := Decide(issueEvent(EventReconcile), st, nil); d.Action != ActionForestReview {
+			t.Fatalf("decision = %+v, want a stale-labelled root's close to wait behind the read", d)
 		}
-		if d := Decide(issueEvent(EventIssueLabelsChanged), st, nil); d.Dispatched {
-			t.Fatalf("decision = %+v, want the ordered tracker's relabel answered by the rows beside it", d)
+		if d := Decide(issueEvent(EventIssueLabelsChanged), st, nil); d.Action != ActionForestReview {
+			t.Fatalf("decision = %+v, want the ordered tracker's relabel to ask the same row", d)
 		}
 	})
 

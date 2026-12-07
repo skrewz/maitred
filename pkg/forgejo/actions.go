@@ -244,12 +244,10 @@ func init() {
 		// the rows gating it and the one declaration beside them: an
 		// `approved-forest` absent is a forest owed a read, and the
 		// declared identity names the login the review goes out under.
-		// The read is owed of a forest: the gate is read here rather
-		// than at the asking rows, so no path asking the declaration
-		// alone can owe a read of no forest, and an `ideation` root
-		// carrying the `teardown-forest` order gates a forest being
-		// deleted, not read (§forgejo/decisions/transition-table,
-		// §forgejo/decisions/forest-teardown, s-git/maitred#279,
+		// The read is owed of a forest, so the gate is read in the
+		// predicate rather than beside the asking rows, and a path
+		// asking the declaration alone owes no read of no forest
+		// (§forgejo/decisions/transition-table, s-git/maitred#279,
 		// s-git/maitred#301).
 		ActionForestReview: {
 			inputs: []string{
@@ -1207,14 +1205,15 @@ func teardownForestReady(e Event, s State) (Decision, readyAnswer) {
 // `approved-forest` label — is owed a review whichever way its root
 // stands, because the reviewer exists to read a forest before anyone
 // builds it and to keep reading one until its verdict lands
-// (§forgejo/decisions/transition-table, s-git/maitred#301). The gate
-// is part of the question here rather than a routing guard beside
-// it: a tracker gated by no `ideation` root tracks no forest and
-// owes no read (s-git/maitred#279), and a gating root carrying the
-// `teardown-forest` order gates a forest being deleted, not read —
-// the state §forgejo/decisions/forest-teardown holds the root's own
-// row off for (s-git/maitred#301). The row asks the labels, the gate
-// and the one declaration beside them
+// (§forgejo/decisions/transition-table, s-git/maitred#301). This
+// docstring is the gate's one statement: the read is owed of a
+// forest, so a tracker gated by no `ideation` root tracks no forest
+// and owes no read — its rows answer as they did before
+// (s-git/maitred#279) — while a root carrying the `teardown-forest`
+// order decides this tracker's row like any other root, the order
+// being a modifier of the root's own row and nothing else
+// (§forgejo/decisions/forest-teardown). The row asks the labels, the
+// gate and the one declaration beside them
 // (§forgejo/reconciliation/rows-that-re-fire-at-a-digest-they-cannot-move).
 // With no forest reviewer identity declared the row is inert, its
 // hold-off naming the undeclared key (§forgejo/config/forest-reviewer-identity).
@@ -1236,9 +1235,6 @@ func forestReviewReady(_ Event, s State) (Decision, readyAnswer) {
 	gate := ideationGate(s.Blockers)
 	if gate == nil {
 		return holdOffUnsatisfied(ActionForestReview, fmt.Sprintf("issue %d is an open %s tracker gated by no %s issue: a tracker no root gates tracks no forest, and the read is owed of a forest alone", issue.Number, LabelOutcome, LabelIdeation), "blockers.states"), readyNo
-	}
-	if hasLabel(gate, LabelTeardownForest) {
-		return holdOffUnsatisfied(ActionForestReview, fmt.Sprintf("issue %d is an open %s tracker whose %s root %d carries %s: a forest under teardown is being deleted, not read", issue.Number, LabelOutcome, LabelIdeation, gate.Number, LabelTeardownForest), "blockers.states"), readyNo
 	}
 	if s.ForestReviewerIdentity == "" {
 		return holdOffUnsatisfied(ActionForestReview, fmt.Sprintf("issue %d is an open %s tracker whose forest stands unapproved; no forest reviewer identity is declared, so the engine has no login to dispatch the review as", issue.Number, LabelOutcome),

@@ -633,18 +633,12 @@ func decideIssueReconcile(e Event, s State, w *Watermark) Decision {
 			// the tracker's rows: where the forest has nothing left to
 			// curate and the tracker is fully unblocked, the close the
 			// gate deferred lands this sweep. Where the curation row is
-			// quiet, the forest-review row asks next: a forest stands
-			// unread by a reviewer until its verdict lands, whatever
-			// else its state, and the close waits for it on every path
-			// the close can arrive by (s-git/maitred#301). The gate is
-			// the declaration's own read, not a guard beside this row:
-			// a tracker gated by no root, or gated by a root under the
-			// teardown order, answers here with the hold-off naming
-			// that state, and its rows continue as they did before
-			// (s-git/maitred#279, §forgejo/decisions/forest-teardown).
-			// Where none of the three rows is ready, the curation row's
-			// reason is the one worth logging — it names what the forest
-			// is waiting on.
+			// quiet, the forest-review row asks next — the declaration
+			// whole, gate read where forestReviewReady states it — and
+			// the close waits behind an owed read on every path the
+			// close can arrive by (s-git/maitred#301). Where none of the
+			// three rows is ready, the curation row's reason is the one
+			// worth logging — it names what the forest is waiting on.
 			if review, owed := readyAtRow(ActionForestReview, e, s); owed {
 				return dispatchOnDeclaredDigest(ActionForestReview, w, e, s, review)
 			}
@@ -782,12 +776,12 @@ func decideIssueActivity(e Event, s State, w *Watermark) Decision {
 	}
 	// An open tracker's other activity — an edit, a label change —
 	// asks the forest-review row on the event path, where the sweep is
-	// not waiting an interval away: the same predicate and the same
-	// digest the sweep's tracker row answers with
+	// not waiting an interval away: the same predicate, the same gate
+	// and the same digest the sweep's tracker row answers with
 	// (§forgejo/decisions/transition-table, s-git/maitred#301). The
-	// read is owed of a forest, so the row asks only of a tracker a
-	// root gates: one gated by no root tracks no forest, and its edit
-	// belongs to the rows beside it as it did before
+	// condition here is routing, not eligibility: an ungated
+	// tracker's edit belongs to the rows beside it, where the
+	// declaration would answer with a hold-off no row asked for
 	// (s-git/maitred#279).
 	if issue != nil && issue.State == "open" && isTrackerCarrier(issue) && ideationGate(s.Blockers) != nil {
 		d, owed := readyAtRow(ActionForestReview, e, s)
@@ -1707,15 +1701,13 @@ func trackerStillBlocked(issue *Issue, blockers []IssueNode) (CascadeHoldOff, bo
 // holds off there too (§forgejo/decisions/unblock-cascade,
 // s-git/maitred#125). A wrap-up emission demands the issue still be
 // an outcome tracker without ideation **and** that no `forest-review`
-// the declaration reads be owed before it: the close a newly unblocked
-// tracker would land is the one row `forest-review` defers on every
-// path, so the leg asks the review's own declaration — gate and order
-// included, since the read is owed of a standing forest alone — and
-// holds off naming the review the forest is owed
-// (§forgejo/decisions/transition-table, s-git/maitred#301). A tracker
-// gated by no root tracks no forest and closes as it did before
-// (s-git/maitred#279). Where none of that holds, the sweep decides
-// the issue afresh (§forgejo/decisions/unblock-cascade).
+// the declaration reads — gate and all, per forestReviewReady — be
+// owed before it: the close a newly unblocked tracker would land is
+// the one row `forest-review` defers on every path, and the leg holds
+// off naming the review the forest is owed
+// (§forgejo/decisions/transition-table, s-git/maitred#301). Where
+// none of that holds, the sweep decides the issue afresh
+// (§forgejo/decisions/unblock-cascade).
 func cascadeActionFitsState(action Action, s State) (Decision, bool) {
 	issue := s.Issue
 	if action == ActionWrapUp {
