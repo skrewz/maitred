@@ -2034,6 +2034,19 @@ func TestCascadeActionFitsState(t *testing.T) {
 			wantOK:   true,
 		},
 		{
+			// The order stands beside the gate: a forest being
+			// deleted is read by no one, so this close waits behind no
+			// such read — while the deletion runs it is the root's own
+			// open edge that holds the tracker (§forgejo/decisions/
+			// forest-teardown, s-git/maitred#301).
+			name:     "wrap-up fits the tracker gated by an ordered root",
+			action:   ActionWrapUp,
+			issue:    &Issue{Number: 2, State: "open", Repository: "o/r", Labels: []string{LabelOutcome}},
+			blockers: []Issue{{Number: 3, State: "open", Repository: "o/r", Labels: []string{LabelIdeation, LabelTeardownForest}}},
+			reviewer: "forest-reviewer",
+			wantOK:   true,
+		},
+		{
 			// With no reviewer declared the review row is inert, so the
 			// close this leg lands is no starved (§forgejo/config/
 			// forest-reviewer-identity, s-git/maitred#301).
@@ -5150,6 +5163,32 @@ func TestDecide_ForestReviewRows(t *testing.T) {
 		}
 		if d := Decide(issueEvent(EventIssueLabelsChanged), st, nil); d.Dispatched {
 			t.Fatalf("decision = %+v, want the rootless tracker's relabel answered by the rows beside it", d)
+		}
+	})
+
+	t.Run("a forest under the teardown order owes no read", func(t *testing.T) {
+		// The order stands where the forest does not: no one reads a
+		// forest being deleted, the close waits behind no such read,
+		// and while the deletion runs it is the root's own edge that
+		// keeps a spared tracker from reading as finished
+		// (§forgejo/decisions/forest-teardown, s-git/maitred#301).
+		ordered := func(state string) State {
+			st := landedForestFixture()
+			st.ForestGate = digestGateObservation()
+			st.ForestReviewerIdentity = "forest-reviewer"
+			st.Blockers[0].State = state
+			st.Blockers[0].Labels = append(st.Blockers[0].Labels, LabelTeardownForest)
+			return st
+		}
+		if d := Decide(issueEvent(EventReconcile), ordered("open"), nil); d.Dispatched {
+			t.Fatalf("decision = %+v, want a forest being deleted read by no one", d)
+		}
+		st := ordered("closed")
+		if d := Decide(issueEvent(EventReconcile), st, nil); d.Action != ActionWrapUp {
+			t.Fatalf("decision = %+v, want the close an ordered forest does not defer", d)
+		}
+		if d := Decide(issueEvent(EventIssueLabelsChanged), st, nil); d.Dispatched {
+			t.Fatalf("decision = %+v, want the ordered tracker's relabel answered by the rows beside it", d)
 		}
 	})
 
