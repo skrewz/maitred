@@ -123,13 +123,17 @@
         .outcomes-row a:hover { text-decoration: underline; }
         .outcomes-warning { margin-top: 0.75rem; font-size: 0.8rem; color: #fde68a; }
         /* An uncommissioned forest — its ideation root still open,
-           commissioning being that root's closure — dims its whole row:
-           one presentation rule greys whatever the row holds, links,
-           badges and picture alike, which is what holds the muting apart
-           from a stalled forest's ⚠️ entries and from the commissioned
-           rows beside it (§forgejo/decisions/commissioning,
-           §forgejo/observability/the-outcomes-view, s-git/maitred#285). */
-        .outcomes-row.uncommissioned { filter: saturate(0) opacity(0.75); }
+           commissioning being that root's closure — dims everything its
+           row holds except the heading: the rule hangs on the row's
+           children other than the title, so links, badges and picture
+           grey alike while the heading and the row's own background
+           keep their colour — enough colour left for the row to read
+           as a forest, dimmed enough to hold the muting apart from a
+           stalled forest's ⚠️ entries and from the commissioned rows
+           beside it (§forgejo/decisions/commissioning,
+           §forgejo/observability/the-outcomes-view, s-git/maitred#285,
+           s-git/maitred#304). */
+        .outcomes-row.uncommissioned > :not(.outcomes-title) { filter: saturate(0) opacity(0.75); }
         .outcomes-chart { margin-top: 1rem; cursor: zoom-in; }
         .outcomes-chart svg { max-width: 100%; height: auto; }
         .outcomes-chart-source { display: none; white-space: pre-wrap; }
