@@ -5363,8 +5363,15 @@ func TestDecide_DecomposeVerdict(t *testing.T) {
 		st := rejectedForestState()
 		rev := digestFor(ActionDecompose, Event{}, st)
 		d := Decide(issueEvent(EventReconcile), st, &Watermark{Action: string(ActionDecompose), Revision: rev})
-		if d.Action != ActionDecompose || !d.StateGoverned {
-			t.Fatalf("decision = %+v, want the state-governed re-fire a rejected forest re-asks", d)
+		if d.Action != ActionDecompose {
+			t.Fatalf("decision = %+v, want the re-fire a rejected forest re-asks", d)
+		}
+		// The clause that carries the information here is the quoted
+		// half of the reason: this row's every dispatch is
+		// state-governed, so that flag says nothing about whether the
+		// re-fire sits at a revision the row cannot move.
+		if !strings.Contains(d.Reason, "inputs unchanged at digest ") {
+			t.Errorf("reason = %q, want the re-fire stated at the revision the row cannot move", d.Reason)
 		}
 		if !strings.Contains(d.Reason, LabelUnapprovedForest) {
 			t.Errorf("reason = %q, want the re-fire to keep naming the verdict as what woke it", d.Reason)

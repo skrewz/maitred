@@ -38,7 +38,7 @@ type forestObservation struct {
 	unapproved bool
 }
 
-// ForestDigest folds one forest and reports what the fold knows: its
+// observeForest folds one forest and reports what the fold knows: its
 // actionable-state digest — a hex SHA-256 over exactly the facts a
 // decompose re-run could act on, so the same state always yields a
 // byte-identical digest and a change to any folded fact moves it
@@ -101,7 +101,7 @@ type forestObservation struct {
 // scope fails the fold at the first
 // fact beyond the root's own repository, the way it fails the drawing
 // (§forgejo/webhook/the-scope-cache).
-func (e *Engine) ForestDigest(root *Issue, engineAccount, decomposerIdentity string) (*forestObservation, error) {
+func (e *Engine) observeForest(root *Issue, engineAccount, decomposerIdentity string) (*forestObservation, error) {
 	f, err := e.forestFold(root, engineAccount, decomposerIdentity)
 	if err != nil {
 		return nil, err
@@ -167,13 +167,15 @@ func (e *Engine) forestFold(root *Issue, engineAccount, decomposerIdentity strin
 		// plainly actionable.
 		f.fact(kind, ref, "state", b.State)
 		if tracker {
-			// A tracker contributes nothing folded beyond its state — and
-			// the fold reads one thing of it beside the digest: the
-			// reviewer's standing verdict. It is stated and never folded,
-			// in either direction, because the reviewer attaches these two
-			// labels and the curation run strips them with every update,
-			// so folding either would wake one role out of the forest it
-			// had just answered. It is read of an open tracker alone, the
+			// A tracker contributes nothing folded beyond its state: its
+			// blockers say nothing about what the plan can do next, and its
+			// body — the current-state block the engine rewrites every run —
+			// and its updated_at fold nowhere. The one thing the fold reads
+			// of a tracker is the reviewer's verdict, stated beside the
+			// digest and folded in neither direction: the reviewer attaches
+			// these two labels and the curation run strips them with every
+			// update, so folding either would wake one role out of the forest
+			// it had just answered. It is read of an open tracker alone, the
 			// way every other reading of the verdict reads it: the row that
 			// could change a verdict holds a closed tracker off, so a
 			// rejection standing on one would pace the forest with no row
@@ -191,11 +193,7 @@ func (e *Engine) forestFold(root *Issue, engineAccount, decomposerIdentity strin
 		} else {
 			// A member adds its kind/landing labels and the state of every
 			// blocker it has, read through IssueDependencies so blockers
-			// outside the forest are included. A tracker contributes nothing
-			// further: its blockers say nothing about what the plan can do
-			// next, and its body — the current-state block the engine
-			// rewrites every run — and its updated_at are the facts this
-			// digest must never read (§forgejo/decisions/actionable-state-digest).
+			// outside the forest are included.
 			for _, label := range digestMemberLabels {
 				if hasLabel(&b, label) {
 					f.fact(kind, ref, "label", label)

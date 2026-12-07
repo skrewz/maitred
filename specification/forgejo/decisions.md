@@ -1423,15 +1423,14 @@ reviewer read while the rejection still stood (s-git/maitred#302).
 Eligibility is therefore a standing and not a label movement, and what
 wakes the decomposer is this, event by event:
 
-- a comment on the root, a tracker or a member by an author the two
-  configured identities exclude neither — an operator, or the reviewer
-  saying what it found — **folds, moves the digest and starts a
-  curation run**;
-- the root's state, labels or body, a member's state or kind/landing
-  label, and the state of any blocker of any member **fold, and start a
-  run**;
-- a tracker's state **folds**, and its body and `updated_at` fold
-  nowhere;
+- everything the folded-facts list and the exclusions above name: a
+  comment on the root, a tracker or a member by anyone the two
+  configured identities do not exclude — a human's, or the reviewer
+  saying what it found — the root's state, labels or body, a member's
+  state or kind/landing label, the state of any blocker of any member,
+  and a tracker's state. Those fold, move the digest and start a run;
+  the exclusions beside them start nothing, the curation report the
+  decomposer identity writes among them;
 - a verdict label **attached** moves no fold: `unapproved-forest`
   standing on an open tracker starts a run — on the sweep, whatever else
   the forest's state is, the reason naming the verdict label — and
@@ -1439,20 +1438,20 @@ wakes the decomposer is this, event by event:
   rejection;
 - a verdict label **removed** by the curation run moves no fold and
   starts nothing: the strip that accompanies a report is a side effect,
-  the same reading an engine-authored comment has;
-- a comment authored by the engine's own account or the configured
-  decomposer identity — which is what a curation report is — **folds
-  nowhere and starts nothing**, whichever carrier it lands on.
+  the same reading an engine-authored comment has.
 
 The verdict leg is asked wherever the digest comparison is, on the
 gate's rows only, and **after** the comparison: an unchanged digest whose
 forest stands rejected dispatches where it would otherwise hold off, and
 a moved digest dispatches on the components that moved with no need of
 the leg. It is a suppression lifted, not a suppression added, and it
-changes no digest — a forest at rest under `unapproved-forest` re-fires
-at a revision the row cannot move, so the row stays state-governed and
-the re-fire bound spaces it: one curation run per forest per interval
-until the verdict changes
+folds nowhere. It does move the digest of the tracker's own row, since
+that row dispatches on the digest of its **declared inputs** and
+`issue.labels` stands among them, so the arrival dispatches at once;
+what the verdict leaves unmoved is the actionable-state digest every
+re-fire asks of — a revision the row cannot move, so the row stays
+state-governed and the re-fire bound spaces it: one curation run per
+forest per interval until the verdict changes
 (§forgejo/reconciliation/rows-that-re-fire-at-a-digest-they-cannot-move,
 s-git/maitred#302).
 

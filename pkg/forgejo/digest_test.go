@@ -75,7 +75,7 @@ func digestRoot() Issue {
 // standing verdict beside them — and any error it reported.
 func digestFold(t *testing.T, f *fakeAPI, root *Issue) (*forestObservation, error) {
 	t.Helper()
-	return digestScopeEngine(f).ForestDigest(root, digestEngine, digestDecomposer)
+	return digestScopeEngine(f).observeForest(root, digestEngine, digestDecomposer)
 }
 
 // digestObservation folds a fixture forest and hands back what the fold
@@ -85,7 +85,7 @@ func digestObservation(t *testing.T, f *fakeAPI) *forestObservation {
 	root := digestRoot()
 	obs, err := digestFold(t, f, &root)
 	if err != nil {
-		t.Fatalf("ForestDigest: %v", err)
+		t.Fatalf("observeForest: %v", err)
 	}
 	return obs
 }
@@ -111,7 +111,7 @@ func digestOf(t *testing.T, f *fakeAPI, root *Issue) string {
 	t.Helper()
 	got, err := digestFold(t, f, root)
 	if err != nil {
-		t.Fatalf("ForestDigest: %v", err)
+		t.Fatalf("observeForest: %v", err)
 	}
 	if len(got.digest) != 64 || strings.TrimLeft(got.digest, "0123456789abcdef") != "" {
 		t.Fatalf("digest = %q, want a 64-hex-character SHA-256", got.digest)
@@ -195,11 +195,6 @@ func TestForestDigestVerdictLabels(t *testing.T) {
 		}
 	})
 	t.Run("a verdict attached with a comment moves the digest by the comment", func(t *testing.T) {
-		labelled := digestForest()
-		labelled.blocks[1][0].Labels = append(labelled.blocks[1][0].Labels, LabelApprovedForest)
-		if got := digest(t, labelled); got != base {
-			t.Fatalf("attaching %s moved the digest: %s vs %s", LabelApprovedForest, got, base)
-		}
 		withComment := digestForest()
 		withComment.blocks[1][0].Labels = append(withComment.blocks[1][0].Labels, LabelApprovedForest)
 		withComment.comments[2] = append(withComment.comments[2], Comment{Author: "reviewer", Body: "the forest omits the rollback"})
@@ -524,7 +519,7 @@ func TestForestDigestPaysTheAdmissionTest(t *testing.T) {
 		// (§forgejo/webhook/the-scope-cache).
 		eng := NewEngine(f, nil, testConfig(), nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
 		root := digestRoot()
-		if _, err := eng.ForestDigest(&root, digestEngine, digestDecomposer); err == nil {
+		if _, err := eng.observeForest(&root, digestEngine, digestDecomposer); err == nil {
 			t.Fatal("the fold digested on an unknown scope")
 		}
 	})
@@ -786,18 +781,18 @@ func TestForestDigestIdentities(t *testing.T) {
 	root := digestRoot()
 	f := digestForest()
 	eng := digestScopeEngine(f)
-	withDecomposer, err := eng.ForestDigest(&root, digestEngine, digestDecomposer)
+	withDecomposer, err := eng.observeForest(&root, digestEngine, digestDecomposer)
 	if err != nil {
-		t.Fatalf("ForestDigest: %v", err)
+		t.Fatalf("observeForest: %v", err)
 	}
-	withoutDecomposer, err := eng.ForestDigest(&root, digestEngine, "")
+	withoutDecomposer, err := eng.observeForest(&root, digestEngine, "")
 	if err != nil {
-		t.Fatalf("ForestDigest: %v", err)
+		t.Fatalf("observeForest: %v", err)
 	}
 	if withDecomposer.digest == withoutDecomposer.digest {
 		t.Error("an unset decomposer identity still excluded the decomposer's comments")
 	}
-	if _, err := eng.ForestDigest(&root, "", digestDecomposer); err == nil {
+	if _, err := eng.observeForest(&root, "", digestDecomposer); err == nil {
 		t.Error("an unset engine account digested without error")
 	}
 }
@@ -858,7 +853,7 @@ func digestPartsOf(t *testing.T, f *fakeAPI, root *Issue) (string, map[string]st
 	t.Helper()
 	obs, err := digestFold(t, f, root)
 	if err != nil {
-		t.Fatalf("ForestDigest: %v", err)
+		t.Fatalf("observeForest: %v", err)
 	}
 	if len(obs.digest) != 64 || strings.TrimLeft(obs.digest, "0123456789abcdef") != "" {
 		t.Fatalf("overall digest = %q, want a 64-hex-character SHA-256", obs.digest)

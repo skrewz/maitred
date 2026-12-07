@@ -585,7 +585,7 @@ func (e *Engine) forestGate(ev Event, issue *Issue, blockers []Issue) (*ForestDi
 	default:
 		return nil, nil
 	}
-	current, err := e.ForestDigest(root, e.cfg.EngineAccount, e.cfg.DecomposerIdentity)
+	current, err := e.observeForest(root, e.cfg.EngineAccount, e.cfg.DecomposerIdentity)
 	if err != nil {
 		return nil, err
 	}
