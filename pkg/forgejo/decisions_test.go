@@ -1955,6 +1955,7 @@ func TestCascadeActionFitsState(t *testing.T) {
 		name       string
 		action     Action
 		issue      *Issue
+		reviewer   string
 		wantOK     bool
 		wantReason string
 	}{
@@ -2000,10 +2001,37 @@ func TestCascadeActionFitsState(t *testing.T) {
 			issue:      &Issue{Number: 2, State: "open", Repository: "o/r"},
 			wantReason: "wrap-up holds off: issue.labels — issue 2 no longer carries the outcome label; nothing to wrap up",
 		},
+		{
+			name:     "wrap-up fits the tracker whose forest stands approved",
+			action:   ActionWrapUp,
+			issue:    approvedTracker(&Issue{Number: 2, State: "open", Repository: "o/r", Labels: []string{LabelOutcome}}),
+			reviewer: "woodward",
+			wantOK:   true,
+		},
+		{
+			// The close a newly unblocked tracker lands is the one the
+			// review defers while the forest stands unread: this leg holds
+			// off naming the review, the sweep staying the row that asks
+			// it (s-git/maitred#301).
+			name:       "wrap-up holds off behind the review an unapproved tracker owes",
+			action:     ActionWrapUp,
+			issue:      &Issue{Number: 2, State: "open", Repository: "o/r", Labels: []string{LabelOutcome}},
+			reviewer:   "woodward",
+			wantReason: "wrap-up holds off: issue.labels — issue 2 is an open outcome tracker whose forest carries no approved-forest: the forest-review row asks before the close, and the sweep is where it asks",
+		},
+		{
+			// With no reviewer declared the review row is inert, so the
+			// close this leg lands is no starved (§forgejo/config/
+			// forest-reviewer-identity, s-git/maitred#301).
+			name:   "wrap-up lands an unapproved tracker no deployment can review",
+			action: ActionWrapUp,
+			issue:  &Issue{Number: 2, State: "open", Repository: "o/r", Labels: []string{LabelOutcome}},
+			wantOK: true,
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			d, ok := cascadeActionFitsState(tt.action, tt.issue)
+			d, ok := cascadeActionFitsState(tt.action, tt.issue, tt.reviewer)
 			if ok != tt.wantOK {
 				t.Fatalf("fitsState = %v (reason %q), want %v", ok, d.Reason, tt.wantOK)
 			}

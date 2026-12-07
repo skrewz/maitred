@@ -1695,15 +1695,30 @@ func trackerStillBlocked(issue *Issue, blockers []IssueNode) (CascadeHoldOff, bo
 // forest member carries its transient gate into the walk, which
 // holds off there too (§forgejo/decisions/unblock-cascade,
 // s-git/maitred#125). A wrap-up emission demands the issue still be
-// an outcome tracker without ideation; otherwise the sweep decides
-// the issue afresh (§forgejo/decisions/unblock-cascade).
-func cascadeActionFitsState(action Action, issue *Issue) (Decision, bool) {
+// an outcome tracker without ideation **and** that the forest it
+// tracks not stand unapproved: the close a newly unblocked tracker
+// would land is the one row `forest-review` defers on every path, so
+// the leg asks the review's own declaration rather than a second copy
+// of its eligibility, and holds off naming the review the forest is
+// owed (§forgejo/decisions/transition-table, s-git/maitred#301). Where
+// none of that holds, the sweep decides the issue afresh
+// (§forgejo/decisions/unblock-cascade).
+func cascadeActionFitsState(action Action, issue *Issue, forestReviewerIdentity string) (Decision, bool) {
 	if action == ActionWrapUp {
 		switch {
 		case hasLabel(issue, LabelIdeation):
 			return holdOffUnsatisfied(action, fmt.Sprintf("issue %d carries the %s label; decompose wins over wrap-up", issue.Number, LabelIdeation), "issue.labels"), false
 		case !hasLabel(issue, LabelOutcome):
 			return holdOffUnsatisfied(action, fmt.Sprintf("issue %d no longer carries the %s label; nothing to wrap up", issue.Number, LabelOutcome), "issue.labels"), false
+		}
+		// The review row is asked in place, over an event with no
+		// sender: this is the state's question, not one delivery's, and
+		// an undeclared identity answers it inert, so a forest no
+		// deployment can review still closes as it did before
+		// (§forgejo/config/forest-reviewer-identity).
+		if _, owed := readyAtRow(ActionForestReview, Event{}, State{Issue: issue, ForestReviewerIdentity: forestReviewerIdentity}); owed {
+			return holdOffUnsatisfied(action, fmt.Sprintf("issue %d is an open %s tracker whose forest carries no %s: the %s row asks before the close, and the sweep is where it asks", issue.Number, LabelOutcome, LabelApprovedForest, ActionForestReview),
+				"issue.labels"), false
 		}
 		return Decision{}, true
 	}

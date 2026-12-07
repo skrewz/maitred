@@ -2628,6 +2628,41 @@ func TestHandler_IssueClosed_CascadeWrapUpWatermarkHolds(t *testing.T) {
 	}
 }
 
+// TestHandler_IssueClosed_CascadeWrapUpWaitsForTheForestReview: the
+// cascade leg that newly unblocks a tracker asks the same review
+// declaration the sweep's tracker row asks, so the close the ordinary
+// "last member closes" sequence would land waits behind the read the
+// forest is owed; the decision log names the review, and the close
+// arrives with the verdict (§forgejo/decisions/unblock-cascade,
+// §forgejo/decisions/transition-table, s-git/maitred#301).
+func TestHandler_IssueClosed_CascadeWrapUpWaitsForTheForestReview(t *testing.T) {
+	eng, api, q, _ := newTestEngine(t)
+	eng.cfg.ForestReviewerIdentity = "woodward"
+	h := NewHandler(eng, "s3cret", nil)
+	api.repos = append(api.repos, testRepoOutcomes("o/outcomes"))
+	api.issues[7] = testIssue(7, "closed")
+	api.issues[10] = trackerFixtureCrossRepo("o/outcomes")
+	api.blocks[7] = []Issue{*api.issues[10]}
+	api.deps[10] = []Issue{*testIssue(7, "closed")}
+
+	rec := serve(t, h, signedRequest(t, "s3cret", "issues", "closed", issuePayload("o/r", 7, "closed")))
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("status = %d, want 204", rec.Code)
+	}
+	if n := len(q.all()); n != 0 {
+		t.Fatalf("got %d tasks, want none (the close waits behind the review)", n)
+	}
+	d := decisionFor(t, eng, Key{Repo: "o/outcomes", Kind: KindIssue, Number: 10})
+	if d.Dispatched {
+		t.Fatalf("decision log records a dispatch of %q, want the review's hold-off", d.Action)
+	}
+	for _, want := range []string{string(ActionForestReview), LabelApprovedForest, "sweep"} {
+		if !strings.Contains(d.Reason, want) {
+			t.Errorf("reason %q does not name %q", d.Reason, want)
+		}
+	}
+}
+
 // TestHandler_IssueClosed_CascadeBlockedTrackerNamesBlockers: closing
 // one of a tracker's blockers records a cascade hold-off naming the
 // blockers that remain open, and dispatches nothing. The record carries

@@ -550,18 +550,31 @@ both reserved labels already states holds: decompose wins. That costs a
 forest on the verge of closing one sweep, never more than one — the
 dispatch refreshes the forest's stored digest, so the next sweep finds
 nothing moved, the gate holds the curation row off and the close lands;
-a close cannot be starved (s-git/maitred#279). Where the gate holds the
-curation row off, the tracker's row asks `forest-review` before it asks
-`wrap-up`: a forest whose tracker carries no `approved-forest` is owed a
-review, and one no reviewer has read is not wrapped up unread — when
-the verdict label lands the review row falls silent and the close the
-review deferred lands, one owed row at a time (s-git/maitred#301). For
-`wrap-up` the sweep stays the only row that fires it — an `outcome` tracker's activity
-on the event path is a hold-off naming the label, save the
-`forest-review` an edit or label change of an open unapproved tracker
-asks (s-git/maitred#301) — and the **unblock
-cascade** dispatches it too when it newly unblocks a tracker
-(§forgejo/decisions/unblock-cascade). A cascade leg applies the ordinary
+a close is never starved by the curation row (s-git/maitred#279). Where
+the gate holds that row off, the tracker's row asks `forest-review`
+before it asks `wrap-up`, and this deferral is bounded differently, and
+on purpose: while a tracker carries no `approved-forest` the close
+waits, however many sweeps ask the review, because a forest no reviewer
+has read is not wrapped up unread — the verdict is what ends the wait
+(s-git/maitred#301). That is the one exception to #279's sentence, and
+the sentence speaks of the curation row alone. Where no forest reviewer
+identity is declared the review row is inert and closes land exactly as
+they did before, so the wait exists only where the operator declared an
+account to do the reading (§forgejo/config/forest-reviewer-identity);
+where that account is declared and silent, the state that asks the
+review re-fires at the re-fire bound's pace rather than the close being
+dropped, which is how a review that died before labelling is asked
+again (§forgejo/reconciliation/rows-that-re-fire-at-a-digest-they-cannot-move).
+For `wrap-up` the sweep stays the only row that fires it — an `outcome`
+tracker's activity on the event path is a hold-off naming the label, save
+the `forest-review` an edit or label change of an open unapproved tracker
+asks (s-git/maitred#301) — and the **unblock cascade** dispatches it too
+when it newly unblocks a tracker, save where that tracker's forest
+carries no `approved-forest` under a declared forest reviewer identity:
+the leg asks the review's own declaration and holds the close off for
+it, so the sequence that closes a forest's last member cannot wrap a
+forest nobody has read (§forgejo/decisions/unblock-cascade,
+s-git/maitred#301). A cascade leg applies the ordinary
 comparison for its own key, over the issue and the blocker rows it reads
 before dispatching, and the sweep stays the state-based backstop for the
 member the cascade's read could not see.
