@@ -94,6 +94,7 @@ var inputPaths = map[string][]string{
 	"State.ReviewLenses":                            {"config.review lenses"},
 	"State.ImplementerIdentity":                     {"config.implementer identity"},
 	"State.DecomposerIdentity":                      {"config.decomposer identity"},
+	"State.ForestReviewerIdentity":                  {"config.forest reviewer identity"},
 	"State.EngineAccount":                           {"config.engine account"},
 	"State.ForestGate":                              {"forest digest gate"},
 	"State.Blocked":                                 {"blocked downstream edges"},

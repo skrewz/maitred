@@ -32,6 +32,7 @@ var AllActions = []Action{
 	ActionDecompose,
 	ActionWrapUp,
 	ActionTeardownForest,
+	ActionForestReview,
 	ActionSync,
 }
 
@@ -122,6 +123,11 @@ type Config struct {
 	// (§forgejo/decisions/loop-prevention, s-git/maitred#143). Unset is
 	// never a load error.
 	ImplementerIdentity string `yaml:"implementer_identity"`
+	// ForestReviewerIdentity names the Forgejo identity that reviews
+	// forests: the forest-review row dispatches under it, and is inert
+	// when it is unset (§forgejo/config/forest-reviewer-identity).
+	// Optional: unset is never a load error.
+	ForestReviewerIdentity string `yaml:"forest_reviewer_identity"`
 	// EngineAccount names the Forgejo login of the engine's own account
 	// — the identity its reads and direct writes are authored as
 	// (§forgejo/config/engine-account). Required: the digest gate needs
@@ -380,6 +386,9 @@ func (c *Config) actorIdentities() map[string]bool {
 	if c.ImplementerIdentity != "" {
 		actors[c.ImplementerIdentity] = true
 	}
+	if c.ForestReviewerIdentity != "" {
+		actors[c.ForestReviewerIdentity] = true
+	}
 	for _, pc := range c.Actions {
 		if pc.Identity != "" {
 			actors[pc.Identity] = true
@@ -551,6 +560,12 @@ func loadConfigDir(dir string) (*Config, error) {
 		}
 		if cfg.ImplementerIdentity != "" {
 			merged.ImplementerIdentity = cfg.ImplementerIdentity
+		}
+		if cfg.ForestReviewerIdentity != "" && merged.ForestReviewerIdentity != "" && cfg.ForestReviewerIdentity != merged.ForestReviewerIdentity {
+			return nil, fmt.Errorf("config %q: forest_reviewer_identity %q conflicts with %q", name, cfg.ForestReviewerIdentity, merged.ForestReviewerIdentity)
+		}
+		if cfg.ForestReviewerIdentity != "" {
+			merged.ForestReviewerIdentity = cfg.ForestReviewerIdentity
 		}
 		if cfg.EngineAccount != "" && merged.EngineAccount != "" && cfg.EngineAccount != merged.EngineAccount {
 			return nil, fmt.Errorf("config %q: engine_account %q conflicts with %q", name, cfg.EngineAccount, merged.EngineAccount)

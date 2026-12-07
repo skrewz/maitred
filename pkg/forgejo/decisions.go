@@ -58,6 +58,14 @@ const (
 	// timestamp, need be involved (§forgejo/reconciliation/the-state-is-the-watermark,
 	// s-git/maitred#259).
 	ActionTeardownForest Action = "teardown-forest"
+	// ActionForestReview asks a forest's tracker whether its curation
+	// stands approved: the row dispatches while the tracker carries no
+	// `approved-forest`, whichever way its root stands, and is paced
+	// like the other issue-path rows — state-governed, so a review
+	// that went nowhere re-fires at the re-fire bound's pace and a
+	// forest is reviewed once per interval until the verdict lands
+	// (§forgejo/decisions/transition-table, s-git/maitred#301).
+	ActionForestReview Action = "forest-review"
 )
 
 // The Forgejo review states the decision function reacts to
@@ -224,6 +232,13 @@ type State struct {
 	// (§forgejo/decisions/loop-prevention, s-git/maitred#147). When
 	// empty the guard is inert, like the ownership gate above.
 	DecomposerIdentity string
+	// ForestReviewerIdentity is the configured login of the identity
+	// that reviews forests (§forgejo/config/forest-reviewer-identity).
+	// Like the identities beside it it is a declared configuration
+	// input the engine passes verbatim from its config, not fetched
+	// state; the forest-review row dispatches under it and names it
+	// (s-git/maitred#301).
+	ForestReviewerIdentity string
 	// ReviewLenses is the configured ordered list of review lenses
 	// (§forgejo/config/review-lenses). Like ImplementerIdentity it is
 	// a declared configuration input the engine passes verbatim from
@@ -617,9 +632,16 @@ func decideIssueReconcile(e Event, s State, w *Watermark) Decision {
 			// The curation row's hold-off is not a veto over the rest of
 			// the tracker's rows: where the forest has nothing left to
 			// curate and the tracker is fully unblocked, the close the
-			// gate deferred lands this sweep. Where neither row is ready,
-			// the curation row's reason is the one worth logging — it
-			// names what the forest is waiting on.
+			// gate deferred lands this sweep. Where the curation row is
+			// quiet, the forest-review row asks next — the declaration
+			// whole, gate read where forestReviewReady states it — and
+			// the close waits behind an owed read on every path the
+			// close can arrive by (s-git/maitred#301). Where none of the
+			// three rows is ready, the curation row's reason is the one
+			// worth logging — it names what the forest is waiting on.
+			if review, owed := readyAtRow(ActionForestReview, e, s); owed {
+				return dispatchOnDeclaredDigest(ActionForestReview, w, e, s, review)
+			}
 			if closed, ok := readyAtRow(ActionWrapUp, e, s); ok {
 				return dispatchOnDeclaredDigest(ActionWrapUp, w, e, s, closed)
 			}
@@ -711,7 +733,7 @@ func decideIssueActivity(e Event, s State, w *Watermark) Decision {
 	// any decompose row and leaves the gate unarmed for it
 	// (§forgejo/decisions/sync-set).
 	if issue != nil && issue.State == "open" && (hasLabel(issue, LabelIdeation) ||
-		(isTracker(issue) && !hasLabel(issue, LabelSync) && e.Type == EventIssueCommented)) {
+		(isTrackerCarrier(issue) && e.Type == EventIssueCommented)) {
 		// The comment row is guarded by authorship, not blanket: the
 		// decomposer's own comment on either carrier holds off silently,
 		// every other author's comment reaches that carrier's row, where
@@ -751,6 +773,22 @@ func decideIssueActivity(e Event, s State, w *Watermark) Decision {
 				"issue.comments", "event.sender")
 		}
 		return decideDecompose(e, issue, s, w)
+	}
+	// An open tracker's other activity — an edit, a label change —
+	// asks the forest-review row on the event path, where the sweep is
+	// not waiting an interval away: the same predicate, the same gate
+	// and the same digest the sweep's tracker row answers with
+	// (§forgejo/decisions/transition-table, s-git/maitred#301). The
+	// condition here is routing, not eligibility: an ungated
+	// tracker's edit belongs to the rows beside it, where the
+	// declaration would answer with a hold-off no row asked for
+	// (s-git/maitred#279).
+	if issue != nil && issue.State == "open" && isTrackerCarrier(issue) && ideationGate(s.Blockers) != nil {
+		d, owed := readyAtRow(ActionForestReview, e, s)
+		if owed {
+			return dispatchOnDeclaredDigest(ActionForestReview, w, e, s, d)
+		}
+		return d
 	}
 	d, ready := readyAtRow(ActionReassess, e, s)
 	if !ready {
@@ -827,6 +865,15 @@ func decideTeardown(e Event, issue *Issue, s State, w *Watermark) Decision {
 // (§forgejo/decisions/unblock-cascade, §forgejo/decisions/forest-teardown).
 func isTracker(issue *Issue) bool {
 	return hasLabel(issue, LabelOutcome) && !hasLabel(issue, LabelIdeation)
+}
+
+// isTrackerCarrier reports whether the issue is a forest's tracker
+// carrier: an outcome tracker claiming no sync kind — the carrier a
+// comment asks on arrival, and the one whose edits and label changes
+// ask the forest-review row (§forgejo/decisions/transition-table,
+// s-git/maitred#280, s-git/maitred#301).
+func isTrackerCarrier(issue *Issue) bool {
+	return isTracker(issue) && !hasLabel(issue, LabelSync)
 }
 
 // countDeletableMembers is the teardown's emptiness test: how many of the
@@ -1653,15 +1700,26 @@ func trackerStillBlocked(issue *Issue, blockers []IssueNode) (CascadeHoldOff, bo
 // forest member carries its transient gate into the walk, which
 // holds off there too (§forgejo/decisions/unblock-cascade,
 // s-git/maitred#125). A wrap-up emission demands the issue still be
-// an outcome tracker without ideation; otherwise the sweep decides
-// the issue afresh (§forgejo/decisions/unblock-cascade).
-func cascadeActionFitsState(action Action, issue *Issue) (Decision, bool) {
+// an outcome tracker without ideation **and** that no `forest-review`
+// the declaration reads — gate and all, per forestReviewReady — be
+// owed before it: the close a newly unblocked tracker would land is
+// the one row `forest-review` defers on every path, and the leg holds
+// off naming the review the forest is owed
+// (§forgejo/decisions/transition-table, s-git/maitred#301). Where
+// none of that holds, the sweep decides the issue afresh
+// (§forgejo/decisions/unblock-cascade).
+func cascadeActionFitsState(action Action, s State) (Decision, bool) {
+	issue := s.Issue
 	if action == ActionWrapUp {
 		switch {
 		case hasLabel(issue, LabelIdeation):
 			return holdOffUnsatisfied(action, fmt.Sprintf("issue %d carries the %s label; decompose wins over wrap-up", issue.Number, LabelIdeation), "issue.labels"), false
 		case !hasLabel(issue, LabelOutcome):
 			return holdOffUnsatisfied(action, fmt.Sprintf("issue %d no longer carries the %s label; nothing to wrap up", issue.Number, LabelOutcome), "issue.labels"), false
+		}
+		if _, owed := readyAtRow(ActionForestReview, Event{}, s); owed {
+			return holdOffUnsatisfied(action, fmt.Sprintf("issue %d is an open %s tracker whose forest carries no %s: the %s row asks before the close, and the sweep is where it asks", issue.Number, LabelOutcome, LabelApprovedForest, ActionForestReview),
+				"issue.labels"), false
 		}
 		return Decision{}, true
 	}
@@ -2184,6 +2242,7 @@ var (
 		ActionDecompose:      true,
 		ActionWrapUp:         true,
 		ActionTeardownForest: true,
+		ActionForestReview:   true,
 		ActionSync:           true,
 	}
 )

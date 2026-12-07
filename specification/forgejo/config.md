@@ -5,15 +5,17 @@ decision function can dispatch (§forgejo/decisions/actions) is mapped, in the
 config, to the canned prompt that implements it. The engine code decides
 *when* to act; the config decides *what* is dispatched. Alongside the
 prompts sit a small number of scalar keys — the org, the reconciliation
-interval, and the optional **decomposer identity**
-(§forgejo/config/decomposer-identity). Config is therefore no longer
-exclusively canned prompts.
+interval, and the optional identities: the **decomposer identity**
+(§forgejo/config/decomposer-identity), the **implementer identity**
+(§forgejo/config/implementer-identity) and the **forest reviewer
+identity** (§forgejo/config/forest-reviewer-identity). Config is
+therefore no longer exclusively canned prompts.
 
 ## Canned prompts
 
 The config maps each action — `implement`, `reassess`,
 `fix-feedback`, `merge-or-wait`, `rebase`, `decompose`, `wrap-up`,
-`teardown-forest`, `sync` — to:
+`teardown-forest`, `forest-review`, `sync` — to:
 
 - a **prompt template** — the canned prompt: the hotelier task invocation
   (e.g. the `/issue-implementer`, `/pr-merger`, `/pr-feedback-fixer`
@@ -305,6 +307,40 @@ the churn of an implementer dispatched onto a human's PR, answering
 reviews the human is handling themselves, is what the gate prevents
 (s-git/s-puppet#118, s-git/maitred#143).
 
+## Forest reviewer identity
+
+One optional key names the Forgejo identity that reviews forests:
+
+| Key | Required | Value |
+|---|---|---|
+| `forest_reviewer_identity` | no | the login of the forest-reviewer account; the `forest-review` row dispatches under it and names it in its reason (§forgejo/decisions/transition-table, s-git/maitred#301) |
+
+The key is **optional**: an unset optional key is never a load error
+(§forgejo/config/validation). Unset, the `forest-review` row is
+**inert**: its hold-off names the undeclared key, and the engine never
+dispatches a review under a login it guessed at — a review authored by
+a login nobody declared would attribute a verdict to an account whose
+credentials may not even exist. In a directory merge, files that set
+the key must agree, exactly as with the org and the other identity
+keys; a conflict is a load error. This section is that rule's one
+statement: the rows, the predicates and the other specification
+sections cross-reference here rather than restating it.
+
+Why a config key follows the decomposer identity's reasoning: topics
+mark repositories, not users, and which account reads a forest must be
+the operator's declaration, not something the engine infers. The key
+and the `forest-review` entry's `identity` name the same account — the
+key is what the decision names in its reason, the entry's identity the
+persona the task runs as (§forgejo/config/identity-collapse) — and a
+deployment that wired them to different logins would log a dispatch
+under a name that did not perform it, so the two spellings are the
+operator's to keep identical, exactly as `decomposer_identity` and the
+`decompose` entry's identity already are (s-git/maitred#147). Like
+`engine_account` the login is refused at load if it equals the engine's
+own account, and it joins the enumerated set of actor logins a review
+lens may not share (§forgejo/config/engine-account,
+§forgejo/config/review-lenses, §forgejo/config/identity-collapse).
+
 ## Engine account
 
 One required key names the Forgejo login of the engine's own account —
@@ -322,9 +358,9 @@ digest's exclusion list exists to prevent — so a blank is worse than
 no digest at all, and the digest refuses to read a forest without an
 account (§forgejo/decisions/actionable-state-digest, s-git/maitred#209).
 In a directory merge, files that set the key must agree, exactly as
-with the org and the two identity keys; a conflict is a load error.
+with the org and the scalar identity keys; a conflict is a load error.
 
-The key grants no privilege and admits nothing: like the two identity
+The key grants no privilege and admits nothing: like the scalar identity
 keys it is the operator's declaration, and it is stale in the same way
 — a renamed account folds its old login's comments forever, a
 reproducible diagnosis in the decision log rather than a silent loop
@@ -333,7 +369,7 @@ it names no persona that runs a task: the queue resolves the actions'
 and lenses' identities, never this one (§forgejo/config/identity-collapse).
 
 It must also name **no login the config declares elsewhere**: the key is
-refused at load if it equals any action's or lens's `identity`, or either
+refused at load if it equals any action's or lens's `identity`, or any
 scalar identity. Both guards that read a delivery's sender — the digest's
 exclusion of the engine's own comments and the hold-off on the current-state
 edit the tick provokes (§forgejo/decisions/loop-prevention) — read this login
@@ -415,7 +451,8 @@ Loading **fails at load time** — mirroring the trigger `Validate()` — when:
 - the config names an action the decision function does not dispatch,
 - the org is missing, or a directory's files disagree about it, about
   `reconcile_interval`, about `stale_merge_threshold`, about
-  `decomposer_identity`, or about `implementer_identity`,
+  `decomposer_identity`, about `implementer_identity`, or about
+  `forest_reviewer_identity`,
 - the engine's own account (`engine_account`) is missing: the digest
   gate cannot exclude the engine's own comments without it
   (§forgejo/config/engine-account),
@@ -439,9 +476,11 @@ mismatch (§forgejo/config/validation) — the loud half of the
 config-before-binary rule, telling the deployment to write the lens
 list before the binary that retired the singletons is deployed.
 
-Optional keys are the exception: `decomposer_identity` and
-`implementer_identity` unset are valid and never a load error
-(§forgejo/config/decomposer-identity, §forgejo/config/implementer-identity).
+Optional keys are the exception: `decomposer_identity`,
+`implementer_identity` and `forest_reviewer_identity` unset are valid
+and never a load error
+(§forgejo/config/decomposer-identity, §forgejo/config/implementer-identity,
+§forgejo/config/forest-reviewer-identity).
 
 The two exact-set failures — an entry missing for an action the binary
 knows, and an entry the binary does not know — are one named cause, the

@@ -328,7 +328,7 @@ func (e *Engine) refetch(ev Event) (Event, State, error) {
 		if err != nil {
 			return ev, State{}, unreadInput("issue.state", err)
 		}
-		st := State{Issue: issue, DecomposerIdentity: e.cfg.DecomposerIdentity, EngineAccount: e.cfg.EngineAccount, ReviewLenses: e.cfg.Reviews}
+		st := State{Issue: issue, DecomposerIdentity: e.cfg.DecomposerIdentity, ForestReviewerIdentity: e.cfg.ForestReviewerIdentity, EngineAccount: e.cfg.EngineAccount, ReviewLenses: e.cfg.Reviews}
 		switch ev.Type {
 		case EventIssueOpened, EventIssueEdited, EventIssueLabelsChanged,
 			EventIssueCommented, EventReconcile:
@@ -1921,16 +1921,10 @@ func (e *Engine) dispatchCascade(cd CascadeDispatch, sender string) error {
 	if issue.State != "open" {
 		return nil // closed in the meantime: nothing to dispatch
 	}
-	if d, ok := cascadeActionFitsState(cd.Action, issue); !ok {
-		ev := Event{Type: EventIssueOpened, Repo: k.Repo, Kind: k.Kind, Number: k.Number, Sender: sender}
-		e.recordDecision(k, ev, State{Issue: issue}, d)
-		return nil
-	}
-	w, err := e.store.Load(k)
-	if err != nil {
-		e.log.Warn("load watermark (continuing without)", "key", k.String(), "error", err)
-		w = nil
-	}
+	// One state, built once: the re-check, the digest and the dispatch
+	// all answer over it, the way refetch builds one state for the
+	// sweep's and the event path's rows (§forgejo/webhook/re-fetch).
+	st := State{Issue: issue, ForestReviewerIdentity: e.cfg.ForestReviewerIdentity}
 	// The vip walk reads the issue's blocker rows for a labelled tracker
 	// (§forgejo/webhook/vip-priority), and this is the one path that
 	// dispatches an issue without holding them — the cascade carries
@@ -1949,12 +1943,21 @@ func (e *Engine) dispatchCascade(cd CascadeDispatch, sender string) error {
 	// The sweep is the backstop the specification already names for a
 	// delivery the cascade lost
 	// (§forgejo/reconciliation/the-sweep, §forgejo/webhook/vip-priority).
-	st := State{Issue: issue}
 	blockers, err := e.blockingRows(owner, name, k.Number)
 	if err != nil {
 		return fmt.Errorf("cascade leg: reading %s's blockers: %w", k.String(), err)
 	}
 	st.Blockers = blockers
+	if d, ok := cascadeActionFitsState(cd.Action, st); !ok {
+		ev := Event{Type: EventIssueOpened, Repo: k.Repo, Kind: k.Kind, Number: k.Number, Sender: sender}
+		e.recordDecision(k, ev, st, d)
+		return nil
+	}
+	w, err := e.store.Load(k)
+	if err != nil {
+		e.log.Warn("load watermark (continuing without)", "key", k.String(), "error", err)
+		w = nil
+	}
 	// A newly unblocked issue is dispatched `implement` under the same
 	// conditions as an opened one (§forgejo/decisions/transition-table),
 	// and one of them is that no pull request already delivers it. The

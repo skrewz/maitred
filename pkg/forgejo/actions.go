@@ -240,6 +240,24 @@ func init() {
 			ready:  teardownForestReady,
 			digest: declaredDigestFor(ActionTeardownForest),
 		},
+		// The forest-review declaration reads the tracker's own labels,
+		// the rows gating it and the one declaration beside them: an
+		// `approved-forest` absent is a forest owed a read, and the
+		// declared identity names the login the review goes out under.
+		// The read is owed of a forest, so the gate is read in the
+		// predicate rather than beside the asking rows, and a path
+		// asking the declaration alone owes no read of no forest
+		// (§forgejo/decisions/transition-table, s-git/maitred#279,
+		// s-git/maitred#301).
+		ActionForestReview: {
+			inputs: []string{
+				"issue.state", "issue.labels",
+				"blockers.states",
+				"config.forest reviewer identity",
+			},
+			ready:  forestReviewReady,
+			digest: declaredDigestFor(ActionForestReview),
+		},
 		ActionSync: {
 			inputs: []string{
 				"issue.state", "issue.sync label", "issue.body", "sync members",
@@ -1180,6 +1198,50 @@ func teardownForestReady(e Event, s State) (Decision, readyAnswer) {
 	}
 	return dispatch(ActionTeardownForest, fmt.Sprintf("issue %d is an open %s root carrying %s and still blocking %d issue(s) the order would delete; the forest it commissioned is to be deleted",
 		issue.Number, LabelIdeation, LabelTeardownForest, remaining)), readyYes
+}
+
+// forestReviewReady is the forest-review predicate: an open outcome
+// tracker whose forest stands unapproved — a tracker carrying no
+// `approved-forest` label — is owed a review whichever way its root
+// stands, because the reviewer exists to read a forest before anyone
+// builds it and to keep reading one until its verdict lands
+// (§forgejo/decisions/transition-table, s-git/maitred#301). This
+// docstring is the gate's one statement: the read is owed of a
+// forest, so a tracker gated by no `ideation` root tracks no forest
+// and owes no read — its rows answer as they did before
+// (s-git/maitred#279, §forgejo/decisions/forest-teardown). The row
+// asks the labels, the gate and the one declaration beside them
+// (§forgejo/reconciliation/rows-that-re-fire-at-a-digest-they-cannot-move).
+// With no forest reviewer identity declared the row is inert, its
+// hold-off naming the undeclared key (§forgejo/config/forest-reviewer-identity).
+// The approved tracker's silence is the stable state: nothing
+// dispatches until a touch takes the tracker back to standing
+// unapproved, which is what a curation update does when it clears the
+// verdict with its change (s-git/maitred#301).
+func forestReviewReady(_ Event, s State) (Decision, readyAnswer) {
+	issue := s.Issue
+	if issue == nil {
+		return holdOffUnreadIssueState(ActionForestReview), readyUnproven
+	}
+	if issue.State != "open" {
+		return holdOffUnsatisfied(ActionForestReview, fmt.Sprintf("issue %d is %q, not open", issue.Number, issue.State), "issue.state"), readyNo
+	}
+	if !isTracker(issue) {
+		return holdOffUnsatisfied(ActionForestReview, fmt.Sprintf("issue %d is not an open %s tracker: a forest's review is owed of its tracker", issue.Number, LabelOutcome), "issue.labels"), readyNo
+	}
+	gate := ideationGate(s.Blockers)
+	if gate == nil {
+		return holdOffUnsatisfied(ActionForestReview, fmt.Sprintf("issue %d is an open %s tracker gated by no %s issue: a tracker no root gates tracks no forest, and the read is owed of a forest alone", issue.Number, LabelOutcome, LabelIdeation), "blockers.states"), readyNo
+	}
+	if s.ForestReviewerIdentity == "" {
+		return holdOffUnsatisfied(ActionForestReview, fmt.Sprintf("issue %d is an open %s tracker whose forest stands unapproved; no forest reviewer identity is declared, so the engine has no login to dispatch the review as", issue.Number, LabelOutcome),
+			"issue.labels", "config.forest reviewer identity"), readyNo
+	}
+	if hasLabel(issue, LabelApprovedForest) {
+		return holdOffUnsatisfied(ActionForestReview, fmt.Sprintf("issue %d is an open %s tracker standing under %s: its forest is reviewed and quiet until something moves", issue.Number, LabelOutcome, LabelApprovedForest), "issue.labels"), readyNo
+	}
+	return dispatch(ActionForestReview, fmt.Sprintf("issue %d is an open %s tracker carrying no %s label: the forest it tracks stands unapproved; dispatching a forest review as %s",
+		issue.Number, LabelOutcome, LabelApprovedForest, s.ForestReviewerIdentity)), readyYes
 }
 
 // syncReady is the landing-set predicate: an open sync issue
