@@ -249,7 +249,7 @@ func init() {
 		ActionForestReview: {
 			inputs: []string{
 				"issue.state", "issue.labels",
-				"config.forest reviewer identity", "event.sender",
+				"config.forest reviewer identity",
 			},
 			ready:  forestReviewReady,
 			digest: declaredDigestFor(ActionForestReview),
@@ -1201,20 +1201,19 @@ func teardownForestReady(e Event, s State) (Decision, readyAnswer) {
 // `approved-forest` label — is owed a review whichever way its root
 // stands, because the reviewer exists to read a forest before anyone
 // builds it and to keep reading one until its verdict lands
-// (§forgejo/decisions/transition-table, s-git/maitred#301). Two
-// declarations answer beside the label: with no forest reviewer
-// identity declared the row is inert, its hold-off naming the
-// undeclared key rather than guessing a login
-// (§forgejo/config/forest-reviewer-identity); and an event whose
-// sender is that login holds off naming the authorship, so the
-// reviewer's own verdict-label edit never re-asks itself — the sweep
-// stays the recovery, still owed the review while the tracker stands
-// unapproved (§forgejo/decisions/loop-prevention). The approved
-// tracker's silence is the stable state: nothing dispatches until a
-// touch takes the tracker back to standing unapproved, which is what
-// a curation update does when it clears the verdict with its change
-// (s-git/maitred#301).
-func forestReviewReady(e Event, s State) (Decision, readyAnswer) {
+// (§forgejo/decisions/transition-table, s-git/maitred#301). The row
+// asks the labels and the one declaration beside them, and nothing
+// else: no sender, no root, no timestamp. Authorship is no part of the
+// eligibility the brief states, and the guard it would be could only
+// delay an ask the state-governed row re-fires at the re-fire bound
+// anyway (§forgejo/reconciliation/rows-that-re-fire-at-a-digest-they-cannot-move).
+// With no forest reviewer identity declared the row is inert, its
+// hold-off naming the undeclared key (§forgejo/config/forest-reviewer-identity).
+// The approved tracker's silence is the stable state: nothing
+// dispatches until a touch takes the tracker back to standing
+// unapproved, which is what a curation update does when it clears the
+// verdict with its change (s-git/maitred#301).
+func forestReviewReady(_ Event, s State) (Decision, readyAnswer) {
 	issue := s.Issue
 	if issue == nil {
 		return holdOffUnreadIssueState(ActionForestReview), readyUnproven
@@ -1228,10 +1227,6 @@ func forestReviewReady(e Event, s State) (Decision, readyAnswer) {
 	if s.ForestReviewerIdentity == "" {
 		return holdOffUnsatisfied(ActionForestReview, fmt.Sprintf("issue %d is an open %s tracker whose forest stands unapproved; no forest reviewer identity is declared, so the engine has no login to dispatch the review as", issue.Number, LabelOutcome),
 			"issue.labels", "config.forest reviewer identity"), readyNo
-	}
-	if e.Sender == s.ForestReviewerIdentity {
-		return holdOffUnsatisfied(ActionForestReview, fmt.Sprintf("issue %d is an open %s tracker whose forest stands unapproved; activity authored by the forest reviewer identity %s: not re-asking a review of its own words", issue.Number, LabelOutcome, e.Sender),
-			"event.sender", "config.forest reviewer identity"), readyNo
 	}
 	if hasLabel(issue, LabelApprovedForest) {
 		return holdOffUnsatisfied(ActionForestReview, fmt.Sprintf("issue %d is an open %s tracker standing under %s: its forest is reviewed and quiet until something moves", issue.Number, LabelOutcome, LabelApprovedForest), "issue.labels"), readyNo

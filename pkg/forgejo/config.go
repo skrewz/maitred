@@ -124,11 +124,9 @@ type Config struct {
 	// never a load error.
 	ImplementerIdentity string `yaml:"implementer_identity"`
 	// ForestReviewerIdentity names the Forgejo identity that reviews
-	// forests (§forgejo/config/forest-reviewer-identity). Optional: the
-	// forest-review row dispatches under it and holds an event authored
-	// by it off; when unset the row is inert with a reason saying so,
-	// never dispatching under a login the binary guessed. Unset is
-	// never a load error.
+	// forests: the forest-review row dispatches under it, and is inert
+	// when it is unset (§forgejo/config/forest-reviewer-identity).
+	// Optional: unset is never a load error.
 	ForestReviewerIdentity string `yaml:"forest_reviewer_identity"`
 	// EngineAccount names the Forgejo login of the engine's own account
 	// — the identity its reads and direct writes are authored as

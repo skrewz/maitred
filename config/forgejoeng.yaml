@@ -17,10 +17,8 @@ decomposer_identity: decomposer
 # s-git/maitred#143).
 implementer_identity: implementer
 # Optional: the identity that reviews forests. The forest-review row
-# dispatches under this login and names it; an event authored by it
-# holds off, so the reviewer is never re-asked by its own activity;
-# unset, the row is inert with a reason saying so and no login is
-# guessed (§forgejo/config/forest-reviewer-identity, s-git/maitred#301).
+# dispatches under this login and names it; unset, the row is inert
+# with a reason saying so (§forgejo/config/forest-reviewer-identity).
 forest_reviewer_identity: forest-reviewer
 # Required: the login of the engine's own account. The forest digest
 # excludes this account's comments, which is what lets the digest gate

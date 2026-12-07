@@ -101,6 +101,11 @@ const (
 	// (§forgejo/decisions/transition-table, s-git/maitred#301). The
 	// counterpart verdict, `unapproved-forest`, states what the
 	// reviewer found wrong; the engine reads only the absence of
-	// approval, since that is the whole eligibility test.
+	// approval, since that is the whole eligibility the brief states.
+	// It is a label, so the engine asks the forge's label rights and
+	// nothing more: whoever may label the tracker may write this
+	// verdict, exactly as with the other labels the engine decides on,
+	// and no row of the decision tests whose hand attached it
+	// (s-git/maitred#301).
 	LabelApprovedForest = "approved-forest"
 )

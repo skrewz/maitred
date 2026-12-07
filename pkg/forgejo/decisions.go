@@ -236,11 +236,8 @@ type State struct {
 	// that reviews forests (§forgejo/config/forest-reviewer-identity).
 	// Like the identities beside it it is a declared configuration
 	// input the engine passes verbatim from its config, not fetched
-	// state. The forest-review row dispatches under it and names it,
-	// and an event whose sender is this login holds off so the
-	// reviewer is never re-asked by its own activity; when empty the
-	// row is inert with a reason saying so — the engine never guesses
-	// a login (s-git/maitred#301).
+	// state; the forest-review row dispatches under it and names it
+	// (s-git/maitred#301).
 	ForestReviewerIdentity string
 	// ReviewLenses is the configured ordered list of review lenses
 	// (§forgejo/config/review-lenses). Like ImplementerIdentity it is
@@ -638,10 +635,11 @@ func decideIssueReconcile(e Event, s State, w *Watermark) Decision {
 			// gate deferred lands this sweep. Where the curation row is
 			// quiet and the tracker carries no `approved-forest`, the
 			// forest-review row asks next: a forest stands unread by a
-			// reviewer until its verdict lands, whatever else its state
-			// (s-git/maitred#301). Where none of the three rows is
-			// ready, the curation row's reason is the one worth logging
-			// — it names what the forest is waiting on.
+			// reviewer until its verdict lands, whatever else its state,
+			// and the close waits for it on every path the close can
+			// arrive by (s-git/maitred#301). Where none of the three rows
+			// is ready, the curation row's reason is the one worth
+			// logging — it names what the forest is waiting on.
 			if review, owed := readyAtRow(ActionForestReview, e, s); owed {
 				return dispatchOnDeclaredDigest(ActionForestReview, w, e, s, review)
 			}
@@ -780,13 +778,12 @@ func decideIssueActivity(e Event, s State, w *Watermark) Decision {
 	// An open tracker's other activity — an edit, a label change —
 	// asks the forest-review row on the event path, where the sweep is
 	// not waiting an interval away: the same predicate and the same
-	// digest the sweep's tracker row answers with, the reviewer's own
-	// activity held off by the authorship guard inside the predicate
-	// (§forgejo/decisions/transition-table, s-git/maitred#301). A
-	// tracker that also claims the `sync` kind is a conflict the sweep
-	// holds off before any row of its labels, and the comment carrier
-	// above is no such row's fall-through: what arrives here is an
-	// ordinary tracker's edit or relabel.
+	// digest the sweep's tracker row answers with, whichever author
+	// the activity had (§forgejo/decisions/transition-table,
+	// s-git/maitred#301). A tracker that also claims the `sync` kind is
+	// a conflict the sweep holds off before any row of its labels, and
+	// the comment carrier above is no such row's fall-through: what
+	// arrives here is an ordinary tracker's edit or relabel.
 	if issue != nil && issue.State == "open" && isTracker(issue) && !hasLabel(issue, LabelSync) {
 		d, owed := readyAtRow(ActionForestReview, e, s)
 		if owed {

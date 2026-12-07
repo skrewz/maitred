@@ -5119,20 +5119,6 @@ func TestDecide_ForestReviewRows(t *testing.T) {
 		}
 	})
 
-	t.Run("the reviewer's own activity dispatches nothing", func(t *testing.T) {
-		// The guard that keeps the reviewer from re-asking itself: an
-		// event authored under the declared login holds off naming the
-		// authorship, the sweep staying the recovery
-		// (§forgejo/decisions/loop-prevention, s-git/maitred#301).
-		d := Decide(issueEventBy(EventIssueLabelsChanged, "woodward"), quietCommissionedTracker(), nil)
-		if d.Dispatched {
-			t.Fatalf("decision = %+v, want the authorship hold-off", d)
-		}
-		if !strings.Contains(d.Reason, "woodward") {
-			t.Errorf("reason = %q, want it to name the author the guard held off", d.Reason)
-		}
-	})
-
 	t.Run("a comment on the tracker stays the carrier's row", func(t *testing.T) {
 		// Division of labour: the comment wakes curation on the carrier
 		// row; the review this tracker is owed arrives with the sweep

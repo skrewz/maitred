@@ -313,33 +313,33 @@ One optional key names the Forgejo identity that reviews forests:
 
 | Key | Required | Value |
 |---|---|---|
-| `forest_reviewer_identity` | no | the login of the forest-reviewer account; the `forest-review` row dispatches under it and names it in its reason, and an event on an unapproved forest's tracker whose sender is this login holds off naming the authorship, so the reviewer is never re-asked by its own activity (§forgejo/decisions/transition-table, §forgejo/decisions/loop-prevention, s-git/maitred#301) |
+| `forest_reviewer_identity` | no | the login of the forest-reviewer account; the `forest-review` row dispatches under it and names it in its reason (§forgejo/decisions/transition-table, s-git/maitred#301) |
 
 The key is **optional**: an unset optional key is never a load error
 (§forgejo/config/validation). Unset, the `forest-review` row is
 **inert**: its hold-off names the undeclared key, and the engine never
 dispatches a review under a login it guessed at — a review authored by
 a login nobody declared would attribute a verdict to an account whose
-credentials may not even exist (§forgejo/decisions/transition-table,
-s-git/maitred#301). In a directory merge, files that set the key must
-agree, exactly as with the org and the other identity keys; a conflict
-is a load error.
+credentials may not even exist. In a directory merge, files that set
+the key must agree, exactly as with the org and the other identity
+keys; a conflict is a load error. This section is that rule's one
+statement: the rows, the predicates and the other specification
+sections cross-reference here rather than restating it.
 
 Why a config key follows the decomposer identity's reasoning: topics
 mark repositories, not users, and which account reads a forest must be
 the operator's declaration, not something the engine infers. The key
 and the `forest-review` entry's `identity` name the same account — the
-key is what the decision compares an event's sender against and names
-in its reason, the entry's identity the persona the task runs as
-(§forgejo/config/identity-collapse) — and a deployment that wired them
-to different logins would log a dispatch under a name that did not
-perform it, so the two spellings are the operator's to keep identical,
-exactly as `decomposer_identity` and the `decompose` entry's identity
-already are (s-git/maitred#147). Like `engine_account` the login is
-refused at load if it equals the engine's own account, and it joins
-the enumerated set of actor logins a review lens may not share
-(§forgejo/config/engine-account, §forgejo/config/review-lenses,
-§forgejo/config/identity-collapse).
+key is what the decision names in its reason, the entry's identity the
+persona the task runs as (§forgejo/config/identity-collapse) — and a
+deployment that wired them to different logins would log a dispatch
+under a name that did not perform it, so the two spellings are the
+operator's to keep identical, exactly as `decomposer_identity` and the
+`decompose` entry's identity already are (s-git/maitred#147). Like
+`engine_account` the login is refused at load if it equals the engine's
+own account, and it joins the enumerated set of actor logins a review
+lens may not share (§forgejo/config/engine-account,
+§forgejo/config/review-lenses, §forgejo/config/identity-collapse).
 
 ## Engine account
 
