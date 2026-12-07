@@ -240,12 +240,13 @@ func init() {
 			ready:  teardownForestReady,
 			digest: declaredDigestFor(ActionTeardownForest),
 		},
-		// The forest-review declaration reads no root, no blocker and
-		// no timestamp: the tracker's own labels carry the whole
-		// eligibility — an `approved-forest` absent is a forest owed a
-		// read — and the declared identity names the login the review
-		// goes out under (§forgejo/decisions/transition-table,
-		// s-git/maitred#301).
+		// The forest-review declaration reads the tracker's own labels
+		// and the one declaration beside them: an `approved-forest`
+		// absent is a forest owed a read, and the declared identity
+		// names the login the review goes out under. The row asks it
+		// only of a tracker a root gates: a tracker gated by no root
+		// tracks no forest (§forgejo/decisions/transition-table,
+		// s-git/maitred#279, s-git/maitred#301).
 		ActionForestReview: {
 			inputs: []string{
 				"issue.state", "issue.labels",
@@ -1202,11 +1203,8 @@ func teardownForestReady(e Event, s State) (Decision, readyAnswer) {
 // stands, because the reviewer exists to read a forest before anyone
 // builds it and to keep reading one until its verdict lands
 // (§forgejo/decisions/transition-table, s-git/maitred#301). The row
-// asks the labels and the one declaration beside them, and nothing
-// else: no sender, no root, no timestamp. Authorship is no part of the
-// eligibility the brief states, and the guard it would be could only
-// delay an ask the state-governed row re-fires at the re-fire bound
-// anyway (§forgejo/reconciliation/rows-that-re-fire-at-a-digest-they-cannot-move).
+// asks the labels and the one declaration beside them
+// (§forgejo/reconciliation/rows-that-re-fire-at-a-digest-they-cannot-move).
 // With no forest reviewer identity declared the row is inert, its
 // hold-off naming the undeclared key (§forgejo/config/forest-reviewer-identity).
 // The approved tracker's silence is the stable state: nothing
