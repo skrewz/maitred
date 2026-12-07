@@ -1564,6 +1564,7 @@ async function testOutcomesPage(page, results) {
           repository: 'o/retiring',
           root: { number: 8, repository: 'o/retiring', title: 'Reopened root', state: 'open', html_url: 'https://forge.example.com/o/retiring/issues/8' },
           tracker: { number: 9, repository: 'o/retiring', title: 'Spared tracker', state: 'open', html_url: 'https://forge.example.com/o/retiring/issues/9' },
+          chart: 'flowchart TD\n  A["Reopened root #8"] --> B["Spared tracker #9"]',
           warnings: [],
           warnings_walked: true,
         },
@@ -1584,11 +1585,14 @@ async function testOutcomesPage(page, results) {
     const dim = (row) => {
       const body = [...row.children].filter(el => !el.classList.contains('outcomes-title'));
       const styles = body.map(el => getComputedStyle(el));
-      const within = styles.length ? /opacity\((\d*\.?\d+)\)/.exec(styles[0].filter) : null;
+      // The dim hangs on each child separately, so the floor is the
+      // dimmest child of them all; a filter carrying no opacity() is
+      // taken as fully opaque (s-git/maitred#304).
+      const floor = (s) => parseFloat(/opacity\((\d*\.?\d+)\)/.exec(s.filter)?.[1] ?? 1);
       const heading = getComputedStyle(row.querySelector('.outcomes-title'));
       return {
         greyed: body.length > 0 && styles.every(s => s.filter !== 'none'),
-        opacity: within ? parseFloat(within[1]) : 1,
+        opacity: styles.length ? Math.min(...styles.map(floor)) : 1,
         headingFilter: heading.filter,
         headingColor: heading.color,
         background: getComputedStyle(row).backgroundColor,
@@ -1615,13 +1619,14 @@ async function testOutcomesPage(page, results) {
   ));
   results.push(assert(
     uncommissioned.never.headingFilter === 'none'
-      && uncommissioned.never.headingColor === 'rgb(167, 139, 250)'
+      && uncommissioned.never.headingColor === uncommissioned.commissioned.headingColor
       && uncommissioned.retiring.headingFilter === 'none',
-    `The dim spares the heading's colour: an uncommissioned row's title wears no filter and keeps the outcomes purple (got: filter "${uncommissioned.never.headingFilter}", colour "${uncommissioned.never.headingColor}")`
+    `The dim spares the heading's colour: an uncommissioned row's title wears no filter and keeps the colour a commissioned row's title is drawn in (got: filter "${uncommissioned.never.headingFilter}", colour "${uncommissioned.never.headingColor}")`
   ));
   results.push(assert(
-    uncommissioned.never.background === 'rgb(30, 41, 59)',
-    `The dim spares the row's own background: an uncommissioned row keeps the outcomes slate (got: "${uncommissioned.never.background}")`
+    uncommissioned.never.background === uncommissioned.commissioned.background
+      && uncommissioned.retiring.background === uncommissioned.commissioned.background,
+    `The dim spares the row's own background: an uncommissioned row keeps the background a commissioned row is drawn with (got: "${uncommissioned.never.background}")`
   ));
   results.push(assert(
     uncommissioned.warning.includes('\u26a0\ufe0f')
@@ -1630,8 +1635,40 @@ async function testOutcomesPage(page, results) {
   ));
   results.push(assert(
     uncommissioned.never.opacity >= 0.5 && uncommissioned.retiring.opacity >= 0.5,
-    `The muting is not a hiding: a dimmed row keeps at least half its opacity (got: ${uncommissioned.never.opacity}, ${uncommissioned.retiring.opacity})`
+    `The muting is not a hiding: every dimmed child of a dimmed row keeps at least half its opacity (got: ${uncommissioned.never.opacity}, ${uncommissioned.retiring.opacity})`
   ));
+
+  // The dim hangs on the row's children, so the enlarged picture — a
+  // copy of the cell made outside the row — escapes it: a picture
+  // enlarged from a dimmed row draws in full colour
+  // (§forgejo/observability/the-outcomes-view, s-git/maitred#304).
+  await page.waitForFunction(() => {
+    const cell = document.querySelector('#outcomes-list .outcomes-row.uncommissioned .outcomes-chart');
+    return !!cell && (cell.querySelector('svg') || cell.classList.contains('fallback'));
+  }, null, { timeout: 30000 }).catch(() => {});
+  await page.locator('#outcomes-list .outcomes-row.uncommissioned .outcomes-chart').first().click();
+  await page.locator('#chart-overlay').waitFor({ state: 'visible', timeout: 5000 }).catch(() => {});
+  const enlargedFromDim = await page.evaluate(() => {
+    // Read every element the enlarged picture is made of — the
+    // overlay's body, the element copied out of the row and the
+    // drawing itself — for any trace of the dim.
+    const body = document.getElementById('chart-overlay-body');
+    const copy = body.querySelector(':scope > *');
+    const drawn = body.querySelector('svg');
+    const filters = [body, copy, drawn].filter(Boolean)
+      .map(el => getComputedStyle(el).filter);
+    return {
+      open: getComputedStyle(document.getElementById('chart-overlay')).display !== 'none',
+      dimmed: filters.filter(f => f !== 'none'),
+      svg: !!body.querySelector('svg'),
+    };
+  });
+  results.push(assert(
+    enlargedFromDim.open && enlargedFromDim.svg && enlargedFromDim.dimmed.length === 0,
+    `A picture enlarged from a dimmed row draws in full colour (overlay open: ${enlargedFromDim.open}, drawing: ${enlargedFromDim.svg}, dimmed elements in the copy: ${enlargedFromDim.dimmed.length})`
+  ));
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(200);
 
   // A forest the payload says is waiting on a person draws its
   // warnings in the row: one ⚠️ entry per warning, naming its kind,
