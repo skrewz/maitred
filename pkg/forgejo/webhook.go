@@ -648,7 +648,12 @@ func (e *Engine) refreshForestDigest(st State) {
 // read the same way — its blockers, in its own repository (cross-repo
 // aware), one hop per connected issue, no recursion — and the rows are
 // deduplicated by repository and number, the blocking-edge rows first,
-// so an issue reachable both ways is read and counted once. A failed
+// so an issue reachable both ways is read and counted once. Either way an
+// issue is found, its repository pays the same admission test
+// (§forgejo/webhook/repository-roles): a row or a reference into a
+// repository no maitred role names connects nothing, an unknown scope
+// fails the re-fetch, and no merge decision follows from a repository the
+// engine was never told to work in (s-git/maitred#298). A failed
 // read fails the whole re-fetch (§forgejo/webhook/re-fetch,
 // §forgejo/decisions/merge-gate) — but a reference whose issue answers
 // "not found" is a definitive answer, not a failed read: the forge
@@ -665,7 +670,9 @@ func (e *Engine) refreshForestDigest(st State) {
 // are capped (maxAutoCloseRefs), charged beside the paid read they
 // bound: a reference that costs no read — deduped against an edge
 // row, refused as a path segment, turned away by the remit test —
-// spends none of the budget and cannot truncate the read. A body
+// spends none of the budget and cannot truncate the read, and neither
+// does a row the edge hop turns away, screened before its blockers are
+// read. A body
 // that asks for more reads than the cap pays cannot have its
 // relations read completely, and a partial answer presented as a
 // complete one is the fail-open #180 exists to close: the re-fetch
@@ -713,6 +720,24 @@ func (e *Engine) connectedIssues(owner, name string, number int, body string, ed
 		// another, and an empty field addressed raw is a path no
 		// repository answers. The caller's row is left as it was read.
 		repo := rowRepository(&edges[i], prRepo)
+		// A blocking-edge row names whichever repository its author had in
+		// mind, so it pays the same remit test a cross-repository reference
+		// pays: outside the engine's remit the row connects nothing and is
+		// read nowhere, and an unknown scope fails the re-fetch rather than
+		// reading on. Which way found an issue cannot decide whether the
+		// engine was allowed to look at it (§forgejo/webhook/repository-roles,
+		// §forgejo/decisions/merge-gate, s-git/maitred#298).
+		admits, err := e.remitAdmits(repo, prRepo)
+		if err != nil {
+			return nil, fmt.Errorf("scope of %s: %w", repo, err)
+		}
+		if !admits {
+			e.log.Debug("connected issues: skipping a blocking-edge row from a "+
+				"repository outside the engine's remit",
+				"pr", prRepo+"#"+strconv.Itoa(number),
+				"reference", repo+"#"+strconv.Itoa(edges[i].Number))
+			continue
+		}
 		co, cn := splitRepo(repo)
 		blockers, err := e.blockingRows(co, cn, edges[i].Number)
 		if err != nil {

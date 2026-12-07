@@ -227,7 +227,7 @@ One organisation listing feeds every repository's roles
 (§forgejo/webhook/the-scope-cache, §forgejo/reconciliation/the-sweep); a
 repository may hold both roles or neither.
 
-Two distinct rules consult the roles. Roles decide which repositories
+Three distinct rules consult the roles. Roles decide which repositories
 the engine **acts on**; they were never meant to decide which
 repositories the graph may be **read through**:
 
@@ -274,6 +274,18 @@ repositories the graph may be **read through**:
   holding its key, which the scope cache makes free — and where they
   deny it the record says so in the same wording, so the decision log
   never promises an action those roles exclude.
+- **Gathering** — which repositories the merge decision may collect the
+  issues related to a delivery from. A pull request's connected issues
+  come from repositories the roles name and nowhere else, whichever of
+  the two relations found them (§forgejo/webhook/re-fetch,
+  §forgejo/decisions/merge-gate, s-git/maitred#298): a relation into a
+  repository no role names connects nothing, so no permission and no
+  hold-off follows from an object the engine was never told to work in,
+  and a repository whose scope cannot be established fails the read — a
+  hold-off naming the failure, never a merge. The rule widens nothing:
+  a repository the roles exclude is unread, not admitted, and this holds
+  whatever else the graph does — the cascade reads the graph through the
+  roles of whatever it acts on, per Admission above.
 
 Admissibility is applied **after** the re-fetch and `Decide`, not beside
 admission at step 3, and this shape is deliberate. Admissibility judges
@@ -574,7 +586,10 @@ For each decision event, the re-fetch assembles the state
   s-git/maitred#171). The blocking edges connect the issues a delivery
   holds in place — never another delivery, since a row resolving to a
   pull request is read as absent (§forgejo/webhook/re-fetch,
-  s-git/maitred#211). Reading one relation alone leaves a path blind to
+  s-git/maitred#211), and never an issue in a repository the engine is
+  not admitted to, since a row whose repository pays the remit test and
+  fails it connects nothing (s-git/maitred#298). Reading one relation
+  alone leaves a path blind to
   what the other sees, and the predicate and the gate must decide on the
   same membership: an approval path that could see only the edges found a
   member's delivery connected to nothing, merged it through
@@ -605,13 +620,17 @@ For each decision event, the re-fetch assembles the state
   it is the case where
   a real relation goes unseen, so every drop — a skip, a refusal, a
   truncation — leaves a debug line naming the resolved repository and
-  number — identifiers only, never the body. A cross-repository
-  reference additionally pays
+  number — identifiers only, never the body. A cross-repository read
+  additionally pays
   the **remit** test every other cross-repository read pays
   (§forgejo/webhook/repository-roles): the engine's token must hold a
-  role in the named repository, or the reference connects nothing and a
+  role in the named repository, or the read connects nothing and a
   stranger's prose directs no privileged read; an unknown scope fails
-  the re-fetch rather than reading on. The repository name a reference
+  the re-fetch rather than reading on. The test is paid by either
+  relation alike — a reference's repository and a blocking-edge row's
+  repository answer to one rule, so which way found an issue never
+  decides whether the engine was allowed to look at it
+  (s-git/maitred#298). The repository name a reference
   resolved to carries one canonical identity — lowercased — matching
   the grammar's case-insensitive name test, the dedup key and the
   scope cache's case-insensitive lookup, so a mixed-case spelling of a

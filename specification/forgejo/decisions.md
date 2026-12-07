@@ -579,7 +579,14 @@ resolved through the forge's closing-keyword grammar, and the non-PR
 issues it blocks (its dependency rows, read cross-repo where the
 connected issue lives elsewhere) — the two relations that connect a
 delivery, read as one list (§forgejo/webhook/re-fetch); an issue's
-**blockers** are the issues that block it. The go-ahead label sits on
+**blockers** are the issues that block it. Both relations are admitted
+by the same test: a relation into a repository no maitred role names
+connects nothing and is read nowhere, so the gate takes neither a
+hold-off nor a permission from a repository the engine was never told
+to work in, whichever way found the issue; a repository whose scope or
+state cannot be read holds the merge off naming the failure — never a
+merge decided over a graph it could not read (§forgejo/webhook/
+repository-roles, s-git/maitred#298). The go-ahead label sits on
 the **work item** and is read from there alone: it authorises merging
 on its own — it does not authorise merging **past a blocker** — and
 the pull request delivering the work carries no seat: its own labels
