@@ -94,4 +94,13 @@ const (
 	// it moves work between tiers, so a task must never attach it to
 	// the object it works on.
 	LabelVIP = "vip"
+	// LabelApprovedForest is the forest reviewer's verdict that a
+	// forest may stand as written: attached to the forest's tracker,
+	// it holds the forest quiet — no further review is asked until
+	// something moves — and its absence is what owes the review
+	// (§forgejo/decisions/transition-table, s-git/maitred#301). The
+	// counterpart verdict, `unapproved-forest`, states what the
+	// reviewer found wrong; the engine reads only the absence of
+	// approval, since that is the whole eligibility test.
+	LabelApprovedForest = "approved-forest"
 )

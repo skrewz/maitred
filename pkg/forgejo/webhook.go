@@ -328,7 +328,7 @@ func (e *Engine) refetch(ev Event) (Event, State, error) {
 		if err != nil {
 			return ev, State{}, unreadInput("issue.state", err)
 		}
-		st := State{Issue: issue, DecomposerIdentity: e.cfg.DecomposerIdentity, EngineAccount: e.cfg.EngineAccount, ReviewLenses: e.cfg.Reviews}
+		st := State{Issue: issue, DecomposerIdentity: e.cfg.DecomposerIdentity, ForestReviewerIdentity: e.cfg.ForestReviewerIdentity, EngineAccount: e.cfg.EngineAccount, ReviewLenses: e.cfg.Reviews}
 		switch ev.Type {
 		case EventIssueOpened, EventIssueEdited, EventIssueLabelsChanged,
 			EventIssueCommented, EventReconcile:

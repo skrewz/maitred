@@ -23,6 +23,7 @@ org: example-org
 reconcile_interval: 15m
 decomposer_identity: decomposer
 implementer_identity: implementer
+forest_reviewer_identity: forest-reviewer
 engine_account: maitred-bot
 actions:
   implement:
@@ -56,6 +57,10 @@ actions:
   teardown-forest:
     prompt: "/forest-teardown {{.IssueURL}}"
     identity: decomposer
+    timeout: 1h
+  forest-review:
+    prompt: "/forest-review {{.IssueURL}}"
+    identity: forest-reviewer
     timeout: 1h
   sync:
     prompt: "/set-lander {{.IssueURL}}"
@@ -113,6 +118,9 @@ func TestLoadConfigFile(t *testing.T) {
 	}
 	if cfg.ImplementerIdentity != "implementer" {
 		t.Errorf("implementer_identity = %q, want %q", cfg.ImplementerIdentity, "implementer")
+	}
+	if cfg.ForestReviewerIdentity != "forest-reviewer" {
+		t.Errorf("forest_reviewer_identity = %q, want %q", cfg.ForestReviewerIdentity, "forest-reviewer")
 	}
 	if cfg.EngineAccount != "maitred-bot" {
 		t.Errorf("engine_account = %q, want %q", cfg.EngineAccount, "maitred-bot")
@@ -188,6 +196,23 @@ func TestLoadConfigImplementerIdentityAbsent(t *testing.T) {
 	}
 }
 
+// TestLoadConfigForestReviewerIdentityAbsent pins that the forest
+// reviewer identity is optional: with no key configured the config
+// loads, the identity is empty, and the forest-review row is inert
+// (§forgejo/config/forest-reviewer-identity, s-git/maitred#301).
+func TestLoadConfigForestReviewerIdentityAbsent(t *testing.T) {
+	dir := t.TempDir()
+	yaml := strings.Replace(validConfigYAML, "forest_reviewer_identity: forest-reviewer\n", "", 1)
+	path := writeConfig(t, dir, "forgejoeng.yaml", yaml)
+	cfg, err := LoadConfig(path)
+	if err != nil {
+		t.Fatalf("LoadConfig without forest_reviewer_identity: %v", err)
+	}
+	if cfg.ForestReviewerIdentity != "" {
+		t.Errorf("forest_reviewer_identity = %q, want empty", cfg.ForestReviewerIdentity)
+	}
+}
+
 // TestLoadConfigDecomposerIdentityAbsent pins that the decomposer
 // identity is optional: with no key configured the config loads and
 // the identity is empty (§forgejo/config/decomposer-identity,
@@ -234,6 +259,7 @@ func TestLoadConfigEngineAccountNamesOneAccountOnly(t *testing.T) {
 		was  string
 	}{
 		{"an actor's login", "implementer"},
+		{"the forest reviewer's login", "forest-reviewer"},
 		{"a review lens's login", "reviewer-security"},
 	}
 	for _, tt := range tests {
@@ -475,6 +501,14 @@ func TestLoadConfigDirectoryConflicts(t *testing.T) {
 			t.Fatalf("expected conflicting-implementer_identity error, got %v", err)
 		}
 	})
+	t.Run("conflicting forest_reviewer_identity", func(t *testing.T) {
+		dir := t.TempDir()
+		writeConfig(t, dir, "01-a.yaml", "org: example-org\nforest_reviewer_identity: one\n")
+		writeConfig(t, dir, "02-b.yaml", "forest_reviewer_identity: two\n")
+		if _, err := LoadConfig(dir); err == nil || !strings.Contains(err.Error(), "forest_reviewer_identity") {
+			t.Fatalf("expected conflicting-forest_reviewer_identity error, got %v", err)
+		}
+	})
 	t.Run("conflicting engine_account", func(t *testing.T) {
 		dir := t.TempDir()
 		writeConfig(t, dir, "01-a.yaml", "org: example-org\nengine_account: one\n")
@@ -694,7 +728,7 @@ func TestAllActions(t *testing.T) {
 	want := []Action{
 		ActionImplement, ActionReassess,
 		ActionFixFeedback, ActionMergeOrWait, ActionRebase,
-		ActionDecompose, ActionWrapUp, ActionTeardownForest, ActionSync,
+		ActionDecompose, ActionWrapUp, ActionTeardownForest, ActionForestReview, ActionSync,
 	}
 	if len(AllActions) != len(want) {
 		t.Fatalf("AllActions has %d entries, want %d", len(AllActions), len(want))
@@ -775,6 +809,7 @@ func TestShippedSampleConfigPromptsInvokeCannedPrompts(t *testing.T) {
 		ActionDecompose:      true,
 		ActionWrapUp:         true,
 		ActionTeardownForest: true,
+		ActionForestReview:   true,
 		ActionSync:           true,
 	}
 
@@ -792,6 +827,7 @@ func TestShippedSampleConfigPromptsInvokeCannedPrompts(t *testing.T) {
 		ActionDecompose:      "issue-decomposer",
 		ActionWrapUp:         "issue-wrapper",
 		ActionTeardownForest: "forest-teardown",
+		ActionForestReview:   "forest-review",
 		ActionSync:           "set-lander",
 	}
 
@@ -961,6 +997,9 @@ func TestReviewLensIdentityIsNoActorLogin(t *testing.T) {
 		}},
 		{"decomposer_identity declares it", func(y string) string {
 			return withoutReviews(rename(y, "decomposer_identity", "decomposer")) + lensNaming("solo-actor")
+		}},
+		{"forest_reviewer_identity declares it", func(y string) string {
+			return withoutReviews(rename(y, "forest_reviewer_identity", "forest-reviewer")) + lensNaming("solo-actor")
 		}},
 	}
 	for _, tc := range cases {

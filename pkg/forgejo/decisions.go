@@ -58,6 +58,14 @@ const (
 	// timestamp, need be involved (§forgejo/reconciliation/the-state-is-the-watermark,
 	// s-git/maitred#259).
 	ActionTeardownForest Action = "teardown-forest"
+	// ActionForestReview asks a forest's tracker whether its curation
+	// stands approved: the row dispatches while the tracker carries no
+	// `approved-forest`, whichever way its root stands, and is paced
+	// like the other issue-path rows — state-governed, so a review
+	// that went nowhere re-fires at the re-fire bound's pace and a
+	// forest is reviewed once per interval until the verdict lands
+	// (§forgejo/decisions/transition-table, s-git/maitred#301).
+	ActionForestReview Action = "forest-review"
 )
 
 // The Forgejo review states the decision function reacts to
@@ -224,6 +232,16 @@ type State struct {
 	// (§forgejo/decisions/loop-prevention, s-git/maitred#147). When
 	// empty the guard is inert, like the ownership gate above.
 	DecomposerIdentity string
+	// ForestReviewerIdentity is the configured login of the identity
+	// that reviews forests (§forgejo/config/forest-reviewer-identity).
+	// Like the identities beside it it is a declared configuration
+	// input the engine passes verbatim from its config, not fetched
+	// state. The forest-review row dispatches under it and names it,
+	// and an event whose sender is this login holds off so the
+	// reviewer is never re-asked by its own activity; when empty the
+	// row is inert with a reason saying so — the engine never guesses
+	// a login (s-git/maitred#301).
+	ForestReviewerIdentity string
 	// ReviewLenses is the configured ordered list of review lenses
 	// (§forgejo/config/review-lenses). Like ImplementerIdentity it is
 	// a declared configuration input the engine passes verbatim from
@@ -617,9 +635,16 @@ func decideIssueReconcile(e Event, s State, w *Watermark) Decision {
 			// The curation row's hold-off is not a veto over the rest of
 			// the tracker's rows: where the forest has nothing left to
 			// curate and the tracker is fully unblocked, the close the
-			// gate deferred lands this sweep. Where neither row is ready,
-			// the curation row's reason is the one worth logging — it
-			// names what the forest is waiting on.
+			// gate deferred lands this sweep. Where the curation row is
+			// quiet and the tracker carries no `approved-forest`, the
+			// forest-review row asks next: a forest stands unread by a
+			// reviewer until its verdict lands, whatever else its state
+			// (s-git/maitred#301). Where none of the three rows is
+			// ready, the curation row's reason is the one worth logging
+			// — it names what the forest is waiting on.
+			if review, owed := readyAtRow(ActionForestReview, e, s); owed {
+				return dispatchOnDeclaredDigest(ActionForestReview, w, e, s, review)
+			}
 			if closed, ok := readyAtRow(ActionWrapUp, e, s); ok {
 				return dispatchOnDeclaredDigest(ActionWrapUp, w, e, s, closed)
 			}
@@ -751,6 +776,23 @@ func decideIssueActivity(e Event, s State, w *Watermark) Decision {
 				"issue.comments", "event.sender")
 		}
 		return decideDecompose(e, issue, s, w)
+	}
+	// An open tracker's other activity — an edit, a label change —
+	// asks the forest-review row on the event path, where the sweep is
+	// not waiting an interval away: the same predicate and the same
+	// digest the sweep's tracker row answers with, the reviewer's own
+	// activity held off by the authorship guard inside the predicate
+	// (§forgejo/decisions/transition-table, s-git/maitred#301). A
+	// tracker that also claims the `sync` kind is a conflict the sweep
+	// holds off before any row of its labels, and the comment carrier
+	// above is no such row's fall-through: what arrives here is an
+	// ordinary tracker's edit or relabel.
+	if issue != nil && issue.State == "open" && isTracker(issue) && !hasLabel(issue, LabelSync) {
+		d, owed := readyAtRow(ActionForestReview, e, s)
+		if owed {
+			return dispatchOnDeclaredDigest(ActionForestReview, w, e, s, d)
+		}
+		return d
 	}
 	d, ready := readyAtRow(ActionReassess, e, s)
 	if !ready {
@@ -2184,6 +2226,7 @@ var (
 		ActionDecompose:      true,
 		ActionWrapUp:         true,
 		ActionTeardownForest: true,
+		ActionForestReview:   true,
 		ActionSync:           true,
 	}
 )

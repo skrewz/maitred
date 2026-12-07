@@ -289,6 +289,7 @@ func TestActionNames(t *testing.T) {
 		ActionDecompose:      "decompose",
 		ActionWrapUp:         "wrap-up",
 		ActionTeardownForest: "teardown-forest",
+		ActionForestReview:   "forest-review",
 		ActionSync:           "sync",
 	}
 	for action, name := range want {
@@ -4869,14 +4870,17 @@ func TestDecide_DecomposeDigestGate_TrackerComment(t *testing.T) {
 
 	t.Run("an edit on a tracker is no carrier's row", func(t *testing.T) {
 		// Immediacy belongs to the comment: the forest's carriers answer
-		// the gate, and every other tracker row holds the label's
-		// hold-off it has always held (§forgejo/decisions/transition-table).
+		// the gate. An edit asks the forest-review row instead of the
+		// carrier's — and with no reviewer identity declared that row is
+		// inert, its hold-off naming the undeclared key rather than
+		// dispatching under a guessed login
+		// (§forgejo/decisions/transition-table, s-git/maitred#301).
 		d := Decide(issueEvent(EventIssueEdited), commented(trackerIssue(), digestGateObservation("comment")), nil)
 		if !d.HoldOff() {
-			t.Fatalf("decision = %+v, want the outcome label's hold-off an edit still earns", d)
+			t.Fatalf("decision = %+v, want the inert review row's hold-off an edit still earns", d)
 		}
-		if !strings.Contains(d.Reason, "never a reassess candidate") {
-			t.Errorf("reason = %q, want the label hold-off the edit has always left", d.Reason)
+		if !strings.Contains(d.Reason, "forest reviewer identity") {
+			t.Errorf("reason = %q, want the inert row to name the undeclared identity", d.Reason)
 		}
 	})
 
@@ -4991,4 +4995,149 @@ func TestDecide_TriggerReviewSuppressionNamesTheDigest(t *testing.T) {
 	if !strings.Contains(d.Reason, "inputs unchanged at digest ") {
 		t.Errorf("hold-off = %q, want the suppressed lens to quote the digest the request arrived at", d.Reason)
 	}
+}
+
+// approvedTracker adds the reviewer's verdict label to an issue — the
+// stable state §forgejo/decisions/transition-table holds quiet until
+// something moves (s-git/maitred#301).
+func approvedTracker(issue *Issue) *Issue {
+	issue.Labels = append(issue.Labels, LabelApprovedForest)
+	return issue
+}
+
+// TestDecide_ForestReviewRows: a forest whose tracker carries no
+// approved-forest is owed a forest review — its root open or closed,
+// the row arriving from the sweep or from an event — and the dispatch
+// names the review and the identity it goes out under. Once the verdict
+// label stands the forest is quiet, and it is owed again when its
+// tracker is touched into standing unapproved; a config that declares no
+// reviewer identity leaves the row inert, naming that absence rather
+// than guessing a login (s-git/maitred#301).
+func TestDecide_ForestReviewRows(t *testing.T) {
+	quietCommissionedTracker := func() State {
+		st := commissionedTrackerFixture()
+		st.ForestGate = digestGateObservation()
+		st.ForestReviewerIdentity = "woodward"
+		return st
+	}
+
+	t.Run("the sweep's unapproved commissioned tracker is owed a review", func(t *testing.T) {
+		d := Decide(issueEvent(EventReconcile), quietCommissionedTracker(), nil)
+		if d.Action != ActionForestReview {
+			t.Fatalf("decision = %+v, want the forest review a quiet unapproved tracker is owed", d)
+		}
+		if !strings.Contains(d.Reason, LabelApprovedForest) || !strings.Contains(d.Reason, "woodward") {
+			t.Errorf("reason = %q, want it to name the missing verdict and the identity dispatched under", d.Reason)
+		}
+	})
+
+	t.Run("an uncommissioned forest is reviewed while its root stands open", func(t *testing.T) {
+		st := commissionedTrackerFixture()
+		st.Blockers = []Issue{
+			{Number: 3, State: "open", Repository: "o/r", Labels: []string{LabelIdeation}},
+			{Number: 4, State: "open", Repository: "o/r"},
+		}
+		st.ForestReviewerIdentity = "woodward"
+		d := Decide(issueEvent(EventReconcile), st, nil)
+		if d.Action != ActionForestReview {
+			t.Fatalf("decision = %+v, want the review owed whatever the root's own state", d)
+		}
+	})
+
+	t.Run("an unapproved tracker ready for wrap-up is reviewed before it closes", func(t *testing.T) {
+		st := landedForestFixture()
+		st.ForestGate = digestGateObservation()
+		st.ForestReviewerIdentity = "woodward"
+		d := Decide(issueEvent(EventReconcile), st, nil)
+		if d.Action != ActionForestReview {
+			t.Fatalf("decision = %+v, want the review row to ask before the close of a forest never reviewed", d)
+		}
+	})
+
+	t.Run("an approved tracker dispatches no review at all", func(t *testing.T) {
+		st := quietCommissionedTracker()
+		approvedTracker(st.Issue)
+		d := Decide(issueEvent(EventReconcile), st, nil)
+		if !d.HoldOff() {
+			t.Fatalf("decision = %+v, want the stable state an approved forest holds", d)
+		}
+		if d.Action == ActionForestReview {
+			t.Errorf("decision = %+v, want no forest review of an approved forest", d)
+		}
+	})
+
+	t.Run("a tracker touched after approval is owed a review again", func(t *testing.T) {
+		st := quietCommissionedTracker()
+		approvedTracker(st.Issue)
+		if d := Decide(issueEvent(EventReconcile), st, nil); !d.HoldOff() {
+			t.Fatalf("decision = %+v, want the hold-off the verdict label earns", d)
+		}
+		// The decomposer's next curation clears the verdict with its
+		// update: the systematic test is the label's absence
+		// (s-git/maitred#301).
+		st.Issue = trackerIssue()
+		st.ForestGate = digestGateObservation()
+		st.ForestReviewerIdentity = "woodward"
+		d := Decide(issueEvent(EventReconcile), st, nil)
+		if d.Action != ActionForestReview {
+			t.Fatalf("decision = %+v, want the review owed again once the tracker stands unapproved", d)
+		}
+	})
+
+	t.Run("a label change asks the row event-driven", func(t *testing.T) {
+		d := Decide(issueEvent(EventIssueLabelsChanged), quietCommissionedTracker(), nil)
+		if d.Action != ActionForestReview {
+			t.Fatalf("decision = %+v, want the same row and answer the sweep gives", d)
+		}
+	})
+
+	t.Run("the reviewer's own activity dispatches nothing", func(t *testing.T) {
+		// The guard that keeps the reviewer from re-asking itself: an
+		// event authored under the declared login holds off naming the
+		// authorship, the sweep staying the recovery
+		// (§forgejo/decisions/loop-prevention, s-git/maitred#301).
+		d := Decide(issueEventBy(EventIssueLabelsChanged, "woodward"), quietCommissionedTracker(), nil)
+		if d.Dispatched {
+			t.Fatalf("decision = %+v, want the authorship hold-off", d)
+		}
+		if !strings.Contains(d.Reason, "woodward") {
+			t.Errorf("reason = %q, want it to name the author the guard held off", d.Reason)
+		}
+	})
+
+	t.Run("a comment on the tracker stays the carrier's row", func(t *testing.T) {
+		// Division of labour: the comment wakes curation on the carrier
+		// row; the review this tracker is owed arrives with the sweep
+		// (s-git/maitred#301).
+		st := quietCommissionedTracker()
+		st.DecomposerIdentity = "decomposer"
+		d := Decide(issueEventBy(EventIssueCommented, "alice"), st, nil)
+		if d.Dispatched {
+			t.Fatalf("decision = %+v, want the carrier row's unchanged-digest hold-off", d)
+		}
+	})
+
+	t.Run("no declared reviewer identity leaves the row inert", func(t *testing.T) {
+		st := quietCommissionedTracker()
+		st.ForestReviewerIdentity = ""
+		if d := Decide(issueEvent(EventReconcile), st, nil); d.Dispatched {
+			t.Fatalf("decision = %+v, want the inert row of an undeclared identity", d)
+		}
+		d := Decide(issueEvent(EventIssueLabelsChanged), st, nil)
+		if d.Dispatched {
+			t.Fatalf("decision = %+v, want the inert row of an undeclared identity", d)
+		}
+		if !strings.Contains(d.Reason, "forest reviewer identity") {
+			t.Errorf("reason = %q, want it to say the identity is undeclared", d.Reason)
+		}
+	})
+
+	t.Run("the re-fire at an unchanged digest keeps asking until the verdict lands", func(t *testing.T) {
+		st := quietCommissionedTracker()
+		rev := digestFor(ActionForestReview, Event{}, st)
+		d := Decide(issueEvent(EventReconcile), st, &Watermark{Action: string(ActionForestReview), Revision: rev})
+		if d.Action != ActionForestReview || !d.StateGoverned {
+			t.Fatalf("decision = %+v, want the state-governed re-fire: a review that went nowhere leaves the tracker exactly as it was", d)
+		}
+	})
 }

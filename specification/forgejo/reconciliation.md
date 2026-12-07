@@ -405,6 +405,7 @@ row to land (§forgejo/decisions/merge-gate,
 | `rebase` | the pull request is open and not mergeable | a rebase that landed moved the head, which is in the digest; a head a dead rebase left unmoved is the same state that asked for it |
 | `implement`, `reassess` | the issue is open, unblocked and awaiting its delivery, or edited or commented on since (§forgejo/decisions/actions) | an attempt that died before opening a pull request left every fact the fold states as it found it (§forgejo/reconciliation/the-state-is-the-watermark) |
 | `decompose`, `wrap-up`, `teardown-forest` | the forest's or the tracker's state the row names — for `decompose`, with its **digest gate** asked first (§forgejo/decisions/actionable-state-digest) | a run that died left those facts as it found them, and the gate is a suppression of its own, asked before the watermark and stated among these inputs when armed (§forgejo/state/forest-digest) |
+| `forest-review` | the tracker is open and carries no `approved-forest`, under a declared forest reviewer identity (§forgejo/decisions/transition-table, s-git/maitred#301) | the tracker's labels are the whole of the fold, and a review's own run moves none of them until it attaches its verdict — a review that died left the tracker exactly as it was, and the forest is owed the ask again |
 
 The `merge-or-wait` row and the fan-out re-fire for the reason a
 `teardown-forest` row does: the state that asks for them is one no
@@ -549,9 +550,16 @@ both reserved labels already states holds: decompose wins. That costs a
 forest on the verge of closing one sweep, never more than one — the
 dispatch refreshes the forest's stored digest, so the next sweep finds
 nothing moved, the gate holds the curation row off and the close lands;
-a close cannot be starved (s-git/maitred#279). For `wrap-up` the
-sweep stays the only row that fires it — an `outcome` tracker's activity
-on the event path is a hold-off naming the label — and the **unblock
+a close cannot be starved (s-git/maitred#279). Where the gate holds the
+curation row off, the tracker's row asks `forest-review` before it asks
+`wrap-up`: a forest whose tracker carries no `approved-forest` is owed a
+review, and one no reviewer has read is not wrapped up unread — when
+the verdict label lands the review row falls silent and the close the
+review deferred lands, one owed row at a time (s-git/maitred#301). For
+`wrap-up` the sweep stays the only row that fires it — an `outcome` tracker's activity
+on the event path is a hold-off naming the label, save the
+`forest-review` an edit or label change of an open unapproved tracker
+asks (s-git/maitred#301) — and the **unblock
 cascade** dispatches it too when it newly unblocks a tracker
 (§forgejo/decisions/unblock-cascade). A cascade leg applies the ordinary
 comparison for its own key, over the issue and the blocker rows it reads

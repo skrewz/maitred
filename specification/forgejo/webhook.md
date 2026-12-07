@@ -221,7 +221,7 @@ name appears in the engine or its config:
 | role | topic | grants admissibility to |
 |---|---|---|
 | work-item source | `maitred-enabled` | `implement`, `reassess`, `review` (the lens fan-out, §forgejo/decisions/review-lenses), `rebase`, `fix-feedback`, `merge-or-wait` |
-| outcomes source | `maitred-outcomes-repo` | `decompose`, `wrap-up`, `teardown-forest`, `sync` |
+| outcomes source | `maitred-outcomes-repo` | `decompose`, `wrap-up`, `teardown-forest`, `forest-review`, `sync` |
 
 One organisation listing feeds every repository's roles
 (§forgejo/webhook/the-scope-cache, §forgejo/reconciliation/the-sweep); a
