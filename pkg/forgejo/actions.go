@@ -1209,11 +1209,8 @@ func teardownForestReady(e Event, s State) (Decision, readyAnswer) {
 // docstring is the gate's one statement: the read is owed of a
 // forest, so a tracker gated by no `ideation` root tracks no forest
 // and owes no read — its rows answer as they did before
-// (s-git/maitred#279) — while a root carrying the `teardown-forest`
-// order decides this tracker's row like any other root, the order
-// being a modifier of the root's own row and nothing else
-// (§forgejo/decisions/forest-teardown). The row asks the labels, the
-// gate and the one declaration beside them
+// (s-git/maitred#279, §forgejo/decisions/forest-teardown). The row
+// asks the labels, the gate and the one declaration beside them
 // (§forgejo/reconciliation/rows-that-re-fire-at-a-digest-they-cannot-move).
 // With no forest reviewer identity declared the row is inert, its
 // hold-off naming the undeclared key (§forgejo/config/forest-reviewer-identity).
