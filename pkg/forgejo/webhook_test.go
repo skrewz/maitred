@@ -2637,13 +2637,16 @@ func TestHandler_IssueClosed_CascadeWrapUpWatermarkHolds(t *testing.T) {
 // §forgejo/decisions/transition-table, s-git/maitred#301).
 func TestHandler_IssueClosed_CascadeWrapUpWaitsForTheForestReview(t *testing.T) {
 	eng, api, q, _ := newTestEngine(t)
-	eng.cfg.ForestReviewerIdentity = "woodward"
+	eng.cfg.ForestReviewerIdentity = "forest-reviewer"
 	h := NewHandler(eng, "s3cret", nil)
 	api.repos = append(api.repos, testRepoOutcomes("o/outcomes"))
 	api.issues[7] = testIssue(7, "closed")
 	api.issues[10] = trackerFixtureCrossRepo("o/outcomes")
 	api.blocks[7] = []Issue{*api.issues[10]}
-	api.deps[10] = []Issue{*testIssue(7, "closed")}
+	root := testIssue(5, "closed")
+	root.Labels = []string{LabelIdeation}
+	api.issues[5] = root
+	api.deps[10] = []Issue{*root, *testIssue(7, "closed")}
 
 	rec := serve(t, h, signedRequest(t, "s3cret", "issues", "closed", issuePayload("o/r", 7, "closed")))
 	if rec.Code != http.StatusNoContent {

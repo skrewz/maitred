@@ -1955,6 +1955,7 @@ func TestCascadeActionFitsState(t *testing.T) {
 		name       string
 		action     Action
 		issue      *Issue
+		blockers   []Issue
 		reviewer   string
 		wantOK     bool
 		wantReason string
@@ -2005,7 +2006,8 @@ func TestCascadeActionFitsState(t *testing.T) {
 			name:     "wrap-up fits the tracker whose forest stands approved",
 			action:   ActionWrapUp,
 			issue:    approvedTracker(&Issue{Number: 2, State: "open", Repository: "o/r", Labels: []string{LabelOutcome}}),
-			reviewer: "woodward",
+			blockers: closedRootBlockers(),
+			reviewer: "forest-reviewer",
 			wantOK:   true,
 		},
 		{
@@ -2016,22 +2018,35 @@ func TestCascadeActionFitsState(t *testing.T) {
 			name:       "wrap-up holds off behind the review an unapproved tracker owes",
 			action:     ActionWrapUp,
 			issue:      &Issue{Number: 2, State: "open", Repository: "o/r", Labels: []string{LabelOutcome}},
-			reviewer:   "woodward",
+			blockers:   closedRootBlockers(),
+			reviewer:   "forest-reviewer",
 			wantReason: "wrap-up holds off: issue.labels — issue 2 is an open outcome tracker whose forest carries no approved-forest: the forest-review row asks before the close, and the sweep is where it asks",
+		},
+		{
+			// A tracker gated by no root is no forest's tracker: the read
+			// is owed of a forest alone, and this close lands as it did
+			// before (s-git/maitred#279).
+			name:     "wrap-up fits the tracker gated by no root",
+			action:   ActionWrapUp,
+			issue:    &Issue{Number: 2, State: "open", Repository: "o/r", Labels: []string{LabelOutcome}},
+			blockers: []Issue{{Number: 4, State: "closed", Repository: "o/r"}},
+			reviewer: "forest-reviewer",
+			wantOK:   true,
 		},
 		{
 			// With no reviewer declared the review row is inert, so the
 			// close this leg lands is no starved (§forgejo/config/
 			// forest-reviewer-identity, s-git/maitred#301).
-			name:   "wrap-up lands an unapproved tracker no deployment can review",
-			action: ActionWrapUp,
-			issue:  &Issue{Number: 2, State: "open", Repository: "o/r", Labels: []string{LabelOutcome}},
-			wantOK: true,
+			name:     "wrap-up lands an unapproved tracker no deployment can review",
+			action:   ActionWrapUp,
+			issue:    &Issue{Number: 2, State: "open", Repository: "o/r", Labels: []string{LabelOutcome}},
+			blockers: closedRootBlockers(),
+			wantOK:   true,
 		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			d, ok := cascadeActionFitsState(tt.action, tt.issue, tt.reviewer)
+			d, ok := cascadeActionFitsState(tt.action, State{Issue: tt.issue, Blockers: tt.blockers, ForestReviewerIdentity: tt.reviewer})
 			if ok != tt.wantOK {
 				t.Fatalf("fitsState = %v (reason %q), want %v", ok, d.Reason, tt.wantOK)
 			}
@@ -4565,6 +4580,14 @@ func landedForestFixture() State {
 	}
 }
 
+// closedRootBlockers are the blocker rows of a commissioned forest:
+// gated by its root, the forest's read owed of the tracker it gates
+// (§forgejo/decisions/transition-table, s-git/maitred#279,
+// s-git/maitred#301).
+func closedRootBlockers() []Issue {
+	return []Issue{{Number: 3, State: "closed", Repository: "o/r", Labels: []string{LabelIdeation}}}
+}
+
 // TestDecide_DecomposeDigestGate_SweepTracker: the commissioned
 // tracker's row consults the same gate — one forest, one answer
 // (§forgejo/reconciliation/the-state-is-the-watermark, s-git/maitred#209).
@@ -5051,7 +5074,7 @@ func TestDecide_ForestReviewRows(t *testing.T) {
 	quietCommissionedTracker := func() State {
 		st := commissionedTrackerFixture()
 		st.ForestGate = digestGateObservation()
-		st.ForestReviewerIdentity = "woodward"
+		st.ForestReviewerIdentity = "forest-reviewer"
 		return st
 	}
 
@@ -5060,7 +5083,7 @@ func TestDecide_ForestReviewRows(t *testing.T) {
 		if d.Action != ActionForestReview {
 			t.Fatalf("decision = %+v, want the forest review a quiet unapproved tracker is owed", d)
 		}
-		if !strings.Contains(d.Reason, LabelApprovedForest) || !strings.Contains(d.Reason, "woodward") {
+		if !strings.Contains(d.Reason, LabelApprovedForest) || !strings.Contains(d.Reason, "forest-reviewer") {
 			t.Errorf("reason = %q, want it to name the missing verdict and the identity dispatched under", d.Reason)
 		}
 	})
@@ -5071,7 +5094,7 @@ func TestDecide_ForestReviewRows(t *testing.T) {
 			{Number: 3, State: "open", Repository: "o/r", Labels: []string{LabelIdeation}},
 			{Number: 4, State: "open", Repository: "o/r"},
 		}
-		st.ForestReviewerIdentity = "woodward"
+		st.ForestReviewerIdentity = "forest-reviewer"
 		d := Decide(issueEvent(EventReconcile), st, nil)
 		if d.Action != ActionForestReview {
 			t.Fatalf("decision = %+v, want the review owed whatever the root's own state", d)
@@ -5081,7 +5104,7 @@ func TestDecide_ForestReviewRows(t *testing.T) {
 	t.Run("an unapproved tracker ready for wrap-up is reviewed before it closes", func(t *testing.T) {
 		st := landedForestFixture()
 		st.ForestGate = digestGateObservation()
-		st.ForestReviewerIdentity = "woodward"
+		st.ForestReviewerIdentity = "forest-reviewer"
 		d := Decide(issueEvent(EventReconcile), st, nil)
 		if d.Action != ActionForestReview {
 			t.Fatalf("decision = %+v, want the review row to ask before the close of a forest never reviewed", d)
@@ -5094,12 +5117,39 @@ func TestDecide_ForestReviewRows(t *testing.T) {
 		if d := Decide(issueEvent(EventReconcile), st, nil); d.Action == ActionForestReview || !d.HoldOff() {
 			t.Fatalf("decision = %+v, want the stable state an approved forest holds", d)
 		}
-		// The same tracker, touched into standing unapproved: the label
-		// leaves and the forest is owed the read again
-		// (s-git/maitred#301).
-		st.Issue.Labels = labelsWithout(st.Issue.Labels, LabelApprovedForest)
-		if d := Decide(issueEvent(EventReconcile), st, nil); d.Action != ActionForestReview {
+		// A tracker standing unapproved is owed the read again —
+		// the fixture before the verdict is that state, and the sweep
+		// asked it from eight lines above (s-git/maitred#301).
+		if d := Decide(issueEvent(EventReconcile), quietCommissionedTracker(), nil); d.Action != ActionForestReview {
 			t.Fatalf("decision = %+v, want the review owed again once the tracker stands unapproved", d)
+		}
+	})
+
+	t.Run("the sweep's close lands with the verdict", func(t *testing.T) {
+		// The same fully unblocked tracker standing under the verdict
+		// asks wrap-up: the close the review deferred is pinned by the
+		// same row that fell silent (s-git/maitred#301).
+		st := landedForestFixture()
+		approvedTracker(st.Issue)
+		st.ForestReviewerIdentity = "forest-reviewer"
+		if d := Decide(issueEvent(EventReconcile), st, nil); d.Action != ActionWrapUp {
+			t.Fatalf("decision = %+v, want the deferred close to land with the verdict", d)
+		}
+	})
+
+	t.Run("a tracker gated by no root owes no read and closes as before", func(t *testing.T) {
+		// The read is owed of a forest, and a tracker gated by no root
+		// tracks none: the close #279 guarantees lands where it always
+		// landed, and a relabel there asks the rows beside it, not the
+		// review (s-git/maitred#279, s-git/maitred#301).
+		st := landedForestFixture()
+		st.Blockers = nil
+		st.ForestReviewerIdentity = "forest-reviewer"
+		if d := Decide(issueEvent(EventReconcile), st, nil); d.Action != ActionWrapUp {
+			t.Fatalf("decision = %+v, want the close a rootless tracker's sweep always landed", d)
+		}
+		if d := Decide(issueEvent(EventIssueLabelsChanged), st, nil); d.Dispatched {
+			t.Fatalf("decision = %+v, want the rootless tracker's relabel answered by the rows beside it", d)
 		}
 	})
 
@@ -5133,17 +5183,4 @@ func TestDecide_ForestReviewRows(t *testing.T) {
 			t.Fatalf("decision = %+v, want the state-governed re-fire: a review that went nowhere leaves the tracker exactly as it was", d)
 		}
 	})
-}
-
-// labelsWithout is a label set with one label lifted — the touch that
-// returns an approved tracker to standing unapproved
-// (§forgejo/decisions/transition-table, s-git/maitred#301).
-func labelsWithout(labels []string, label string) []string {
-	kept := make([]string, 0, len(labels))
-	for _, have := range labels {
-		if have != label {
-			kept = append(kept, have)
-		}
-	}
-	return kept
 }
