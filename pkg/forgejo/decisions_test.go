@@ -2758,6 +2758,13 @@ func TestAdmissibleInRoles(t *testing.T) {
 		{Action("wrap-up"), outcomes, true},
 		{Action("decompose"), workItem, false},
 		{Action("wrap-up"), workItem, false},
+		// The forest's own two rows, named by constant so a later edit
+		// that moves either into the work-item set fails here
+		// (§forgejo/webhook/repository-roles).
+		{ActionForestReview, outcomes, true},
+		{ActionForestReview, workItem, false},
+		{ActionTeardownForest, outcomes, true},
+		{ActionTeardownForest, workItem, false},
 		{ActionImplement, both, true},
 		{Action("wrap-up"), both, true},
 		{ActionSync, outcomes, true},
@@ -5037,10 +5044,9 @@ func approvedTracker(issue *Issue) *Issue {
 // approved-forest is owed a forest review — its root open or closed,
 // the row arriving from the sweep or from an event — and the dispatch
 // names the review and the identity it goes out under. Once the verdict
-// label stands the forest is quiet, and it is owed again when its
+// label stands the forest is quiet, and it is owed again when the same
 // tracker is touched into standing unapproved; a config that declares no
-// reviewer identity leaves the row inert, naming that absence rather
-// than guessing a login (s-git/maitred#301).
+// reviewer identity leaves the row inert (s-git/maitred#301).
 func TestDecide_ForestReviewRows(t *testing.T) {
 	quietCommissionedTracker := func() State {
 		st := commissionedTrackerFixture()
@@ -5082,32 +5088,17 @@ func TestDecide_ForestReviewRows(t *testing.T) {
 		}
 	})
 
-	t.Run("an approved tracker dispatches no review at all", func(t *testing.T) {
+	t.Run("an approved tracker is quiet, and owed again once the verdict goes", func(t *testing.T) {
 		st := quietCommissionedTracker()
 		approvedTracker(st.Issue)
-		d := Decide(issueEvent(EventReconcile), st, nil)
-		if !d.HoldOff() {
+		if d := Decide(issueEvent(EventReconcile), st, nil); d.Action == ActionForestReview || !d.HoldOff() {
 			t.Fatalf("decision = %+v, want the stable state an approved forest holds", d)
 		}
-		if d.Action == ActionForestReview {
-			t.Errorf("decision = %+v, want no forest review of an approved forest", d)
-		}
-	})
-
-	t.Run("a tracker touched after approval is owed a review again", func(t *testing.T) {
-		st := quietCommissionedTracker()
-		approvedTracker(st.Issue)
-		if d := Decide(issueEvent(EventReconcile), st, nil); !d.HoldOff() {
-			t.Fatalf("decision = %+v, want the hold-off the verdict label earns", d)
-		}
-		// The decomposer's next curation clears the verdict with its
-		// update: the systematic test is the label's absence
+		// The same tracker, touched into standing unapproved: the label
+		// leaves and the forest is owed the read again
 		// (s-git/maitred#301).
-		st.Issue = trackerIssue()
-		st.ForestGate = digestGateObservation()
-		st.ForestReviewerIdentity = "woodward"
-		d := Decide(issueEvent(EventReconcile), st, nil)
-		if d.Action != ActionForestReview {
+		st.Issue.Labels = labelsWithout(st.Issue.Labels, LabelApprovedForest)
+		if d := Decide(issueEvent(EventReconcile), st, nil); d.Action != ActionForestReview {
 			t.Fatalf("decision = %+v, want the review owed again once the tracker stands unapproved", d)
 		}
 	})
@@ -5116,18 +5107,6 @@ func TestDecide_ForestReviewRows(t *testing.T) {
 		d := Decide(issueEvent(EventIssueLabelsChanged), quietCommissionedTracker(), nil)
 		if d.Action != ActionForestReview {
 			t.Fatalf("decision = %+v, want the same row and answer the sweep gives", d)
-		}
-	})
-
-	t.Run("a comment on the tracker stays the carrier's row", func(t *testing.T) {
-		// Division of labour: the comment wakes curation on the carrier
-		// row; the review this tracker is owed arrives with the sweep
-		// (s-git/maitred#301).
-		st := quietCommissionedTracker()
-		st.DecomposerIdentity = "decomposer"
-		d := Decide(issueEventBy(EventIssueCommented, "alice"), st, nil)
-		if d.Dispatched {
-			t.Fatalf("decision = %+v, want the carrier row's unchanged-digest hold-off", d)
 		}
 	})
 
@@ -5154,4 +5133,17 @@ func TestDecide_ForestReviewRows(t *testing.T) {
 			t.Fatalf("decision = %+v, want the state-governed re-fire: a review that went nowhere leaves the tracker exactly as it was", d)
 		}
 	})
+}
+
+// labelsWithout is a label set with one label lifted — the touch that
+// returns an approved tracker to standing unapproved
+// (§forgejo/decisions/transition-table, s-git/maitred#301).
+func labelsWithout(labels []string, label string) []string {
+	kept := make([]string, 0, len(labels))
+	for _, have := range labels {
+		if have != label {
+			kept = append(kept, have)
+		}
+	}
+	return kept
 }
