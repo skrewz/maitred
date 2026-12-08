@@ -228,8 +228,8 @@ One organisation listing feeds every repository's roles
 repository may hold both roles or neither.
 
 Three distinct rules consult the roles. Roles decide which repositories
-the engine **acts on**; they were never meant to decide which
-repositories the graph may be **read through**:
+the engine **acts on**; only Gathering below decides which repositories
+the graph may be **read through**:
 
 - **Admission** — whether a delivery may be considered at all: the
   repository of its object holds at least one role
@@ -283,9 +283,8 @@ repositories the graph may be **read through**:
   hold-off follows from an object the engine was never told to work in,
   and a repository whose scope cannot be established fails the read — a
   hold-off naming the failure, never a merge. The rule widens nothing:
-  a repository the roles exclude is unread, not admitted, and this holds
-  whatever else the graph does — the cascade reads the graph through the
-  roles of whatever it acts on, per Admission above.
+  a repository the roles exclude is unread, not admitted, per Admission
+  above.
 
 Admissibility is applied **after** the re-fetch and `Decide`, not beside
 admission at step 3, and this shape is deliberate. Admissibility judges
@@ -586,10 +585,7 @@ For each decision event, the re-fetch assembles the state
   s-git/maitred#171). The blocking edges connect the issues a delivery
   holds in place — never another delivery, since a row resolving to a
   pull request is read as absent (§forgejo/webhook/re-fetch,
-  s-git/maitred#211), and never an issue in a repository the engine is
-  not admitted to, since a row whose repository pays the remit test and
-  fails it connects nothing (s-git/maitred#298). Reading one relation
-  alone leaves a path blind to
+  s-git/maitred#211). Reading one relation alone leaves a path blind to
   what the other sees, and the predicate and the gate must decide on the
   same membership: an approval path that could see only the edges found a
   member's delivery connected to nothing, merged it through
