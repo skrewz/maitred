@@ -661,31 +661,26 @@ func (e *Engine) refreshForestDigest(st State) {
 // dangling reference — a deleted issue, a mistyped number, an
 // illustrative one in prose, a repository the token cannot see — is
 // skipped like a reference naming a pull request, and only a genuine
-// read failure holds the re-fetch off. A reference into a repository
-// other than the pull request's pays the same admission test every
-// other cross-repository read pays (§forgejo/webhook/repository-roles):
-// outside the engine's remit it connects nothing, and an unknown scope
-// fails the re-fetch. A reference whose repository names a path segment
-// is refused before any URL is built, and the reads this loop makes
-// are capped (maxAutoCloseRefs), charged beside the paid read they
-// bound: a reference that costs no read — deduped against an edge
-// row, refused as a path segment, turned away by the remit test —
-// spends none of the budget and cannot truncate the read, and neither
-// does a row the edge hop turns away, screened before its blockers are
-// read. A body that asks for more reads than the cap pays cannot have
-// its relations read completely, and a partial answer presented as a
-// complete one is the fail-open #180 exists to close: the re-fetch
-// fails — a hold-off naming the failure, never a merge. The grammar
-// itself stays uncapped, a faithful mirror for the predicate's pure
-// in-memory read, and the cap prices this loop alone: the blocking-edge
-// hop above it costs one read per row the delivery states, bounded by
-// that graph rather than this charge; the outcomes walk screens that
-// listing before reading a row of it
-// (§forgejo/observability/the-warnings-a-forest-carries). Every drop — a
-// skip, a refusal, the cap's overflow — leaves a debug line naming the
+// read failure holds the re-fetch off. A reference whose repository names
+// a path segment is refused before any URL is built, and the reads this
+// loop makes are capped (maxAutoCloseRefs), charged beside the paid read
+// they bound: a reference that costs no read — deduped against an edge
+// row, refused as a path segment, turned away by the remit test — spends
+// none of the budget and cannot truncate the read, and neither does a row
+// the edge hop turns away, screened before its blockers are read. A body
+// that asks for more reads than the cap pays cannot have its relations
+// read completely, and a partial answer presented as a complete one is
+// the fail-open #180 exists to close: the re-fetch fails — a hold-off
+// naming the failure, never a merge. The grammar itself stays uncapped, a
+// faithful mirror for the predicate's pure in-memory read, and the cap
+// prices this loop alone: the blocking-edge hop above it costs one read
+// per row the delivery states, bounded by that graph rather than this
+// charge; the outcomes walk screens that listing before reading a row of
+// it (§forgejo/observability/the-warnings-a-forest-carries). Every drop —
+// a skip, a refusal, the cap's overflow — leaves a debug line naming the
 // resolved reference, so a dropped relation is visible rather than
-// silent. A pull request is never a connected issue: it is a delivery,
-// so a reference naming one is skipped.
+// silent. A pull request is never a connected issue: it is a delivery, so
+// a reference naming one is skipped.
 //
 // edges is the delivery's blocking-edge listing. nil says it has not
 // been read and this loop reads it; a slice — empty or not — says the
@@ -755,12 +750,8 @@ func (e *Engine) connectedIssues(owner, name string, number int, body string, ed
 			continue // the blocking-edge row already carries this issue
 		}
 		// A reference into a repository other than the pull request's own
-		// directs the engine's token into a repository the PR author does
-		// not control, so it pays the remit test every other
-		// cross-repository read pays — the same call the edge hop above
-		// pays, so no revision of that rule can screen one leg of this
-		// function and miss the other
-		// (§forgejo/webhook/repository-roles).
+		// pays the remit test through the same call the edge hop above
+		// pays (§forgejo/webhook/repository-roles).
 		admits, err := e.remitAdmits(ref.repo, prRepo)
 		if err != nil {
 			return nil, fmt.Errorf("scope of %s: %w", ref.repo, err)
