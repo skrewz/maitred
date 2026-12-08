@@ -4956,6 +4956,53 @@ func TestConnectedIssuesReferencedIssueReadFailure(t *testing.T) {
 	})
 }
 
+// TestConnectedIssuesReferenceAimsEveryReadAtTheAdmittedRepository: the
+// repository a merge-relevant read is aimed at is the one the remit test
+// admitted, not the one the returned object happens to name. The
+// reference is the screened name, so the blockers read, the dedup key and
+// the landing-set hop all address it — a forge answer naming another row,
+// as an issue moved between repositories would, cannot put an unscreened
+// cross-repository read back on the path that decides whether a landing
+// set may merge (§forgejo/webhook/repository-roles,
+// §forgejo/webhook/re-fetch, s-git/maitred#298).
+func TestConnectedIssuesReferenceAimsEveryReadAtTheAdmittedRepository(t *testing.T) {
+	eng, api, _, _ := newTestEngine(t)
+	api.repos = syncOutcomesRepos()
+	grouping := testIssue(15, "open")
+	grouping.Repository = "o/outcomes"
+	api.blocks[11] = []Issue{*grouping}
+	// The go-ahead label is what makes the connected issue worth a further
+	// hop, so this is the path that reads where the object says it lives.
+	moved := testIssue(11, "open")
+	moved.Labels = []string{LabelAgenticSyncMerge}
+	moved.Repository = "o/elsewhere" // no maitred role names this repository
+	api.issues[11] = moved
+
+	got, err := eng.connectedIssues("o", "r", 9, "Fixes o/outcomes#11", nil)
+	if err != nil {
+		t.Fatalf("connectedIssues: %v", err)
+	}
+	if len(got) != 1 {
+		t.Fatalf("got %d connected issues, want 1: %+v", len(got), got)
+	}
+	if got[0].Issue.Repository != "o/outcomes" {
+		t.Errorf("connected issue repository = %q, want the admitted reference's",
+			got[0].Issue.Repository)
+	}
+	if n := api.callCount("IssueDependencies:outcomes/11"); n != 1 {
+		t.Errorf("IssueDependencies on the reference = %d, want 1", n)
+	}
+	if err := eng.fetchSyncSets(&State{ConnectedIssues: got}); err != nil {
+		t.Fatalf("fetchSyncSets: %v", err)
+	}
+	if n := api.callCount("IssueBlocks:outcomes/11"); n != 1 {
+		t.Errorf("IssueBlocks on the connected issue = %d, want 1", n)
+	}
+	if n := api.callCount("IssueBlocks:elsewhere/"); n != 0 {
+		t.Errorf("IssueBlocks addressed a repository outside the remit %d time(s), want 0", n)
+	}
+}
+
 // TestConnectedIssuesHandedListingIsReadNotEdited: a caller that hands
 // the blocking-edge listing is not charged for reading it again, and the
 // loop resolves a row naming no repository into the row it appends — the

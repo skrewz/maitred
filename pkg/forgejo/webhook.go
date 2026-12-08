@@ -754,23 +754,21 @@ func (e *Engine) connectedIssues(owner, name string, number int, body string, ed
 		if seen[ref.key()] {
 			continue // the blocking-edge row already carries this issue
 		}
-		if !strings.EqualFold(ref.repo, prRepo) {
-			// A cross-repository reference directs the engine's token
-			// into a repository the PR author does not control, so it
-			// pays the same admission test every other cross-repository
-			// read pays (§forgejo/webhook/repository-roles): a reference
-			// naming a repository outside the engine's remit connects
-			// nothing, and an unknown scope fails the re-fetch rather
-			// than reading on.
-			r, err := e.repoRoles(ref.repo)
-			if err != nil {
-				return nil, err
-			}
-			if !r.any() {
-				e.logSkipped(prRepo, number, relationReference, ref.repo, ref.number,
-					"into a repository outside the engine's remit")
-				continue
-			}
+		// A reference into a repository other than the pull request's own
+		// directs the engine's token into a repository the PR author does
+		// not control, so it pays the remit test every other
+		// cross-repository read pays — the same call the edge hop above
+		// pays, so no revision of that rule can screen one leg of this
+		// function and miss the other
+		// (§forgejo/webhook/repository-roles).
+		admits, err := e.remitAdmits(ref.repo, prRepo)
+		if err != nil {
+			return nil, err
+		}
+		if !admits {
+			e.logSkipped(prRepo, number, relationReference, ref.repo, ref.number,
+				"into a repository outside the engine's remit")
+			continue
 		}
 		if resolved == maxAutoCloseRefs {
 			// A reference every refusal and test has admitted — so one
@@ -807,10 +805,14 @@ func (e *Engine) connectedIssues(owner, name string, number int, body string, ed
 				"naming a pull request")
 			continue // a pull request delivers; it never sits as a connected issue
 		}
-		if issue.Repository == "" {
-			// The single-issue endpoint names no repository; the reference does.
-			issue.Repository = ref.repo
-		}
+		// The reference carries the identity the remit test admitted, and
+		// the grammar already lowercased it, so it is canonical: every
+		// later read of this issue is aimed there. Taking the repository
+		// from the object instead would let a forge answer that named
+		// another row — a moved or transferred issue — aim the landing-set
+		// hop at a repository no role named
+		// (§forgejo/webhook/repository-roles, s-git/maitred#298).
+		issue.Repository = ref.repo
 		blockers, err := e.blockingRows(ro, rn, ref.number)
 		if err != nil {
 			return nil, err
