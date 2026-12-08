@@ -652,8 +652,8 @@ func (e *Engine) refreshForestDigest(st State) {
 // issue is found, its repository pays the same admission test
 // (§forgejo/webhook/repository-roles): a row or a reference into a
 // repository no maitred role names connects nothing, an unknown scope
-// fails the re-fetch, and no merge decision follows from a repository the
-// engine was never told to work in (s-git/maitred#298). A failed
+// fails the re-fetch, and no merge decision follows from a repository
+// the engine was never told to work in (s-git/maitred#298). A failed
 // read fails the whole re-fetch (§forgejo/webhook/re-fetch,
 // §forgejo/decisions/merge-gate) — but a reference whose issue answers
 // "not found" is a definitive answer, not a failed read: the forge
@@ -672,9 +672,8 @@ func (e *Engine) refreshForestDigest(st State) {
 // row, refused as a path segment, turned away by the remit test —
 // spends none of the budget and cannot truncate the read, and neither
 // does a row the edge hop turns away, screened before its blockers are
-// read. A body
-// that asks for more reads than the cap pays cannot have its
-// relations read completely, and a partial answer presented as a
+// read. A body that asks for more reads than the cap pays cannot have
+// its relations read completely, and a partial answer presented as a
 // complete one is the fail-open #180 exists to close: the re-fetch
 // fails — a hold-off naming the failure, never a merge. The grammar
 // itself stays uncapped, a faithful mirror for the predicate's pure
@@ -720,22 +719,15 @@ func (e *Engine) connectedIssues(owner, name string, number int, body string, ed
 		// another, and an empty field addressed raw is a path no
 		// repository answers. The caller's row is left as it was read.
 		repo := rowRepository(&edges[i], prRepo)
-		// A blocking-edge row names whichever repository its author had in
-		// mind, so it pays the same remit test a cross-repository reference
-		// pays: outside the engine's remit the row connects nothing and is
-		// read nowhere, and an unknown scope fails the re-fetch rather than
-		// reading on. Which way found an issue cannot decide whether the
-		// engine was allowed to look at it (§forgejo/webhook/repository-roles,
-		// §forgejo/decisions/merge-gate, s-git/maitred#298).
+		// A row names whichever repository its author had in mind, so it
+		// cannot be assumed to be the pull request's own.
 		admits, err := e.remitAdmits(repo, prRepo)
 		if err != nil {
 			return nil, fmt.Errorf("scope of %s: %w", repo, err)
 		}
 		if !admits {
-			e.log.Debug("connected issues: skipping a blocking-edge row from a "+
-				"repository outside the engine's remit",
-				"pr", prRepo+"#"+strconv.Itoa(number),
-				"reference", repo+"#"+strconv.Itoa(edges[i].Number))
+			e.logSkipped(prRepo, number, relationRow, repo, edges[i].Number,
+				"from a repository outside the engine's remit")
 			continue
 		}
 		co, cn := splitRepo(repo)
@@ -755,7 +747,8 @@ func (e *Engine) connectedIssues(owner, name string, number int, body string, ed
 			// "..", which the grammar's character class admits — names
 			// no repository; it is refused here, before any URL is built
 			// (§forgejo/webhook/re-fetch).
-			e.logSkippedRef(prRepo, number, ref, "whose repository names a path segment")
+			e.logSkipped(prRepo, number, relationReference, ref.repo, ref.number,
+				"whose repository names a path segment")
 			continue
 		}
 		if seen[ref.key()] {
@@ -774,7 +767,8 @@ func (e *Engine) connectedIssues(owner, name string, number int, body string, ed
 				return nil, err
 			}
 			if !r.any() {
-				e.logSkippedRef(prRepo, number, ref, "into a repository outside the engine's remit")
+				e.logSkipped(prRepo, number, relationReference, ref.repo, ref.number,
+					"into a repository outside the engine's remit")
 				continue
 			}
 		}
@@ -789,7 +783,8 @@ func (e *Engine) connectedIssues(owner, name string, number int, body string, ed
 			// delivery out of turn, the survivor set chosen by the body
 			// being read. The re-fetch fails — a hold-off naming the
 			// failure, never a merge (§forgejo/webhook/re-fetch).
-			e.logSkippedRef(prRepo, number, ref, "beyond the reference cap; the read is incomplete and the re-fetch fails")
+			e.logSkipped(prRepo, number, relationReference, ref.repo, ref.number,
+				"beyond the reference cap; the read is incomplete and the re-fetch fails")
 			return nil, fmt.Errorf("connected issues of %s#%d: the body names more than %d closing references that cost a read, so the connected-issues read is incomplete", prRepo, number, maxAutoCloseRefs)
 		}
 		resolved++
@@ -801,13 +796,15 @@ func (e *Engine) connectedIssues(owner, name string, number int, body string, ed
 				// answer arrives from a repository the token cannot see,
 				// so the line names the resolved reference — identifiers
 				// only, never the body (§forgejo/webhook/re-fetch).
-				e.logSkippedRef(prRepo, number, ref, "whose issue answers not found")
+				e.logSkipped(prRepo, number, relationReference, ref.repo, ref.number,
+					"whose issue answers not found")
 				continue
 			}
 			return nil, err
 		}
 		if issue.IsPull {
-			e.logSkippedRef(prRepo, number, ref, "naming a pull request")
+			e.logSkipped(prRepo, number, relationReference, ref.repo, ref.number,
+				"naming a pull request")
 			continue // a pull request delivers; it never sits as a connected issue
 		}
 		if issue.Repository == "" {
@@ -838,14 +835,22 @@ func (r issueRef) key() Key {
 	return connectedKey(r.repo, r.number)
 }
 
-// logSkippedRef records one dropped closing reference — identifiers
-// only, never the body — in one place, so the wording a reader greps
-// for when a relation went missing cannot drift between its sites
-// (§forgejo/webhook/re-fetch).
-func (e *Engine) logSkippedRef(prRepo string, prNumber int, ref issueRef, why string) {
-	e.log.Debug("connected issues: skipping a closing reference "+why,
+// The two relations that connect a delivery to an issue, as one helper
+// below names them in the log.
+const (
+	relationReference = "closing reference"
+	relationRow       = "blocking-edge row"
+)
+
+// logSkipped records one dropped relation between a delivery and an
+// issue — identifiers only, never the body — in one place, whichever of
+// the two relations was read, so the wording a reader greps for when a
+// relation went missing cannot drift between its sites nor differ between
+// the relations (§forgejo/webhook/re-fetch).
+func (e *Engine) logSkipped(prRepo string, prNumber int, relation, repo string, number int, why string) {
+	e.log.Debug("connected issues: skipping a "+relation+" "+why,
 		"pr", prRepo+"#"+strconv.Itoa(prNumber),
-		"reference", ref.repo+"#"+strconv.Itoa(ref.number))
+		"relation", repo+"#"+strconv.Itoa(number))
 }
 
 // connectedKey is the dedup key of a connected issue, matching a
