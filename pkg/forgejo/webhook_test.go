@@ -4930,8 +4930,12 @@ func TestConnectedIssuesReferencedIssueReadFailure(t *testing.T) {
 		eng, api, _, _ := newTestEngine(t)
 		api.issues[11] = testIssue(11, "open")
 		api.listReposErr = errors.New("repository listing unavailable")
-		if _, err := eng.connectedIssues("o", "r", 9, "Fixes o/outcomes#11", nil); err == nil {
+		_, err := eng.connectedIssues("o", "r", 9, "Fixes o/outcomes#11", nil)
+		if err == nil {
 			t.Error("connectedIssues succeeded, want the failed scope read reported")
+		}
+		if err != nil && !strings.Contains(err.Error(), "o/outcomes") {
+			t.Errorf("scope failure %q does not name the repository it could not classify", err)
 		}
 		if n := api.callCount("GetIssue"); n != 0 {
 			t.Errorf("GetIssue called %d time(s) with scope unknown, want 0", n)
@@ -4947,8 +4951,12 @@ func TestConnectedIssuesReferencedIssueReadFailure(t *testing.T) {
 		edge.Repository = "o/outcomes"
 		api.blocks[9] = []Issue{*edge}
 		api.listReposErr = errors.New("repository listing unavailable")
-		if _, err := eng.connectedIssues("o", "r", 9, "No references here.", nil); err == nil {
+		_, err := eng.connectedIssues("o", "r", 9, "No references here.", nil)
+		if err == nil {
 			t.Error("connectedIssues succeeded, want the failed scope read reported")
+		}
+		if err != nil && !strings.Contains(err.Error(), "o/outcomes") {
+			t.Errorf("scope failure %q does not name the repository it could not classify", err)
 		}
 		if n := api.callCount("IssueDependencies"); n != 0 {
 			t.Errorf("IssueDependencies called %d time(s) with scope unknown, want 0", n)
@@ -5031,11 +5039,13 @@ func TestConnectedIssuesHandedListingIsReadNotEdited(t *testing.T) {
 	}
 }
 
-// TestConnectedIssuesSkipsAreLogged: a skipped reference leaves a trace
+// TestConnectedIssuesSkipsAreLogged: a skipped relation leaves a trace
 // naming the resolved repository and number — identifiers only, never
 // the body — so a hold-off or a merge whose relation was dropped is
 // visible in the log rather than only in the grammar
-// (§forgejo/webhook/re-fetch, s-git/maitred#185).
+// (§forgejo/webhook/re-fetch, s-git/maitred#185). Either relation is
+// traced: the references the body names and the blocking-edge rows the
+// delivery states.
 func TestConnectedIssuesSkipsAreLogged(t *testing.T) {
 	api := newFakeAPI()
 	q := &fakeQueue{}
@@ -5048,12 +5058,15 @@ func TestConnectedIssuesSkipsAreLogged(t *testing.T) {
 	prAsIssue := testIssue(9, "open")
 	prAsIssue.IsPull = true
 	api.issues[9] = prAsIssue
+	outOfRemit := testIssue(12, "open")
+	outOfRemit.Repository = "o/elsewhere" // no maitred role names this repository
+	api.blocks[5] = []Issue{*outOfRemit}
 
 	if _, err := eng.connectedIssues("o", "r", 5, "Fixes #99.\n\nFixes #9.\n\nCloses ../x#5", nil); err != nil {
 		t.Fatalf("connectedIssues: %v", err)
 	}
 	out := log.String()
-	for _, want := range []string{"skipping a closing reference whose issue answers not found", "o/r#99", "skipping a closing reference naming a pull request", "o/r#9", "skipping a closing reference whose repository names a path segment", "../x#5"} {
+	for _, want := range []string{"skipping a closing reference whose issue answers not found", "o/r#99", "skipping a closing reference naming a pull request", "o/r#9", "skipping a closing reference whose repository names a path segment", "../x#5", "skipping a blocking-edge row from a repository outside the engine's remit", "o/elsewhere#12"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("log %q does not contain %q", out, want)
 		}

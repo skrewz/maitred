@@ -763,7 +763,7 @@ func (e *Engine) connectedIssues(owner, name string, number int, body string, ed
 		// (§forgejo/webhook/repository-roles).
 		admits, err := e.remitAdmits(ref.repo, prRepo)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("scope of %s: %w", ref.repo, err)
 		}
 		if !admits {
 			e.logSkipped(prRepo, number, relationReference, ref.repo, ref.number,
