@@ -125,7 +125,10 @@
         /* The liveness badge an open forest row wears beside its state
            (§forgejo/observability/the-outcomes-view, s-git/maitred#312):
            green text while the row's last activity is under the stale
-           bound, an orange chip once it passes it. */
+           bound, an orange chip once it reaches it. On a row dimmed as
+           uncommissioned the colour goes with the row — an ancestor's
+           filter mutes what hangs beneath it — so the glyph and the age
+           carry the reading there. */
         .liveness { font-size: 0.75rem; margin-left: 0.4rem; white-space: nowrap; }
         .liveness.fresh { color: #4ade80; }
         .liveness.stale { background: #ea580c; color: #0f172a; padding: 0.05rem 0.35rem; border-radius: 0.35rem; }
@@ -961,7 +964,8 @@
         // last activity (§forgejo/observability/the-outcomes-view,
         // s-git/maitred#312): ⏳ with green text while an attention-less
         // stretch shorter than the bound below is all the row has seen,
-        // ⏲ on an orange background past it. The age is the row's own
+        // ⏲ on an orange background once the stretch reaches that
+        // bound. The age is the row's own
         // updated_at against the page's clock, so what it can know of
         // attention is the last sweep's — a forest updated after the
         // sweep still wears the sweep's reading, which is the stated

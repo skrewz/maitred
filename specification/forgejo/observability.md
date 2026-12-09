@@ -261,14 +261,19 @@ answers `405`.
 tracker's link — wears the age of its last activity beside its state:
 the row's `updated_at` against the page's clock, ⏳ with green text
 while the row has stood unattended for less than twelve hours, ⏲ on an
-orange background once it stands past them. A closed row is done rather
-than stale and wears no badge, and a row no read dated — the forge
-answering no `updated_at`, or the zero instant behind it — wears none
-either: the page states no age it has not read. The age a badge states
-is the last sweep's knowledge of activity measured against the page's
-clock — a row that received attention after the sweep still wears the
-sweep's reading, the stated cost of a view that costs no forge read
-(§forgejo/observability/the-dashboard-view, s-git/maitred#312).
+orange background once it stands twelve hours or longer. A closed row
+is done rather than stale and wears no badge, and a row no read dated —
+the forge answering no `updated_at`, or the zero instant behind it —
+wears none either: the page states no age it has not read. The age a
+badge states is the last sweep's knowledge of activity measured against
+the page's clock — a row that received attention after the sweep still
+wears the sweep's reading, the stated cost of a view that costs no forge
+read (§forgejo/observability/the-dashboard-view, s-git/maitred#312). On
+a row still dimmed as uncommissioned the badge's colour goes with the
+row, the dim muting everything but the heading
+(§forgejo/decisions/commissioning, s-git/maitred#304): there the glyph
+and the age carry the reading, and it is the commissioned row that
+keeps the green text and the orange chip.
 
 **Drawing the picture.** The picture is not scraped out of any
 description and it is not composed per request: the engine draws it from
