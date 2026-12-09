@@ -1518,6 +1518,31 @@ async function testOutcomesPage(page, results) {
           warnings: [],
           warnings_walked: true,
         },
+        {
+          // A swept forest gone quiet: every tick's stamp write is the
+          // tracker row's own last movement, so the engine's own
+          // handwriting must not read as attention — the tracker row
+          // abstains while the root, which the engine never writes,
+          // tells the quiet (§forgejo/reconciliation/the-tracker-block,
+          // §forgejo/observability/the-outcomes-view, s-git/maitred#313).
+          repository: 'l/swept',
+          root: { number: 39, repository: 'l/swept', title: 'a forest nobody has looked at today', state: 'open', html_url: 'https://forge.example.com/l/swept/issues/39', updated_at: hoursAgo(27) },
+          tracker: { number: 40, repository: 'l/swept', title: 'tracker last moved by the engine', state: 'open', html_url: 'https://forge.example.com/l/swept/issues/40', updated_at: hoursAgo(0.2) },
+          chart_revisited_at: hoursAgo(0.2),
+          warnings: [],
+          warnings_walked: true,
+        },
+        {
+          // The same row after attention: a human moved the tracker
+          // hours after the engine's last write, so the badge reads the
+          // attention's own age again.
+          repository: 'l/attended',
+          root: { number: 42, repository: 'l/attended', title: 'a root looked at this morning', state: 'open', html_url: 'https://forge.example.com/l/attended/issues/42', updated_at: hoursAgo(2) },
+          tracker: { number: 43, repository: 'l/attended', title: 'tracker commented on since the sweep', state: 'open', html_url: 'https://forge.example.com/l/attended/issues/43', updated_at: hoursAgo(2) },
+          chart_revisited_at: hoursAgo(6),
+          warnings: [],
+          warnings_walked: true,
+        },
       ],
     });
     // Read one issue's badge from its own row, keyed by the link the
@@ -1553,9 +1578,12 @@ async function testOutcomesPage(page, results) {
       shutRoot: badgeAt('l/shut', 32),
       shutTracker: badgeAt('l/shut', 33),
       undatedRoot: badgeAt('l/undated', 34),
+      sweptRoot: badgeAt('l/swept', 39),
+      sweptTracker: badgeAt('l/swept', 40),
+      attendedTracker: badgeAt('l/attended', 43),
     };
   });
-  const { freshRoot, staleTracker, underBound, pastBound, stalledTracker, shutRoot, shutTracker, undatedRoot } = liveness;
+  const { freshRoot, staleTracker, underBound, pastBound, stalledTracker, shutRoot, shutTracker, undatedRoot, sweptRoot, sweptTracker, attendedTracker } = liveness;
   const channels = (css) => (css.match(/\d+/g) ?? []).map(Number);
   const [fr, fg, fb] = channels(freshRoot?.color ?? '');
   const [sr, sg, sb] = channels(stalledTracker?.bg ?? '');
@@ -1584,6 +1612,20 @@ async function testOutcomesPage(page, results) {
   results.push(assert(
     shutTracker === null && undatedRoot === null,
     `An open row no read dated wears no badge rather than a guessed one (got: ${JSON.stringify([shutTracker, undatedRoot])})`
+  ));
+  results.push(assert(
+    // The engine's own handwriting is not attention: a swept tracker's
+    // every-tick stamp write moves its updated_at whatever the graph
+    // did, so the row that has not moved since the write abstains —
+    // and it is the root row, which the engine never writes, that
+    // wears the ⏲ the issue was titled for
+    // (§forgejo/reconciliation/the-tracker-block, s-git/maitred#313).
+    sweptTracker === null && sweptRoot && /stale/.test(sweptRoot.cls) && sweptRoot.text.includes('\u23f2'),
+    `A swept tracker row that has not moved since the engine's own write wears no badge, and its root row tells the quiet (got: ${JSON.stringify([sweptTracker, sweptRoot])})`
+  ));
+  results.push(assert(
+    attendedTracker && /fresh/.test(attendedTracker.cls) && attendedTracker.text.includes('\u23f3'),
+    `Attention after the engine's last write puts the tracker row's badge back, stamping the attention's own age (got: ${JSON.stringify(attendedTracker)})`
   ));
   results.push(assert(
     // The abstention is stated rather than accidental: an

@@ -948,8 +948,12 @@
         // its state badge and its liveness badge, or its absence stated
         // — a root without its tracker is exactly what a human needs to
         // see, so the row is never dropped to hide the gap
-        // (§forgejo/observability/the-outcomes-view).
-        function issueCell(label, issue, absentText) {
+        // (§forgejo/observability/the-outcomes-view). engineStamp is
+        // the machine-readable moment the engine last wrote this row's
+        // issue itself — the tracker cell passes the picture pair's
+        // stamp, the root cell passes nothing, the engine writing no
+        // root bodies.
+        function issueCell(label, issue, absentText, engineStamp) {
             if (!issue) {
                 return `<div class="meta-item"><span class="meta-label">${escapeHtml(label)}</span><span class="meta-value" style="color:#64748b;">${escapeHtml(absentText)}</span></div>`;
             }
@@ -957,7 +961,7 @@
             // listing or a blocks read, so it is open or closed — the
             // same two-way reading the dashboard's issue renderer uses.
             const badge = issue.state === 'open' ? 'badge-open' : 'badge-closed';
-            return `<div class="meta-item"><span class="meta-label">${escapeHtml(label)}</span><span class="meta-value">${issueLink(issue)} <span class="badge ${badge}">${escapeHtml(issue.state)}</span>${livenessHtml(issue)}</span></div>`;
+            return `<div class="meta-item"><span class="meta-label">${escapeHtml(label)}</span><span class="meta-value">${issueLink(issue)} <span class="badge ${badge}">${escapeHtml(issue.state)}</span>${livenessHtml(issue, engineStamp)}</span></div>`;
         }
 
         // livenessHtml stamps one open forest row with the age of its
@@ -975,11 +979,29 @@
         // dated — a forge answering no updated_at, or the zero instant
         // behind it — wears none either: no age is guessed from
         // ignorance.
+        //
+        // engineStamp is the moment the engine last wrote the row's
+        // issue itself — a swept tracker's every tick, whose stamp write
+        // moves that row's updated_at whatever the graph did
+        // (§forgejo/reconciliation/the-tracker-block). The engine's own
+        // handwriting is not attention, so a row that has not moved
+        // since the write wears no badge rather than a false ⏳: on such
+        // a forest it is the root row that tells the quiet. Attention
+        // after the write puts the badge back, stamping the attention's
+        // own age; a zero or absent stamp means the engine wrote nothing
+        // recently, so the row's time is genuine and the badge reads on.
+        // The grace is the minute that same specification names for the
+        // write settling after the drawing instant it was stamped with.
         const LIVENESS_BOUND_MS = 12 * 3600 * 1000;
-        function livenessHtml(issue) {
+        const ENGINE_WRITE_GRACE_MS = 60 * 1000;
+        function livenessHtml(issue, engineStamp) {
             if (issue.state !== 'open' || !issue.updated_at) return '';
             const updated = Date.parse(issue.updated_at);
             if (!Number.isFinite(updated) || updated <= 0) return '';
+            if (engineStamp) {
+                const wrote = Date.parse(engineStamp);
+                if (Number.isFinite(wrote) && wrote > 0 && updated <= wrote + ENGINE_WRITE_GRACE_MS) return '';
+            }
             const age = Math.max(Date.now() - updated, 0);
             const stale = age >= LIVENESS_BOUND_MS;
             const mark = stale ? '\u23f2\ufe0f' : '\u23f3';
@@ -1246,7 +1268,7 @@
                     <h3 class="outcomes-title">${escapeHtml(forestHeading(f))}</h3>
                     <div class="trigger-meta">
                         ${issueCell('Ideation', f.root, 'no open ideation root')}
-                        ${issueCell('Tracker', f.tracker, 'no tracker \u2014 this root blocks no outcome issue')}
+                        ${issueCell('Tracker', f.tracker, 'no tracker \u2014 this root blocks no outcome issue', f.chart_revisited_at)}
                     </div>
                     ${warningsHtml(f.warnings, f.warnings_walked)}
                     ${f.chart ? `<div class="outcomes-chart" tabindex="0" data-chart-source="${escapeHtml(f.chart)}" data-chart-repo="${escapeHtml(f.repository)}" title="Click to enlarge"><span class="outcomes-chart-svg"></span>${chartHtml(f.chart)}</div>` : ''}

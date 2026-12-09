@@ -630,16 +630,18 @@ type forestIssueJSON struct {
 // forestJSON mirrors one forest of the outcomes view: the repository,
 // the root, the tracker — a null tracker states its honest absence — and
 // the picture the sweep tick drew from the forest's graph: its Mermaid
-// source and the drawing's stamp, empty when the tick drew nothing
+// source, the drawing's stamp and that stamp's machine-readable twin,
+// empty when the tick drew nothing
 // (§forgejo/observability/the-outcomes-view).
 type forestJSON struct {
-	Repository     string           `json:"repository"`
-	Root           forestIssueJSON  `json:"root"`
-	Tracker        *forestIssueJSON `json:"tracker"`
-	Chart          string           `json:"chart"`
-	ChartRevisited string           `json:"chart_revisited"`
-	Warnings       []forestWarnJSON `json:"warnings"`
-	WarningsWalked bool             `json:"warnings_walked"`
+	Repository       string           `json:"repository"`
+	Root             forestIssueJSON  `json:"root"`
+	Tracker          *forestIssueJSON `json:"tracker"`
+	Chart            string           `json:"chart"`
+	ChartRevisited   string           `json:"chart_revisited"`
+	ChartRevisitedAt time.Time        `json:"chart_revisited_at"`
+	Warnings         []forestWarnJSON `json:"warnings"`
+	WarningsWalked   bool             `json:"warnings_walked"`
 }
 
 // forestWarnJSON mirrors one warning of a forest: its reference, the
@@ -679,6 +681,7 @@ func getOutcomes(t *testing.T, srv *Server) *httptest.ResponseRecorder {
 func TestForgejoOutcomesEndpoint(t *testing.T) {
 	api := outcomesStubAPI()
 	fjEng := newForgejoEngine(t, api)
+	tickStarted := time.Now()
 	fjEng.Reconcile() // the sweep tick records the set the view serves
 	srv := New(0, nil, "test", fjEng, forgejo.EngineStateWord(true, nil))
 	rec := getOutcomes(t, srv)
@@ -748,6 +751,21 @@ func TestForgejoOutcomesEndpoint(t *testing.T) {
 	if paired.ChartRevisited == "" {
 		t.Error("chart_revisited is empty, want the stamp of the drawing this tick made")
 	}
+	// The stamp's machine-readable twin answers under its wire name as
+	// the same instant the prose stamp spells, so the outcomes page's
+	// liveness badge can compare a swept tracker's updated_at against
+	// the engine's own last write (§forgejo/observability/the-outcomes-view,
+	// §forgejo/reconciliation/the-tracker-block, s-git/maitred#312).
+	if paired.ChartRevisitedAt.IsZero() {
+		t.Error("chart_revisited_at is the zero instant, want this tick's drawing moment")
+	} else if paired.ChartRevisitedAt.Before(tickStarted.Add(-time.Minute)) || paired.ChartRevisitedAt.After(time.Now().Add(time.Minute)) {
+		t.Errorf("chart_revisited_at = %v, want a drawing moment of this tick", paired.ChartRevisitedAt)
+	} else if stamped, err := time.Parse("2006-01-02 15:04 MST", paired.ChartRevisited); err != nil {
+		t.Errorf("chart_revisited = %q does not parse as the stamp layout: %v", paired.ChartRevisited, err)
+	} else if delta := paired.ChartRevisitedAt.Sub(stamped); delta < 0 || delta > time.Minute {
+		t.Errorf("chart_revisited_at = %v spells %q as an instant %v away, want the same moment within the stamp's minute",
+			paired.ChartRevisitedAt, paired.ChartRevisited, delta)
+	}
 	// The forest waiting on a person says so: the warning is the member
 	// itself, linked rather than described, and carries its kind
 	// (§forgejo/observability/the-outcomes-view).
@@ -763,8 +781,8 @@ func TestForgejoOutcomesEndpoint(t *testing.T) {
 	}
 	// A forest with no tracker publishes both fields empty — present in
 	// the body, and stating nothing rather than omitting the subject.
-	if lone.Chart != "" || lone.ChartRevisited != "" {
-		t.Errorf("root 52 picture = %q/%q, want both empty with no tracker to read", lone.Chart, lone.ChartRevisited)
+	if lone.Chart != "" || lone.ChartRevisited != "" || !lone.ChartRevisitedAt.IsZero() {
+		t.Errorf("root 52 picture = %q/%q/%v, want all empty with no tracker to read", lone.Chart, lone.ChartRevisited, lone.ChartRevisitedAt)
 	}
 	// A forest nothing is waiting on carries the honest empty, spelled
 	// as a list rather than a null — and the flag saying the walk ran

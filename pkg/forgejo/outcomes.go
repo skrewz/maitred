@@ -93,6 +93,20 @@ type Forest struct {
 	// (§forgejo/config/tracker-chart,
 	// §forgejo/observability/the-outcomes-view).
 	ChartRevisited string `json:"chart_revisited"`
+	// ChartRevisitedAt is ChartRevisited's same instant spelled as a
+	// time rather than as prose: the stamp's machine-readable twin, so a
+	// reader can compare the drawing's moment against another instant
+	// without parsing the configured zone out of a string. It exists for
+	// the outcomes page's liveness badge: the engine moves a swept
+	// tracker's updated_at itself with every state-block write
+	// (§forgejo/reconciliation/the-tracker-block), so the badge reads the
+	// row against this instant and abstains while the row has not moved
+	// since the write — the engine's own handwriting is not attention
+	// (§forgejo/observability/the-outcomes-view). It travels with the
+	// picture like the stamp: where Chart is empty this is the zero
+	// instant, which the page reads as no abstention rather than as
+	// never-ending attention.
+	ChartRevisitedAt time.Time `json:"chart_revisited_at"`
 	// Warnings are the forest's ⚠️ marks: the reasons the forest is
 	// waiting on a person, each stated as a reference
 	// (§forgejo/observability/the-outcomes-view). A forest nothing is
@@ -137,6 +151,7 @@ type Forest struct {
 type picture struct {
 	chart string
 	stamp string
+	at    time.Time
 }
 
 // carried is a pair as the carry reads it: the picture and the repository that
@@ -213,7 +228,7 @@ func (e *Engine) carryDrawnPictures(next []Forest) {
 			from = forest.Tracker.Repository
 		}
 		carry[keyOf(forest)] = carried{
-			picture: picture{forest.Chart, forest.ChartRevisited},
+			picture: picture{forest.Chart, forest.ChartRevisited, forest.ChartRevisitedAt},
 			from:    from,
 		}
 	}
@@ -255,7 +270,7 @@ func (e *Engine) carryDrawnPictures(next []Forest) {
 				"drawn", pair.from)
 			continue
 		}
-		next[i].Chart, next[i].ChartRevisited = pair.chart, pair.stamp
+		next[i].Chart, next[i].ChartRevisited, next[i].ChartRevisitedAt = pair.chart, pair.stamp, pair.at
 	}
 }
 
@@ -293,9 +308,9 @@ func (e *Engine) recordForestCharts(forests []Forest, sources []string, at time.
 		// pair carried onto the set (carryDrawnPictures) stops being the
 		// view's answer, whether or not this tick had a drawing for it.
 		if sources[i] == "" {
-			forest.Chart, forest.ChartRevisited = "", ""
+			forest.Chart, forest.ChartRevisited, forest.ChartRevisitedAt = "", "", time.Time{}
 		} else {
-			forest.Chart, forest.ChartRevisited = sources[i], stamp
+			forest.Chart, forest.ChartRevisited, forest.ChartRevisitedAt = sources[i], stamp, at
 		}
 		updated[i] = forest
 	}
@@ -362,7 +377,7 @@ func (e *Engine) updateRecordedForest(forest Forest, set func(*Forest) bool) boo
 func (e *Engine) recordForestPicture(forest Forest, source string, at time.Time) {
 	stamp := stampAt(at, e.cfg.ChartLocation())
 	if !e.updateRecordedForest(forest, func(row *Forest) bool {
-		row.Chart, row.ChartRevisited = source, stamp
+		row.Chart, row.ChartRevisited, row.ChartRevisitedAt = source, stamp, at
 		return true
 	}) {
 		e.log.Debug("outcomes: the recorded forest set holds no row to record this drawing onto; the tick's head records it",
