@@ -1464,7 +1464,14 @@ async function testOutcomesPage(page, results) {
   // ⏳ with green text while that age is under twelve hours, ⏲ on an
   // orange background once it passes them — while a closed row is done
   // rather than stale and wears no badge, and an open row no read
-  // dated wears none either rather than a guessed one.
+  // dated wears none either rather than a guessed one. Two rows sit
+  // just under and just past the bound so the twelve hours themselves
+  // have a test on each side of them, and each badge is read from the
+  // row of the issue that wears it rather than from a flat list of
+  // cells. A badge on a row still dimmed as uncommissioned loses its
+  // colour to that dim (s-git/maitred#285, s-git/maitred#304), so the
+  // colour is read on the commissioned row and the dim is read on the
+  // rows that carry it: the glyph and the age are what survive there.
   const liveness = await page.evaluate(() => {
     const hoursAgo = (h) => new Date(Date.now() - h * 3600000).toISOString();
     renderOutcomes({
@@ -1474,6 +1481,26 @@ async function testOutcomesPage(page, results) {
           repository: 'l/ive',
           root: { number: 30, repository: 'l/ive', title: 'liveness root', state: 'open', html_url: 'https://forge.example.com/l/ive/issues/30', updated_at: hoursAgo(10) },
           tracker: { number: 31, repository: 'l/ive', title: 'liveness tracker', state: 'open', html_url: 'https://forge.example.com/l/ive/issues/31', updated_at: hoursAgo(27) },
+          warnings: [],
+          warnings_walked: true,
+        },
+        {
+          // Either side of the bound the issue named: 11.9 hours is
+          // still fresh, 12.1 hours is already stale. Move the bound or
+          // loosen the comparison past twelve hours and one of these
+          // two fails.
+          repository: 'l/bound',
+          root: { number: 35, repository: 'l/bound', title: 'just short of the bound', state: 'open', html_url: 'https://forge.example.com/l/bound/issues/35', updated_at: hoursAgo(11.9) },
+          tracker: { number: 36, repository: 'l/bound', title: 'just past the bound', state: 'open', html_url: 'https://forge.example.com/l/bound/issues/36', updated_at: hoursAgo(12.1) },
+          warnings: [],
+          warnings_walked: true,
+        },
+        {
+          // A commissioned forest stalled on its tracker: the row the
+          // badge's colour is meant for, since no dim mutes it.
+          repository: 'l/stalled',
+          root: { number: 37, repository: 'l/stalled', title: 'closed root, work still in flight', state: 'closed', html_url: 'https://forge.example.com/l/stalled/issues/37', updated_at: hoursAgo(40) },
+          tracker: { number: 38, repository: 'l/stalled', title: 'tracker gone quiet', state: 'open', html_url: 'https://forge.example.com/l/stalled/issues/38', updated_at: hoursAgo(27) },
           warnings: [],
           warnings_walked: true,
         },
@@ -1493,30 +1520,62 @@ async function testOutcomesPage(page, results) {
         },
       ],
     });
-    return [...document.querySelectorAll('#outcomes-list .outcomes-row .meta-item')].map((cell) => {
-      const badge = cell.querySelector('.liveness');
+    // Read one issue's badge from its own row, keyed by the link the
+    // row already makes for that issue: what the badge is coupled to is
+    // the issue wearing it, not where its cell fell in a flattened list.
+    const badgeAt = (repo, number) => {
+      const link = document.querySelector(`#outcomes-list a[href="https://forge.example.com/${repo}/issues/${number}"]`);
+      const badge = link?.closest('.meta-item')?.querySelector('.liveness');
       if (!badge) return null;
+      // The uncommissioned dim hangs on the row's children other than
+      // the heading, so a badge under them inherits it however the
+      // badge's own rules read (s-git/maitred#304).
+      const row = badge.closest('.outcomes-row');
+      let filter = 'none';
+      for (let el = badge.parentElement; el && el !== row; el = el.parentElement) {
+        const f = getComputedStyle(el).filter;
+        if (f && f !== 'none') { filter = f; break; }
+      }
       return {
         cls: badge.className,
         text: badge.textContent.trim(),
         color: getComputedStyle(badge).color,
         bg: getComputedStyle(badge).backgroundColor,
+        filter,
       };
-    });
+    };
+    return {
+      freshRoot: badgeAt('l/ive', 30),
+      staleTracker: badgeAt('l/ive', 31),
+      underBound: badgeAt('l/bound', 35),
+      pastBound: badgeAt('l/bound', 36),
+      stalledTracker: badgeAt('l/stalled', 38),
+      shutRoot: badgeAt('l/shut', 32),
+      shutTracker: badgeAt('l/shut', 33),
+      undatedRoot: badgeAt('l/undated', 34),
+    };
   });
-  const [freshRoot, freshTracker, shutRoot, shutTracker, undatedRoot] = liveness;
+  const { freshRoot, staleTracker, underBound, pastBound, stalledTracker, shutRoot, shutTracker, undatedRoot } = liveness;
   const channels = (css) => (css.match(/\d+/g) ?? []).map(Number);
   const [fr, fg, fb] = channels(freshRoot?.color ?? '');
-  const [sr, sg, sb] = channels(freshTracker?.bg ?? '');
+  const [sr, sg, sb] = channels(stalledTracker?.bg ?? '');
   results.push(assert(
     freshRoot && /fresh/.test(freshRoot.cls) && freshRoot.text.includes('\u23f3') && /\d+h/.test(freshRoot.text)
       && fg > fr && fg > fb,
     `An issue active within the last twelve hours wears \u23f3 and its age in green text (got: ${JSON.stringify(freshRoot)})`
   ));
   results.push(assert(
-    freshTracker && /stale/.test(freshTracker.cls) && freshTracker.text.includes('\u23f2') && /\d+h/.test(freshTracker.text)
+    stalledTracker && /stale/.test(stalledTracker.cls) && stalledTracker.text.includes('\u23f2') && /\d+h/.test(stalledTracker.text)
       && sr > sg && sg >= sb && (sr > 0 || sg > 0 || sb > 0),
-    `An issue past twelve hours without attention wears \u23f2 and its age on an orange background (got: ${JSON.stringify(freshTracker)})`
+    `An issue past twelve hours without attention wears \u23f2 and its age on an orange background (got: ${JSON.stringify(stalledTracker)})`
+  ));
+  results.push(assert(
+    underBound && /fresh/.test(underBound.cls) && underBound.text.includes('\u23f3'),
+    `Twelve hours is the bound: 11.9 hours without attention is still fresh (got: ${JSON.stringify(underBound)})`
+  ));
+  results.push(assert(
+    pastBound && /stale/.test(pastBound.cls) && pastBound.text.includes('\u23f2'),
+    `Twelve hours is the bound: 12.1 hours without attention is already stale (got: ${JSON.stringify(pastBound)})`
   ));
   results.push(assert(
     shutRoot === null,
@@ -1525,6 +1584,17 @@ async function testOutcomesPage(page, results) {
   results.push(assert(
     shutTracker === null && undatedRoot === null,
     `An open row no read dated wears no badge rather than a guessed one (got: ${JSON.stringify([shutTracker, undatedRoot])})`
+  ));
+  results.push(assert(
+    // The abstention is stated rather than accidental: an
+    // uncommissioned row is muted whole, so its badge carries the
+    // glyph and the age and lets the colour go with the row, while the
+    // commissioned row above keeps the colour (§forgejo/decisions/
+    // commissioning, §forgejo/observability/the-outcomes-view).
+    freshRoot && staleTracker
+      && freshRoot.filter !== 'none' && staleTracker.filter !== 'none'
+      && stalledTracker.filter === 'none',
+    `On a row still dimmed as uncommissioned the liveness badge dims with the row, and on a commissioned row it keeps its colour (got: ${JSON.stringify([freshRoot?.filter, staleTracker?.filter, stalledTracker?.filter])})`
   ));
 
   // The heading is a pair of tabs — Current forests and Past forests,
