@@ -310,59 +310,13 @@ func stringValued(vs *ast.ValueSpec) bool {
 // the typed block without its own type or written beside it — so a missed
 // action is never a silent hole waiting to surface as a runtime refusal.
 func (s *sourceTree) actionEnum() ([]Action, error) {
-	found := map[string]bool{}
-	named := map[string]bool{}
-	var actions []Action
-	for _, file := range s.files {
-		for _, d := range file.Decls {
-			gd, ok := d.(*ast.GenDecl)
-			if !ok || gd.Tok != token.CONST {
-				continue
-			}
-			typed := false
-			for _, spec := range gd.Specs {
-				if vs, ok := spec.(*ast.ValueSpec); ok && vs.Type != nil && s.text(vs.Type) == "Action" {
-					typed = true
-				}
-			}
-			if !typed {
-				continue
-			}
-			for _, spec := range gd.Specs {
-				vs, ok := spec.(*ast.ValueSpec)
-				if !ok {
-					continue
-				}
-				if vs.Type == nil {
-					names := make([]string, len(vs.Names))
-					for i, n := range vs.Names {
-						names[i] = n.Name
-					}
-					return nil, fmt.Errorf("declaration check: %s sits with the typed Action constants without declaring its own type, so the enum cannot be read in full", strings.Join(names, ", "))
-				}
-				if s.text(vs.Type) != "Action" {
-					continue
-				}
-				for _, n := range vs.Names {
-					named[n.Name] = true
-				}
-				for _, v := range vs.Values {
-					lit, ok := v.(*ast.BasicLit)
-					if !ok {
-						return nil, fmt.Errorf("declaration check: an Action constant is not written as a literal, so the enum cannot be read")
-					}
-					name := strings.Trim(lit.Value, "`\"'")
-					if found[name] {
-						continue
-					}
-					found[name] = true
-					actions = append(actions, Action(name))
-				}
-			}
-		}
+	values, named, err := s.typedEnum("Action")
+	if err != nil {
+		return nil, err
 	}
-	if len(actions) == 0 {
-		return nil, fmt.Errorf("declaration check: the Action enum names no action, so the guard read nothing")
+	actions := make([]Action, 0, len(values))
+	for _, v := range values {
+		actions = append(actions, Action(v))
 	}
 	for _, file := range s.files {
 		for _, d := range file.Decls {
@@ -390,6 +344,87 @@ func (s *sourceTree) actionEnum() ([]Action, error) {
 	}
 	sort.Slice(actions, func(i, j int) bool { return actions[i] < actions[j] })
 	return actions, nil
+}
+
+// eventTypeEnum is the set the `EventType` type names, read from the source
+// that declares it (§forgejo/decisions/inputs). The invalidation-map guards
+// walk every event the engine can receive, and a list beside the enum is one a
+// new event type can miss (§forgejo/decisions/invalidation-map).
+func (s *sourceTree) eventTypeEnum() ([]EventType, error) {
+	values, _, err := s.typedEnum("EventType")
+	if err != nil {
+		return nil, err
+	}
+	events := make([]EventType, 0, len(values))
+	for _, v := range values {
+		events = append(events, EventType(v))
+	}
+	sort.Slice(events, func(i, j int) bool { return events[i] < events[j] })
+	return events, nil
+}
+
+// typedEnum is the literal values the typed constants of one named string type
+// declare, in the order the source writes them, beside the identifier names
+// carrying them. Reading an enum from the source that declares it is what lets
+// a guard walk every member of it; a constant sitting in one of its typed
+// blocks without a type of its own is an error by name, so a missed member is
+// never a silent hole.
+func (s *sourceTree) typedEnum(typ string) ([]string, map[string]bool, error) {
+	found := map[string]bool{}
+	named := map[string]bool{}
+	var values []string
+	for _, file := range s.files {
+		for _, d := range file.Decls {
+			gd, ok := d.(*ast.GenDecl)
+			if !ok || gd.Tok != token.CONST {
+				continue
+			}
+			typed := false
+			for _, spec := range gd.Specs {
+				if vs, ok := spec.(*ast.ValueSpec); ok && vs.Type != nil && s.text(vs.Type) == typ {
+					typed = true
+				}
+			}
+			if !typed {
+				continue
+			}
+			for _, spec := range gd.Specs {
+				vs, ok := spec.(*ast.ValueSpec)
+				if !ok {
+					continue
+				}
+				if vs.Type == nil {
+					names := make([]string, len(vs.Names))
+					for i, n := range vs.Names {
+						names[i] = n.Name
+					}
+					return nil, nil, fmt.Errorf("declaration check: %s sits with the typed %s constants without declaring its own type, so the enum cannot be read in full", strings.Join(names, ", "), typ)
+				}
+				if s.text(vs.Type) != typ {
+					continue
+				}
+				for _, n := range vs.Names {
+					named[n.Name] = true
+				}
+				for _, v := range vs.Values {
+					lit, ok := v.(*ast.BasicLit)
+					if !ok {
+						return nil, nil, fmt.Errorf("declaration check: a %s constant is not written as a literal, so the enum cannot be read", typ)
+					}
+					name := strings.Trim(lit.Value, "`\"'")
+					if found[name] {
+						continue
+					}
+					found[name] = true
+					values = append(values, name)
+				}
+			}
+		}
+	}
+	if len(values) == 0 {
+		return nil, nil, fmt.Errorf("declaration check: the %s enum names nothing, so the guard read nothing", typ)
+	}
+	return values, named, nil
 }
 
 // binding is what one name in a predicate holds: its type, and the walk out of
@@ -1771,6 +1806,20 @@ func sourceUnderTest(t *testing.T, dir string) *sourceTree {
 		t.Fatalf("reading the source under %s: %v", dir, err)
 	}
 	return src
+}
+
+// readEventTypeEnum is the event enum read from the source that declares it,
+// for the tests that walk every event (§forgejo/decisions/inputs).
+func readEventTypeEnum() []EventType {
+	src, err := loadSourceTree(".")
+	if err != nil {
+		panic(err)
+	}
+	events, err := src.eventTypeEnum()
+	if err != nil {
+		panic(err)
+	}
+	return events
 }
 
 // writeSource lays a package out on disk for the guards to read.
