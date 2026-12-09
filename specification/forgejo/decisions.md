@@ -541,6 +541,68 @@ collides with them (s-git/s-puppet#118, s-git/maitred#143). With the
 identity unset the gate is inert, and the review-following rows decide
 exactly as before.
 
+Which events leave which rows newly ready is the map's to state, once
+(§forgejo/decisions/invalidation-map): no row above carries that statement
+beside its predicate.
+
+## Invalidation map
+
+Every decision asks two questions — are this action's inputs satisfied, and
+have we already acted on the digest they fold (§forgejo/decisions/actions) —
+and the second is answered wherever an object is reached: on its own delivery,
+or by the sweep (§forgejo/reconciliation/the-sweep). This section answers the
+question beside them, once: **which decision events can leave which actions
+newly ready**, and so worth re-checking. The decision code carries it once —
+one table, in the same package as the action declarations it names
+(§forgejo/decisions/actions) — so a later path may consume that relation rather
+than re-derive it from the rows above; this section is how the specification
+cites the same one statement, and it states no predicate of its own.
+
+One entry is one event type's answer, and an entry reads four ways:
+
+- **An entry naming actions over the delivered object** is the ordinary case:
+  the issue-path deliveries ready the issue's own rows, and the pull-request
+  deliveries ready the pull request's.
+- **An entry naming actions over the issues a close newly unblocks** is the
+  unblock cascade's shape (§forgejo/decisions/unblock-cascade) entered as any
+  other event's would be: a close readies nothing of the object that closed,
+  and `implement`, `wrap-up` or a landing set's `sync` over every issue the
+  graph now lets move.
+- **An entry naming nothing** is a delivery the engine receives and that
+  decides nothing, so it readies nothing: a pull request closed without
+  merging (§forgejo/decisions/transition-table).
+- **No entry at all** is a delivery the event mapping ignores, which never
+  becomes a decision event and so enters no reading here
+  (§forgejo/webhook/event-mapping).
+
+The last two are different answers on purpose: "arrives and readies nothing"
+is not "never arrives".
+
+**Silence is answered by name.** Beside the relation the inputs that move with
+no delivery are listed by name, each naming the actions that move leaves to the
+reconciliation sweep — where the sweep is then that row's **primary detector**
+rather than a backstop for an event path that never fires. Two are the
+plainest: a base branch moving makes a pull request mergeable, or no longer
+mergeable, with no delivery at all, and a review standing dismissed has no
+event either. The rest are edges: a blocking
+edge is authored by a person or by the decomposer and never by this engine
+(§forgejo/client/operations), and a membership edge and a member's delivery are
+facts of a landing set rather than of any object a delivery is about. Every
+name in that list is a fact the action it names declares
+(§forgejo/decisions/inputs), which is what keeps the list from promising a read
+no declaration makes. Asking the map and the list together answers, for any
+action, the question a reader actually has: will the event path ever be the
+thing that notices?
+
+The sweep's entry readies every action, so an action no other entry names is
+the map's way of saying no event invalidates it, and the list names why.
+
+Nothing is decided here: no row, no predicate and no dispatch consults the
+map, so replaying today's events through the decision function yields the same
+dispatches and the same hold-offs as before it. Making the event path act on
+the map is s-git/maitred#255's, and expressing the cascade's walk through it is
+s-git/maitred#256's; neither is in this section's way.
+
 ## Label-triggered review
 
 The `trigger-review` label is the **explicit request for an agentic review**.
@@ -853,7 +915,11 @@ when the issue carries the `outcome` label: a tracker whose last
 blocker just closed is a tracker whose work is finished. An issue
 carrying both `ideation` and `outcome` is not a `wrap-up` candidate
 (`decompose` wins over `wrap-up`); it takes the `implement` dispatch
-and the reserved-label hold-off naming `ideation`.
+and the reserved-label hold-off naming `ideation`. What a close readies is
+one entry of the invalidation map like any other event type's
+(§forgejo/decisions/invalidation-map): the actions of the issues the close
+newly unblocks, described by that relation rather than by prose living only in
+this section.
 
 The cascade is **transitive**: a blocked issue that is itself closed
 cascades onward to the issues it blocks (A→B→C). It **terminates**
