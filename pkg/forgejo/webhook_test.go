@@ -1441,6 +1441,7 @@ func TestHandler_PROpened_DoesNotFetchConnectedIssues(t *testing.T) {
 func TestHandler_PRReviewed_ResolvesEveryConnectedIssue(t *testing.T) {
 	eng, api, q, _, log := mergeGateFixtures(t)
 	h := NewHandler(eng, "s3cret", nil)
+	api.repos = syncOutcomesRepos() // the second repository is admitted, so its rows are read
 	first := testIssue(4, "open")
 	second := testIssue(5, "open")
 	second.Repository = "o/outcomes"
@@ -3672,6 +3673,7 @@ func TestHandler_PRReviewed_MergeGateFetchFailureHoldsOff(t *testing.T) {
 // never the event's (§forgejo/webhook/re-fetch).
 func TestHandler_PRReviewed_ConnectedIssueInAnotherRepo(t *testing.T) {
 	eng, api, q, _, log := mergeGateFixtures(t)
+	api.repos = append(api.repos, testRepo("o/other")) // admitted, so the row is read there
 	cross := testIssue(7, "open")
 	cross.Repository = "o/other"
 	api.blocks[9] = []Issue{*cross}
@@ -3689,6 +3691,71 @@ func TestHandler_PRReviewed_ConnectedIssueInAnotherRepo(t *testing.T) {
 	}
 	if reason := reasonFor(t, log, "o/r/pr/9"); !strings.Contains(reason, "o/r#3") {
 		t.Errorf("reason %q does not name the open blocker", reason)
+	}
+}
+
+// TestHandler_PRReviewed_EdgeOutOfRemitGrantsNeitherPermissionNorHoldOff:
+// a merge decision takes nothing — neither a hold-off nor a permission —
+// from an issue in a repository no maitred role names, whichever of the
+// two ways gathered it. The blocking edge stands on an open issue that
+// would hold the merge off were the repository in the remit; the engine
+// reads it nowhere and the gate decides as though it were absent
+// (§forgejo/webhook/repository-roles, §forgejo/decisions/merge-gate,
+// s-git/maitred#298).
+func TestHandler_PRReviewed_EdgeOutOfRemitGrantsNeitherPermissionNorHoldOff(t *testing.T) {
+	eng, api, q, _, log := mergeGateFixtures(t)
+	prSelf := testIssue(9, "open")
+	prSelf.IsPull = true
+	api.deps[7] = []Issue{*testIssue(3, "closed"), *prSelf}
+	edge := testIssue(12, "open")
+	edge.Repository = "o/elsewhere"                // no maitred role names this repository
+	api.deps[12] = []Issue{*testIssue(14, "open")} // an open blocker, were the row read at all
+	api.blocks[9] = []Issue{*testIssue(7, "open"), *edge}
+	h := NewHandler(eng, "s3cret", nil)
+
+	serve(t, h, signedRequest(t, "s3cret", "pull_request_review_approved", "", prPayload("o/r", 9, "")))
+	tasks := q.all()
+	if len(tasks) != 1 || !strings.Contains(tasks[0].Prompt, "action=merge-or-wait") {
+		t.Fatalf("got %+v, want one merge-or-wait — the out-of-remit row holds nothing off", tasks)
+	}
+	if n := api.callCount("IssueDependencies:elsewhere/12"); n != 0 {
+		t.Errorf("IssueDependencies on the out-of-remit row = %d, want 0 (read nowhere)", n)
+	}
+	if reason := reasonFor(t, log, "o/r/pr/9"); strings.Contains(reason, "o/elsewhere") {
+		t.Errorf("decision-log reason %q names a repository outside the remit", reason)
+	}
+}
+
+// TestHandler_PRReviewed_EdgeOutOfRemitGrantsNoOptIn: an issue in a
+// repository outside the remit is no connected issue at all, so a
+// blocking edge into one neither opts the merge in on its own label nor
+// appears among the connected issues a hold-off names
+// (§forgejo/decisions/merge-gate, s-git/maitred#298).
+func TestHandler_PRReviewed_EdgeOutOfRemitGrantsNoOptIn(t *testing.T) {
+	eng, api, q, _, log := mergeGateFixtures(t)
+	delivered := testIssue(7, "open")
+	delivered.Labels = nil // the delivered issue is not opted into merging
+	api.issues[7] = delivered
+	prSelf := testIssue(9, "open")
+	prSelf.IsPull = true
+	api.deps[7] = []Issue{*testIssue(3, "closed"), *prSelf} // nothing but the opt-in stands between this PR and the merge
+	edge := testIssue(12, "open")
+	edge.Repository = "o/elsewhere" // opted in, in a repository no role names
+	api.blocks[9] = []Issue{*delivered, *edge}
+	h := NewHandler(eng, "s3cret", nil)
+
+	serve(t, h, signedRequest(t, "s3cret", "pull_request_review_approved", "", prPayload("o/r", 9, "")))
+	if tasks := q.all(); len(tasks) != 0 {
+		t.Fatalf("got %+v, want none — an out-of-remit issue opts nothing in", tasks)
+	}
+	if n := api.callCount("IssueDependencies:elsewhere/12"); n != 0 {
+		t.Errorf("IssueDependencies on the out-of-remit row = %d, want 0 (read nowhere)", n)
+	}
+	if reason := reasonFor(t, log, "o/r/pr/9"); !strings.Contains(reason, "no issue its body closes carries") {
+		t.Fatalf("reason %q does not name the missing opt-in", reason)
+	}
+	if reason := reasonFor(t, log, "o/r/pr/9"); strings.Contains(reason, "o/elsewhere") {
+		t.Errorf("reason %q lists a repository outside the remit among the connected issues", reason)
 	}
 }
 
@@ -4635,6 +4702,9 @@ func TestConnectedIssuesUnionsTheTwoRelations(t *testing.T) {
 	outcomesIssue.Repository = "o/outcomes"
 	prAsIssue := testIssue(9, "open")
 	prAsIssue.IsPull = true
+	edgeOutOfRemit := testIssue(12, "open")
+	edgeOutOfRemit.Repository = "o/elsewhere"
+	edgeAdmitted := outcomesIssue
 
 	cases := []struct {
 		name      string
@@ -4715,6 +4785,42 @@ func TestConnectedIssuesUnionsTheTwoRelations(t *testing.T) {
 			wantGet: 0,
 		},
 		{
+			// The blocking-edge leg pays the remit test the reference leg
+			// pays: a row in a repository no maitred role names connects
+			// nothing and is read nowhere, so no merge decision follows from
+			// a repository the engine was never told to work in
+			// (§forgejo/webhook/repository-roles, §forgejo/decisions/merge-gate,
+			// s-git/maitred#298).
+			name:    "a blocking edge into a repository outside the remit reads nothing",
+			blocks:  []Issue{*edgeOutOfRemit},
+			body:    "No references here.",
+			want:    nil,
+			wantGet: 0,
+		},
+		{
+			name:    "a blocking edge into a repository inside the remit reads there",
+			blocks:  []Issue{*edgeAdmitted},
+			body:    "No references here.",
+			repos:   syncOutcomesRepos(),
+			want:    []Key{{Repo: "o/outcomes", Kind: KindIssue, Number: 11}},
+			wantGet: 0,
+			wantCalls: []string{
+				"IssueDependencies:outcomes/11",
+			},
+		},
+		{
+			// One issue reached both ways is one object whatever the ways
+			// agree on: the gathering does not depend on which relation
+			// found it (§forgejo/decisions/merge-gate).
+			name:      "an admitted edge and its reference read one issue once",
+			blocks:    []Issue{*edgeAdmitted},
+			body:      "Delivers the outcomes issue.\n\nFixes o/outcomes#11",
+			repos:     syncOutcomesRepos(),
+			want:      []Key{{Repo: "o/outcomes", Kind: KindIssue, Number: 11}},
+			wantGet:   0,
+			wantCalls: []string{"IssueDependencies:outcomes/11"},
+		},
+		{
 			name:    "a reference naming a path segment resolves nowhere",
 			body:    "Probe.\n\nCloses ../x#5",
 			want:    nil,
@@ -4744,8 +4850,11 @@ func TestConnectedIssuesUnionsTheTwoRelations(t *testing.T) {
 			api.issues[7] = blocked
 			api.issues[9] = prAsIssue
 			api.issues[11] = outcomesIssue
+			api.issues[12] = edgeOutOfRemit
 			api.deps[4] = []Issue{*testIssue(3, "open")}
 			api.deps[7] = []Issue{*testIssue(6, "closed")}
+			api.deps[11] = []Issue{*testIssue(13, "closed")}
+			api.deps[12] = []Issue{*testIssue(14, "open")}
 			api.blocks[9] = tc.blocks
 			if tc.repos != nil {
 				api.repos = tc.repos
@@ -4821,13 +4930,85 @@ func TestConnectedIssuesReferencedIssueReadFailure(t *testing.T) {
 		eng, api, _, _ := newTestEngine(t)
 		api.issues[11] = testIssue(11, "open")
 		api.listReposErr = errors.New("repository listing unavailable")
-		if _, err := eng.connectedIssues("o", "r", 9, "Fixes o/outcomes#11", nil); err == nil {
+		_, err := eng.connectedIssues("o", "r", 9, "Fixes o/outcomes#11", nil)
+		if err == nil {
 			t.Error("connectedIssues succeeded, want the failed scope read reported")
+		}
+		if err != nil && !strings.Contains(err.Error(), "o/outcomes") {
+			t.Errorf("scope failure %q does not name the repository it could not classify", err)
 		}
 		if n := api.callCount("GetIssue"); n != 0 {
 			t.Errorf("GetIssue called %d time(s) with scope unknown, want 0", n)
 		}
 	})
+	t.Run("blocking edge with scope unknown", func(t *testing.T) {
+		// The leg that follows the delivery's blocking edges pays the same
+		// test, so a repository whose scope cannot be established fails the
+		// re-fetch — a hold-off naming the failure, never a merge
+		// (§forgejo/webhook/repository-roles, s-git/maitred#298).
+		eng, api, _, _ := newTestEngine(t)
+		edge := testIssue(11, "open")
+		edge.Repository = "o/outcomes"
+		api.blocks[9] = []Issue{*edge}
+		api.listReposErr = errors.New("repository listing unavailable")
+		_, err := eng.connectedIssues("o", "r", 9, "No references here.", nil)
+		if err == nil {
+			t.Error("connectedIssues succeeded, want the failed scope read reported")
+		}
+		if err != nil && !strings.Contains(err.Error(), "o/outcomes") {
+			t.Errorf("scope failure %q does not name the repository it could not classify", err)
+		}
+		if n := api.callCount("IssueDependencies"); n != 0 {
+			t.Errorf("IssueDependencies called %d time(s) with scope unknown, want 0", n)
+		}
+	})
+}
+
+// TestConnectedIssuesReferenceAimsEveryReadAtTheAdmittedRepository: the
+// repository a merge-relevant read is aimed at is the one the remit test
+// admitted, not the one the returned object happens to name. The
+// reference is the screened name, so the blockers read, the dedup key and
+// the landing-set hop all address it — a forge answer naming another row,
+// as an issue moved between repositories would, cannot put an unscreened
+// cross-repository read back on the path that decides whether a landing
+// set may merge (§forgejo/webhook/repository-roles,
+// §forgejo/webhook/re-fetch, s-git/maitred#298).
+func TestConnectedIssuesReferenceAimsEveryReadAtTheAdmittedRepository(t *testing.T) {
+	eng, api, _, _ := newTestEngine(t)
+	api.repos = syncOutcomesRepos()
+	grouping := testIssue(15, "open")
+	grouping.Repository = "o/outcomes"
+	api.blocks[11] = []Issue{*grouping}
+	// The go-ahead label is what makes the connected issue worth a further
+	// hop, so this is the path that reads where the object says it lives.
+	moved := testIssue(11, "open")
+	moved.Labels = []string{LabelAgenticSyncMerge}
+	moved.Repository = "o/elsewhere" // no maitred role names this repository
+	api.issues[11] = moved
+
+	got, err := eng.connectedIssues("o", "r", 9, "Fixes o/outcomes#11", nil)
+	if err != nil {
+		t.Fatalf("connectedIssues: %v", err)
+	}
+	if len(got) != 1 {
+		t.Fatalf("got %d connected issues, want 1: %+v", len(got), got)
+	}
+	if got[0].Issue.Repository != "o/outcomes" {
+		t.Errorf("connected issue repository = %q, want the admitted reference's",
+			got[0].Issue.Repository)
+	}
+	if n := api.callCount("IssueDependencies:outcomes/11"); n != 1 {
+		t.Errorf("IssueDependencies on the reference = %d, want 1", n)
+	}
+	if err := eng.fetchSyncSets(&State{ConnectedIssues: got}); err != nil {
+		t.Fatalf("fetchSyncSets: %v", err)
+	}
+	if n := api.callCount("IssueBlocks:outcomes/11"); n != 1 {
+		t.Errorf("IssueBlocks on the connected issue = %d, want 1", n)
+	}
+	if n := api.callCount("IssueBlocks:elsewhere/"); n != 0 {
+		t.Errorf("IssueBlocks addressed a repository outside the remit %d time(s), want 0", n)
+	}
 }
 
 // TestConnectedIssuesHandedListingIsReadNotEdited: a caller that hands
@@ -4858,11 +5039,13 @@ func TestConnectedIssuesHandedListingIsReadNotEdited(t *testing.T) {
 	}
 }
 
-// TestConnectedIssuesSkipsAreLogged: a skipped reference leaves a trace
+// TestConnectedIssuesSkipsAreLogged: a skipped relation leaves a trace
 // naming the resolved repository and number — identifiers only, never
 // the body — so a hold-off or a merge whose relation was dropped is
 // visible in the log rather than only in the grammar
-// (§forgejo/webhook/re-fetch, s-git/maitred#185).
+// (§forgejo/webhook/re-fetch, s-git/maitred#185). Either relation is
+// traced: the references the body names and the blocking-edge rows the
+// delivery states.
 func TestConnectedIssuesSkipsAreLogged(t *testing.T) {
 	api := newFakeAPI()
 	q := &fakeQueue{}
@@ -4875,12 +5058,15 @@ func TestConnectedIssuesSkipsAreLogged(t *testing.T) {
 	prAsIssue := testIssue(9, "open")
 	prAsIssue.IsPull = true
 	api.issues[9] = prAsIssue
+	outOfRemit := testIssue(12, "open")
+	outOfRemit.Repository = "o/elsewhere" // no maitred role names this repository
+	api.blocks[5] = []Issue{*outOfRemit}
 
 	if _, err := eng.connectedIssues("o", "r", 5, "Fixes #99.\n\nFixes #9.\n\nCloses ../x#5", nil); err != nil {
 		t.Fatalf("connectedIssues: %v", err)
 	}
 	out := log.String()
-	for _, want := range []string{"skipping a closing reference whose issue answers not found", "o/r#99", "skipping a closing reference naming a pull request", "o/r#9", "skipping a closing reference whose repository names a path segment", "../x#5"} {
+	for _, want := range []string{"skipping a closing reference whose issue answers not found", "o/r#99", "skipping a closing reference naming a pull request", "o/r#9", "skipping a closing reference whose repository names a path segment", "../x#5", "skipping a blocking-edge row from a repository outside the engine's remit", "o/elsewhere#12"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("log %q does not contain %q", out, want)
 		}
