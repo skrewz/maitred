@@ -287,6 +287,11 @@ type digestComponent struct {
 // components of a forest's actionable state, in reporting order; key
 // and phrase travel together so no component can gain a key without a
 // name (§forgejo/decisions/actionable-state-digest, s-git/maitred#209).
+// The two verdict labels a forest reviewer writes — `approved-forest`
+// and `unapproved-forest` — stand in no component: no movement of either
+// folds, and the negative verdict's presence is reported beside the
+// digest instead (§forgejo/decisions/actionable-state-digest,
+// s-git/maitred#302).
 var digestComponentSet = []digestComponent{
 	{"root", "the root's state, labels or body"},
 	{"member", "a member's state or kind/landing labels"},
@@ -1112,9 +1117,12 @@ func decomposeReady(e Event, s State) (Decision, readyAnswer) {
 // digestGateAnswer is the digest gate's comparison, the answer every
 // gated decompose row reaches through the declaration: unchanged
 // digests hold off, a moved digest dispatches naming the component
-// that moved, and a forest the store has never observed dispatches as
-// a first observation. gateUnarmed and unarmedAnswer are what the asker
-// answers when the gate carries no observation at all: the root's
+// that moved, a forest the store has never observed dispatches as a
+// first observation, and an unchanged digest dispatches all the same
+// where the forest stands under the reviewer's rejection
+// (§forgejo/decisions/actionable-state-digest, s-git/maitred#302).
+// gateUnarmed and unarmedAnswer are what the asker answers when the
+// gate carries no observation at all: the root's
 // standing on the event path, which is a dispatch, and an unproven
 // hold-off on the rows whose whole decision is the comparison — a gated
 // row arriving with no observation is a read that was never paid for,
@@ -1134,6 +1142,20 @@ func digestGateAnswer(g *ForestDigestGate, subject string, gateUnarmed Decision,
 		return gateUnarmed, unarmedAnswer
 	}
 	if g.Current == g.Stored {
+		if g.Unapproved {
+			// The verdict leg is a suppression lifted, not one added: the
+			// reviewer's rejection moves no folded fact, so a forest at
+			// rest would hold off here but for this leg. Attaching it moves
+			// the digest of the tracker's own row, whose declaration names
+			// its labels, so that row dispatches at once; what the verdict
+			// leaves unmoved is the digest every re-fire asks of, a revision
+			// the row cannot move and so the re-fire bound's to pace: one
+			// curation run per forest per interval until the verdict changes
+			// (§forgejo/reconciliation/rows-that-re-fire-at-a-digest-they-cannot-move,
+			// s-git/maitred#302).
+			return dispatch(ActionDecompose, fmt.Sprintf("%s: the forest's actionable-state digest is unchanged, but %s stands on its tracker: the reviewer found the forest wanting, a state no curation run can move; the state calls for decompose",
+				subject, LabelUnapprovedForest)), readyYes
+		}
 		return holdOffUnsatisfied(ActionDecompose, fmt.Sprintf("%s: the forest's actionable-state digest is unchanged since it was last observed: nothing a decompose run could act on has moved", subject), "forest digest gate"), readyNo
 	}
 	if g.Stored == "" {

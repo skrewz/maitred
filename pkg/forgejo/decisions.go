@@ -303,6 +303,13 @@ type ForestDigestGate struct {
 	// sub-digests. Empty when the forest has never been observed.
 	Stored      string
 	StoredParts map[string]string
+	// Unapproved states that an open tracker of the forest stands under
+	// the reviewer's rejection, `unapproved-forest`, and no tracker under
+	// the approval. It is a standing, not a movement — the fold reads the
+	// verdict and folds it nowhere, so it answers for a forest whose
+	// digest has not moved and is answered for by no digest at all
+	// (§forgejo/decisions/actionable-state-digest, s-git/maitred#302).
+	Unapproved bool
 	// Declined states why the gate carries no observation because the
 	// engine left it off on purpose: a gating root in a repository no
 	// maitred role names is an exclusion, not a read that failed, and

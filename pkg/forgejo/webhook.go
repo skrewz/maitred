@@ -585,7 +585,7 @@ func (e *Engine) forestGate(ev Event, issue *Issue, blockers []Issue) (*ForestDi
 	default:
 		return nil, nil
 	}
-	current, parts, err := e.ForestDigest(root, e.cfg.EngineAccount, e.cfg.DecomposerIdentity)
+	current, err := e.observeForest(root, e.cfg.EngineAccount, e.cfg.DecomposerIdentity)
 	if err != nil {
 		return nil, err
 	}
@@ -598,8 +598,9 @@ func (e *Engine) forestGate(ev Event, issue *Issue, blockers []Issue) (*ForestDi
 	g := &ForestDigestGate{
 		RootRepo:     root.Repository,
 		RootNumber:   root.Number,
-		Current:      current,
-		CurrentParts: parts,
+		Current:      current.digest,
+		CurrentParts: current.parts,
+		Unapproved:   current.unapproved,
 	}
 	if stored != nil {
 		g.Stored = stored.Digest
