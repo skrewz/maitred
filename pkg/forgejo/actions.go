@@ -241,8 +241,9 @@ func init() {
 			digest: declaredDigestFor(ActionTeardownForest),
 		},
 		// The forest-review declaration reads the tracker's own labels,
-		// the rows gating it and the one declaration beside them: an
-		// `approved-forest` absent is a forest owed a read, and the
+		// the rows gating it and the one declaration beside them: a
+		// tracker carrying neither verdict label is a forest owed a read,
+		// either label standing is a verdict already given, and the
 		// declared identity names the login the review goes out under.
 		// The read is owed of a forest, so the gate is read in the
 		// predicate rather than beside the asking rows, and a path
@@ -1174,7 +1175,13 @@ func unarmedDigestGate(g *ForestDigestGate) bool {
 
 // wrapUpReady is wrap-up's predicate: an open outcome tracker with no
 // open blocker (§forgejo/decisions/actions,
-// §forgejo/reconciliation/the-state-is-the-watermark).
+// §forgejo/reconciliation/the-state-is-the-watermark). A tracker
+// standing under the reviewer's rejection dispatches the close all the
+// same only where the curation row that answers that verdict could not
+// read the forest's digest — the sweep's fall-through past a declined
+// or unobserved gate — and its reason then names the standing rejection
+// so the decision log records the veto as overridden, not satisfied
+// (§forgejo/decisions/actionable-state-digest, s-git/maitred#309).
 func wrapUpReady(_ Event, s State) (Decision, readyAnswer) {
 	issue := s.Issue
 	if issue == nil {
@@ -1188,6 +1195,10 @@ func wrapUpReady(_ Event, s State) (Decision, readyAnswer) {
 	}
 	if open := openBlockers(s.Blockers); len(open) > 0 {
 		return holdOffUnsatisfied(ActionWrapUp, fmt.Sprintf("issue %d is an open %s tracker still blocked by %d open issue(s); the curation row asks first", issue.Number, LabelOutcome, len(open)), "blockers.states"), readyNo
+	}
+	if hasLabel(issue, LabelUnapprovedForest) && !hasLabel(issue, LabelApprovedForest) {
+		return dispatch(ActionWrapUp, fmt.Sprintf("issue %d is an open, fully unblocked %s tracker standing under %s: the curation row could not read the verdict to answer it, so the close lands with the rejection standing — the veto is overridden here, not satisfied",
+			issue.Number, LabelOutcome, LabelUnapprovedForest)), readyYes
 	}
 	return dispatch(ActionWrapUp, fmt.Sprintf("issue %d is an open, fully unblocked %s tracker; the state calls for wrap-up",
 		issue.Number, LabelOutcome)), readyYes
@@ -1223,23 +1234,28 @@ func teardownForestReady(e Event, s State) (Decision, readyAnswer) {
 }
 
 // forestReviewReady is the forest-review predicate: an open outcome
-// tracker whose forest stands unapproved — a tracker carrying no
-// `approved-forest` label — is owed a review whichever way its root
-// stands, because the reviewer exists to read a forest before anyone
-// builds it and to keep reading one until its verdict lands
-// (§forgejo/decisions/transition-table, s-git/maitred#301). This
-// docstring is the gate's one statement: the read is owed of a
-// forest, so a tracker gated by no `ideation` root tracks no forest
-// and owes no read — its rows answer as they did before
-// (s-git/maitred#279, §forgejo/decisions/forest-teardown). The row
-// asks the labels, the gate and the one declaration beside them
+// tracker carrying **neither** verdict label is owed a review whichever
+// way its root stands, because the reviewer exists to read a forest
+// before anyone builds it. The verdict is read as a presence, the way the
+// actionable-state digest states it: `approved-forest` standing is the
+// stable state and `unapproved-forest` standing is curation's turn, so a
+// forest the reviewer declined is owed no fresh read of the graph that
+// rejection was written about — the re-review comes once the curation run
+// that verdict woke has cleared both labels
+// (§forgejo/decisions/transition-table, §forgejo/decisions/actionable-state-digest,
+// s-git/maitred#301, s-git/maitred#309). This docstring is the gate's one
+// statement: the read is owed of a forest, so a tracker gated by no
+// `ideation` root tracks no forest and owes no read — its rows answer as
+// they did before (s-git/maitred#279, §forgejo/decisions/forest-teardown).
+// The row asks the labels, the gate and the one declaration beside them
 // (§forgejo/reconciliation/rows-that-re-fire-at-a-digest-they-cannot-move).
 // With no forest reviewer identity declared the row is inert, its
 // hold-off naming the undeclared key (§forgejo/config/forest-reviewer-identity).
-// The approved tracker's silence is the stable state: nothing
-// dispatches until a touch takes the tracker back to standing
-// unapproved, which is what a curation update does when it clears the
-// verdict with its change (s-git/maitred#301).
+// A tracker standing under either verdict is the stable state: nothing
+// dispatches until a touch clears the verdict, which is what a curation
+// update does when it strips both labels with its report, and the read
+// the clearing owes is asked from that state on either path
+// (s-git/maitred#301, s-git/maitred#309).
 func forestReviewReady(_ Event, s State) (Decision, readyAnswer) {
 	issue := s.Issue
 	if issue == nil {
@@ -1255,15 +1271,18 @@ func forestReviewReady(_ Event, s State) (Decision, readyAnswer) {
 	if gate == nil {
 		return holdOffUnsatisfied(ActionForestReview, fmt.Sprintf("issue %d is an open %s tracker gated by no %s issue: a tracker no root gates tracks no forest, and the read is owed of a forest alone", issue.Number, LabelOutcome, LabelIdeation), "blockers.states"), readyNo
 	}
-	if s.ForestReviewerIdentity == "" {
-		return holdOffUnsatisfied(ActionForestReview, fmt.Sprintf("issue %d is an open %s tracker whose forest stands unapproved; no forest reviewer identity is declared, so the engine has no login to dispatch the review as", issue.Number, LabelOutcome),
-			"issue.labels", "config.forest reviewer identity"), readyNo
-	}
 	if hasLabel(issue, LabelApprovedForest) {
 		return holdOffUnsatisfied(ActionForestReview, fmt.Sprintf("issue %d is an open %s tracker standing under %s: its forest is reviewed and quiet until something moves", issue.Number, LabelOutcome, LabelApprovedForest), "issue.labels"), readyNo
 	}
-	return dispatch(ActionForestReview, fmt.Sprintf("issue %d is an open %s tracker carrying no %s label: the forest it tracks stands unapproved; dispatching a forest review as %s",
-		issue.Number, LabelOutcome, LabelApprovedForest, s.ForestReviewerIdentity)), readyYes
+	if hasLabel(issue, LabelUnapprovedForest) {
+		return holdOffUnsatisfied(ActionForestReview, fmt.Sprintf("issue %d is an open %s tracker standing under %s: the reviewer found the forest wanting, and curation answers that verdict; no read is owed of the graph that rejection was written about until the run it woke has cleared the verdict", issue.Number, LabelOutcome, LabelUnapprovedForest), "issue.labels"), readyNo
+	}
+	if s.ForestReviewerIdentity == "" {
+		return holdOffUnsatisfied(ActionForestReview, fmt.Sprintf("issue %d is an open %s tracker carrying neither %s nor %s; no forest reviewer identity is declared, so the engine has no login to dispatch the review as", issue.Number, LabelOutcome, LabelApprovedForest, LabelUnapprovedForest),
+			"issue.labels", "config.forest reviewer identity"), readyNo
+	}
+	return dispatch(ActionForestReview, fmt.Sprintf("issue %d is an open %s tracker carrying neither %s nor %s: no reviewer has read the forest it tracks; dispatching a forest review as %s",
+		issue.Number, LabelOutcome, LabelApprovedForest, LabelUnapprovedForest, s.ForestReviewerIdentity)), readyYes
 }
 
 // syncReady is the landing-set predicate: an open sync issue

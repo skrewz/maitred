@@ -2660,7 +2660,7 @@ func TestHandler_IssueClosed_CascadeWrapUpWaitsForTheForestReview(t *testing.T) 
 	if d.Dispatched {
 		t.Fatalf("decision log records a dispatch of %q, want the review's hold-off", d.Action)
 	}
-	for _, want := range []string{string(ActionForestReview), LabelApprovedForest, "sweep"} {
+	for _, want := range []string{string(ActionForestReview), "owed a forest review", "sweep"} {
 		if !strings.Contains(d.Reason, want) {
 			t.Errorf("reason %q does not name %q", d.Reason, want)
 		}

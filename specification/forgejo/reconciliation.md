@@ -405,7 +405,7 @@ row to land (§forgejo/decisions/merge-gate,
 | `rebase` | the pull request is open and not mergeable | a rebase that landed moved the head, which is in the digest; a head a dead rebase left unmoved is the same state that asked for it |
 | `implement`, `reassess` | the issue is open, unblocked and awaiting its delivery, or edited or commented on since (§forgejo/decisions/actions) | an attempt that died before opening a pull request left every fact the fold states as it found it (§forgejo/reconciliation/the-state-is-the-watermark) |
 | `decompose`, `wrap-up`, `teardown-forest` | the forest's or the tracker's state the row names — for `decompose`, with its **digest gate** asked first, and with the gate's verdict leg answering where the comparison holds off, a tracker carrying `unapproved-forest` being a state its own run cannot move (§forgejo/decisions/actionable-state-digest, s-git/maitred#302) | a run that died left those facts as it found them, and the gate is a suppression of its own, asked before the watermark and stated among these inputs when armed (§forgejo/state/forest-digest) |
-| `forest-review` | the tracker is open, a root gates it, and it carries no `approved-forest`, under a declared forest reviewer identity (§forgejo/decisions/transition-table, s-git/maitred#301) | the tracker's labels and the rows gating it are the fold — an edge that arrives or goes moves it, the review's own run moves nothing until the verdict lands, and a review that died left the tracker exactly as it was, so the forest is owed the ask again |
+| `forest-review` | the tracker is open, a root gates it, and it carries neither verdict label, under a declared forest reviewer identity — either label standing is a verdict already given, and `unapproved-forest` among them is one curation answers instead (§forgejo/decisions/transition-table, s-git/maitred#301, s-git/maitred#309) | the tracker's labels and the rows gating it are the fold — an edge that arrives or goes moves it, the review's own run moves nothing until the verdict lands, and a review that died left the tracker exactly as it was, so the forest is owed the ask again |
 
 The `merge-or-wait` row and the fan-out re-fire for the reason a
 `teardown-forest` row does: the state that asks for them is one no
@@ -559,16 +559,24 @@ nothing moved, the gate holds the curation row off and the close lands;
 a close is never starved by the curation row (s-git/maitred#279). Where the
 gate holds that row off on a tracker, the next row asks `forest-review`, and
 this deferral is bounded differently, and on purpose: while a tracker a root
-gates carries no `approved-forest` the close waits, however many sweeps ask
+gates carries neither verdict label the close waits, however many sweeps ask
 the review, because a forest no reviewer has read is not wrapped up unread —
-the verdict is what ends the wait (s-git/maitred#301). That is the one
-exception to #279's sentence, and the sentence speaks of the curation row
+a verdict is what ends the wait, and the verdict that says no hands the
+forest to curation rather than back to the reviewer, so a tracker standing
+under `unapproved-forest` waits on the run that verdict woke and not on a
+second read of the graph it studied — or, where the gate cannot read the
+verdict at all and no run can be commissioned, closes naming the standing
+rejection, the veto recorded as overridden rather than satisfied
+(s-git/maitred#301, s-git/maitred#309).
+That is the one exception to #279's sentence, and the sentence speaks of
+the curation row
 alone — and of a standing forest's tracker alone: a tracker gated by no root
 tracks no forest, owes no read, and its close lands as it always did — and
 an order on the gate answers no part of this, the label modifying the root's
 row alone (§forgejo/decisions/forest-teardown). Where no forest reviewer
-identity is declared the review row is inert and closes land exactly as they
-did before, so the wait exists only where the operator declared an account
+identity is declared the review row is inert and, of a forest carrying
+neither verdict, closes land exactly as they did before, so the read's wait
+exists only where the operator declared an account
 to do the reading (§forgejo/config/forest-reviewer-identity); where that
 account is declared and silent, the state that asks the review re-fires at
 the re-fire bound's pace rather than the close being dropped, which is how a
@@ -576,13 +584,17 @@ review that died before labelling is asked again
 (§forgejo/reconciliation/rows-that-re-fire-at-a-digest-they-cannot-move).
 For `wrap-up` the sweep stays the only row that fires it — an `outcome`
 tracker's activity on the event path is a hold-off naming the label, save
-the `forest-review` an edit or label change of an open unapproved tracker a
-root gates asks (s-git/maitred#301) — and the **unblock cascade** dispatches
+the `forest-review` an edit or label change of an open tracker a root
+gates and which carries neither verdict label asks (s-git/maitred#301,
+s-git/maitred#309) — and the **unblock cascade** dispatches
 it too when it newly unblocks a tracker, save where the review the
 declaration reads is owed for its forest: the leg asks the declaration
 itself, the gate included, and holds the close off naming the review, so the
 sequence that closes a forest's last member cannot wrap a forest nobody has
-read (§forgejo/decisions/unblock-cascade, s-git/maitred#301). A tracker
+read (§forgejo/decisions/unblock-cascade, s-git/maitred#301); where the
+tracker instead stands under `unapproved-forest` with no `approved-forest`,
+the leg names that verdict as what holds the close off, the sweep landing
+the close that follows the run it woke (s-git/maitred#309). A tracker
 gated by no root closes here as it always did (s-git/maitred#279). An order
 on the gate changes this leg nowhere (§forgejo/decisions/forest-teardown).
 A cascade leg applies the ordinary comparison for its own key, over the
