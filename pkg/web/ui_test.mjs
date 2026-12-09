@@ -1459,6 +1459,74 @@ async function testOutcomesPage(page, results) {
     `The heading renders larger than the repository line it replaces, whatever that line is sized at (heading: ${synthetic.titleSize}px, repository line: ${synthetic.repoSize}px)`
   ));
 
+  // Liveness badges (§forgejo/observability/the-outcomes-view,
+  // s-git/maitred#312): an open row wears the age of its last activity —
+  // ⏳ with green text while that age is under twelve hours, ⏲ on an
+  // orange background once it passes them — while a closed row is done
+  // rather than stale and wears no badge, and an open row no read
+  // dated wears none either rather than a guessed one.
+  const liveness = await page.evaluate(() => {
+    const hoursAgo = (h) => new Date(Date.now() - h * 3600000).toISOString();
+    renderOutcomes({
+      engine_status: 'enabled',
+      forests: [
+        {
+          repository: 'l/ive',
+          root: { number: 30, repository: 'l/ive', title: 'liveness root', state: 'open', html_url: 'https://forge.example.com/l/ive/issues/30', updated_at: hoursAgo(10) },
+          tracker: { number: 31, repository: 'l/ive', title: 'liveness tracker', state: 'open', html_url: 'https://forge.example.com/l/ive/issues/31', updated_at: hoursAgo(27) },
+          warnings: [],
+          warnings_walked: true,
+        },
+        {
+          repository: 'l/shut',
+          root: { number: 32, repository: 'l/shut', title: 'closed with an old wait', state: 'closed', html_url: 'https://forge.example.com/l/shut/issues/32', updated_at: hoursAgo(30) },
+          tracker: { number: 33, repository: 'l/shut', title: 'open with no date the read carries', state: 'open', html_url: 'https://forge.example.com/l/shut/issues/33', updated_at: '0001-01-01T00:00:00Z' },
+          warnings: [],
+          warnings_walked: true,
+        },
+        {
+          repository: 'l/undated',
+          root: { number: 34, repository: 'l/undated', title: 'open with no updated_at at all', state: 'open', html_url: 'https://forge.example.com/l/undated/issues/34' },
+          tracker: null,
+          warnings: [],
+          warnings_walked: true,
+        },
+      ],
+    });
+    return [...document.querySelectorAll('#outcomes-list .outcomes-row .meta-item')].map((cell) => {
+      const badge = cell.querySelector('.liveness');
+      if (!badge) return null;
+      return {
+        cls: badge.className,
+        text: badge.textContent.trim(),
+        color: getComputedStyle(badge).color,
+        bg: getComputedStyle(badge).backgroundColor,
+      };
+    });
+  });
+  const [freshRoot, freshTracker, shutRoot, shutTracker, undatedRoot] = liveness;
+  const channels = (css) => (css.match(/\d+/g) ?? []).map(Number);
+  const [fr, fg, fb] = channels(freshRoot?.color ?? '');
+  const [sr, sg, sb] = channels(freshTracker?.bg ?? '');
+  results.push(assert(
+    freshRoot && /fresh/.test(freshRoot.cls) && freshRoot.text.includes('\u23f3') && /\d+h/.test(freshRoot.text)
+      && fg > fr && fg > fb,
+    `An issue active within the last twelve hours wears \u23f3 and its age in green text (got: ${JSON.stringify(freshRoot)})`
+  ));
+  results.push(assert(
+    freshTracker && /stale/.test(freshTracker.cls) && freshTracker.text.includes('\u23f2') && /\d+h/.test(freshTracker.text)
+      && sr > sg && sg >= sb && (sr > 0 || sg > 0 || sb > 0),
+    `An issue past twelve hours without attention wears \u23f2 and its age on an orange background (got: ${JSON.stringify(freshTracker)})`
+  ));
+  results.push(assert(
+    shutRoot === null,
+    `A closed row is done rather than stale and wears no badge (got: ${JSON.stringify(shutRoot)})`
+  ));
+  results.push(assert(
+    shutTracker === null && undatedRoot === null,
+    `An open row no read dated wears no badge rather than a guessed one (got: ${JSON.stringify([shutTracker, undatedRoot])})`
+  ));
+
   // The heading is a pair of tabs — Current forests and Past forests,
   // each carrying its count — and the chosen tab renders its own list
   // in the same row shape: a past forest links its closed root and

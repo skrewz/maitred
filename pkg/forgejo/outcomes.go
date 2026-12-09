@@ -39,6 +39,13 @@ type ForestIssue struct {
 	Title      string `json:"title"`
 	State      string `json:"state"`
 	HTMLURL    string `json:"html_url"`
+	// UpdatedAt is the issue's last activity as the sweep's read carried
+	// it: the fact the outcomes page's liveness badge stamps from
+	// (§forgejo/observability/the-outcomes-view, s-git/maitred#312).
+	// It is the row's own time, not the sweep's — a row the forge
+	// answered with no time carries the zero instant, which the page
+	// renders as no badge rather than as infinite age.
+	UpdatedAt time.Time `json:"updated_at"`
 }
 
 // Forest is one forest of the view: the outcomes repository it grew in,
@@ -419,6 +426,7 @@ func forestIssue(i Issue, fallback string) ForestIssue {
 		Title:      i.Title,
 		State:      i.State,
 		HTMLURL:    i.HTMLURL,
+		UpdatedAt:  i.UpdatedAt,
 	}
 }
 

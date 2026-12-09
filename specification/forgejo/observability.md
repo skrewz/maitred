@@ -214,8 +214,9 @@ configured-but-broken engine never reads as a healthy one with nothing
 to show. Each forest
 names its **repository** — spelled as the forge's listing spells it,
 falling back to the scope cache's lowercased key where a listing row
-omits it — its **root** — number, title, state, repository, and HTML URL
-— and its **tracker** — the same fields, naming the repository the
+omits it — its **root** — number, title, state, repository, HTML URL,
+and the moment the forge last saw activity on it — and its **tracker**
+— the same fields, naming the repository the
 tracker itself lives in, a blocks row listing none living where the
 root does, so a tracker blocked across a repository boundary says where
 it lives rather than inheriting the root's address
@@ -255,6 +256,19 @@ and forge response bodies a caller need not be entitled to, and this
 port authenticates nothing
 (§forgejo/observability/why-the-engine-is-off). A method other than GET
 answers `405`.
+
+**Liveness.** Each open issue of a forest — its root's and its
+tracker's link — wears the age of its last activity beside its state:
+the row's `updated_at` against the page's clock, ⏳ with green text
+while the row has stood unattended for less than twelve hours, ⏲ on an
+orange background once it stands past them. A closed row is done rather
+than stale and wears no badge, and a row no read dated — the forge
+answering no `updated_at`, or the zero instant behind it — wears none
+either: the page states no age it has not read. The age a badge states
+is the last sweep's knowledge of activity measured against the page's
+clock — a row that received attention after the sweep still wears the
+sweep's reading, the stated cost of a view that costs no forge read
+(§forgejo/observability/the-dashboard-view, s-git/maitred#312).
 
 **Drawing the picture.** The picture is not scraped out of any
 description and it is not composed per request: the engine draws it from
