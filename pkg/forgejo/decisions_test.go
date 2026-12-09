@@ -2015,12 +2015,38 @@ func TestCascadeActionFitsState(t *testing.T) {
 			// review defers while the forest stands unread: this leg holds
 			// off naming the review, the sweep staying the row that asks
 			// it (s-git/maitred#301).
-			name:       "wrap-up holds off behind the review an unapproved tracker owes",
+			name:       "wrap-up holds off behind the review a tracker carrying neither verdict owes",
 			action:     ActionWrapUp,
 			issue:      &Issue{Number: 2, State: "open", Repository: "o/r", Labels: []string{LabelOutcome}},
 			blockers:   closedRootBlockers(),
 			reviewer:   "forest-reviewer",
-			wantReason: "wrap-up holds off: issue.labels — issue 2 is an open outcome tracker whose forest carries no approved-forest: the forest-review row asks before the close, and the sweep is where it asks",
+			wantReason: "wrap-up holds off: issue.labels — issue 2 is an open outcome tracker whose forest is owed a forest review: the forest-review row asks before the close, and the sweep is where it asks",
+		},
+		{
+			// The close a rejection defers is deferred on curation, not
+			// on the read the hold-off forbids: the leg asks the verdict's
+			// presence — the cascade carries no digest gate to ask
+			// whether the run has landed — and the sweep, one row later,
+			// is where that run answers and the close follows
+			// (§forgejo/decisions/transition-table, s-git/maitred#309).
+			name:       "wrap-up holds off the tracker standing under the reviewer's rejection",
+			action:     ActionWrapUp,
+			issue:      &Issue{Number: 2, State: "open", Repository: "o/r", Labels: []string{LabelOutcome, LabelUnapprovedForest}},
+			blockers:   closedRootBlockers(),
+			reviewer:   "forest-reviewer",
+			wantReason: "wrap-up holds off: issue.labels — issue 2 is an open outcome tracker standing under unapproved-forest: curation answers the reviewer's rejection, and the close follows that run; the sweep is where it asks",
+		},
+		{
+			// The precedence the fold states beside the digest: an
+			// approval beside a rejection is the stable state, so the
+			// verdict leg above holds off for it and this close lands
+			// (§forgejo/decisions/actionable-state-digest, s-git/maitred#302).
+			name:     "wrap-up lands the tracker whose approval stands beside the rejection",
+			action:   ActionWrapUp,
+			issue:    approvedTracker(&Issue{Number: 2, State: "open", Repository: "o/r", Labels: []string{LabelOutcome, LabelUnapprovedForest}}),
+			blockers: closedRootBlockers(),
+			reviewer: "forest-reviewer",
+			wantOK:   true,
 		},
 		{
 			// A tracker gated by no root is no forest's tracker: the read
@@ -2036,21 +2062,21 @@ func TestCascadeActionFitsState(t *testing.T) {
 		{
 			// The order modifies the root's row and nothing else:
 			// the tracker an ordered root gates is owed the read
-			// like any other unapproved forest, and this close waits
-			// behind it (§forgejo/decisions/forest-teardown,
+			// like any other forest carrying neither verdict label, and
+			// this close waits behind it (§forgejo/decisions/forest-teardown,
 			// s-git/maitred#301).
 			name:       "wrap-up holds off behind the read an ordered tracker owes",
 			action:     ActionWrapUp,
 			issue:      &Issue{Number: 2, State: "open", Repository: "o/r", Labels: []string{LabelOutcome}},
 			blockers:   []Issue{{Number: 3, State: "open", Repository: "o/r", Labels: []string{LabelIdeation, LabelTeardownForest}}},
 			reviewer:   "forest-reviewer",
-			wantReason: "wrap-up holds off: issue.labels — issue 2 is an open outcome tracker whose forest carries no approved-forest: the forest-review row asks before the close, and the sweep is where it asks",
+			wantReason: "wrap-up holds off: issue.labels — issue 2 is an open outcome tracker whose forest is owed a forest review: the forest-review row asks before the close, and the sweep is where it asks",
 		},
 		{
 			// With no reviewer declared the review row is inert, so the
 			// close this leg lands is no starved (§forgejo/config/
 			// forest-reviewer-identity, s-git/maitred#301).
-			name:     "wrap-up lands an unapproved tracker no deployment can review",
+			name:     "wrap-up lands a tracker no deployment can review",
 			action:   ActionWrapUp,
 			issue:    &Issue{Number: 2, State: "open", Repository: "o/r", Labels: []string{LabelOutcome}},
 			blockers: closedRootBlockers(),
@@ -5076,13 +5102,13 @@ func approvedTracker(issue *Issue) *Issue {
 	return issue
 }
 
-// TestDecide_ForestReviewRows: a forest whose tracker carries no
-// approved-forest is owed a forest review — its root open or closed,
-// the row arriving from the sweep or from an event — and the dispatch
-// names the review and the identity it goes out under. Once the verdict
-// label stands the forest is quiet, and it is owed again when the same
-// tracker is touched into standing unapproved; a config that declares no
-// reviewer identity leaves the row inert (s-git/maitred#301).
+// TestDecide_ForestReviewRows: a forest whose tracker carries neither
+// verdict label is owed a forest review — its root open or closed, the
+// row arriving from the sweep or from an event — and the dispatch names
+// the review and the identity it goes out under. Once a verdict label
+// stands the forest is quiet, and the read is owed again when a touch
+// clears it; a config that declares no reviewer identity leaves the row
+// inert (s-git/maitred#301, s-git/maitred#309).
 func TestDecide_ForestReviewRows(t *testing.T) {
 	quietCommissionedTracker := func() State {
 		st := commissionedTrackerFixture()
@@ -5091,17 +5117,17 @@ func TestDecide_ForestReviewRows(t *testing.T) {
 		return st
 	}
 
-	t.Run("the sweep's unapproved commissioned tracker is owed a review", func(t *testing.T) {
+	t.Run("the sweep's commissioned tracker carrying no verdict is owed a review", func(t *testing.T) {
 		d := Decide(issueEvent(EventReconcile), quietCommissionedTracker(), nil)
 		if d.Action != ActionForestReview {
-			t.Fatalf("decision = %+v, want the forest review a quiet unapproved tracker is owed", d)
+			t.Fatalf("decision = %+v, want the forest review a quiet unread tracker is owed", d)
 		}
 		if !strings.Contains(d.Reason, LabelApprovedForest) || !strings.Contains(d.Reason, "forest-reviewer") {
 			t.Errorf("reason = %q, want it to name the missing verdict and the identity dispatched under", d.Reason)
 		}
 	})
 
-	t.Run("an uncommissioned forest is reviewed while its root stands open", func(t *testing.T) {
+	t.Run("an uncommissioned forest carrying no verdict is reviewed while its root stands open", func(t *testing.T) {
 		st := commissionedTrackerFixture()
 		st.Blockers = []Issue{
 			{Number: 3, State: "open", Repository: "o/r", Labels: []string{LabelIdeation}},
@@ -5114,7 +5140,7 @@ func TestDecide_ForestReviewRows(t *testing.T) {
 		}
 	})
 
-	t.Run("an unapproved tracker ready for wrap-up is reviewed before it closes", func(t *testing.T) {
+	t.Run("a tracker carrying no verdict and ready for wrap-up is reviewed before it closes", func(t *testing.T) {
 		st := landedForestFixture()
 		st.ForestGate = digestGateObservation()
 		st.ForestReviewerIdentity = "forest-reviewer"
@@ -5130,11 +5156,11 @@ func TestDecide_ForestReviewRows(t *testing.T) {
 		if d := Decide(issueEvent(EventReconcile), st, nil); d.Action == ActionForestReview || !d.HoldOff() {
 			t.Fatalf("decision = %+v, want the stable state an approved forest holds", d)
 		}
-		// A tracker standing unapproved is owed the read again —
-		// the fixture before the verdict is that state, and the sweep
-		// asked it from eight lines above (s-git/maitred#301).
+		// A tracker carrying neither verdict label is owed the read
+		// again — the fixture before the verdict is that state, and the
+		// sweep asked it from eight lines above (s-git/maitred#301).
 		if d := Decide(issueEvent(EventReconcile), quietCommissionedTracker(), nil); d.Action != ActionForestReview {
-			t.Fatalf("decision = %+v, want the review owed again once the tracker stands unapproved", d)
+			t.Fatalf("decision = %+v, want the review owed again once the verdict is cleared", d)
 		}
 	})
 
@@ -5166,10 +5192,10 @@ func TestDecide_ForestReviewRows(t *testing.T) {
 		}
 	})
 
-	t.Run("a forest mid-teardown is owed the read as any other", func(t *testing.T) {
+	t.Run("a forest mid-teardown carrying no verdict is owed the read as any other", func(t *testing.T) {
 		// The order modifies the root's row and nothing else: the
 		// tracker an ordered root gates is owed the read like any
-		// other unapproved forest, and while the deletion runs it is
+		// other forest carrying no verdict label, and while the deletion runs it is
 		// the root's own open edge that holds the close
 		// (§forgejo/decisions/forest-teardown, s-git/maitred#301).
 		ordered := func(state string) State {
@@ -5181,7 +5207,7 @@ func TestDecide_ForestReviewRows(t *testing.T) {
 			return st
 		}
 		if d := Decide(issueEvent(EventReconcile), ordered("open"), nil); d.Action != ActionForestReview {
-			t.Fatalf("decision = %+v, want the read an unapproved forest owes order or no order", d)
+			t.Fatalf("decision = %+v, want the read an unread forest owes order or no order", d)
 		}
 		st := ordered("closed")
 		if d := Decide(issueEvent(EventReconcile), st, nil); d.Action != ActionForestReview {
@@ -5189,6 +5215,15 @@ func TestDecide_ForestReviewRows(t *testing.T) {
 		}
 		if d := Decide(issueEvent(EventIssueLabelsChanged), st, nil); d.Action != ActionForestReview {
 			t.Fatalf("decision = %+v, want the ordered tracker's relabel to ask the same row", d)
+		}
+		// A tracker standing under the verdict is held off the read
+		// under an order exactly as it is without one: the run the
+		// rejection wakes answers, order or none (s-git/maitred#309).
+		rejected := ordered("open")
+		rejected.Issue.Labels = append(rejected.Issue.Labels, LabelUnapprovedForest)
+		rejected.ForestGate = verdictGate()
+		if d := Decide(issueEvent(EventReconcile), rejected, nil); d.Dispatched || d.Action == ActionForestReview {
+			t.Fatalf("decision = %+v, want the ordered tracker's rejection held off the read, the root's row carrying the curation that answers it", d)
 		}
 	})
 
@@ -5375,6 +5410,123 @@ func TestDecide_DecomposeVerdict(t *testing.T) {
 		}
 		if !strings.Contains(d.Reason, LabelUnapprovedForest) {
 			t.Errorf("reason = %q, want the re-fire to keep naming the verdict as what woke it", d.Reason)
+		}
+	})
+}
+
+// TestDecide_ForestReviewHeldOffByRejection: a tracker standing under
+// unapproved-forest dispatches no forest review on either path — curation
+// answers a rejection, so a forest nobody has changed since that verdict is
+// never read twice — and the hold-off names the verdict label as what holds
+// the read off. The close a rejection defers is deferred on curation, never
+// on the read this hold-off forbids, and once the curation run that verdict
+// woke has cleared both labels the read is owed again with no person in
+// between (§forgejo/decisions/transition-table, s-git/maitred#309).
+func TestDecide_ForestReviewHeldOffByRejection(t *testing.T) {
+	t.Run("the sweep asks no read of a rejected forest at a standing root", func(t *testing.T) {
+		// The root's row carries the curation while the root stands, so
+		// this is the state the loop ran in: the read asked once per
+		// interval of a graph nobody had changed.
+		st := rejectedForestState()
+		st.Blockers[0].State = "open"
+		d := Decide(issueEvent(EventReconcile), st, nil)
+		if d.Action == ActionForestReview || d.Dispatched {
+			t.Fatalf("decision = %+v, want no review of a forest the reviewer already declined", d)
+		}
+	})
+
+	t.Run("a rejected forest moved by a member is curated, not read twice", func(t *testing.T) {
+		st := rejectedForestState()
+		st.ForestGate = verdictGate("member")
+		if d := Decide(issueEvent(EventReconcile), st, nil); d.Action != ActionDecompose {
+			t.Fatalf("decision = %+v, want the curation the moved digest dispatches, not a second read", d)
+		}
+	})
+
+	t.Run("a label change on a rejected tracker names the verdict as the hold-off", func(t *testing.T) {
+		d := Decide(issueEvent(EventIssueLabelsChanged), rejectedForestState(), nil)
+		if d.Action == ActionForestReview || d.Dispatched {
+			t.Fatalf("decision = %+v, want the event path to hold the read off too", d)
+		}
+		if !strings.Contains(d.Reason, LabelUnapprovedForest) {
+			t.Errorf("reason = %q, want it to name the verdict label as what holds the read off", d.Reason)
+		}
+	})
+
+	t.Run("an edit of a rejected tracker asks no read", func(t *testing.T) {
+		d := Decide(issueEvent(EventIssueEdited), rejectedForestState(), nil)
+		if d.Action == ActionForestReview || d.Dispatched {
+			t.Fatalf("decision = %+v, want the read held off of an edit of a declined forest", d)
+		}
+	})
+
+	t.Run("the read stays off where the gate could not read the verdict", func(t *testing.T) {
+		// The curation row cannot see the rejection of a forest no role
+		// names, so it holds off naming the exclusion; the read is held
+		// off all the same, because a second read of the graph that
+		// rejection studied answers nothing either.
+		st := rejectedForestState()
+		st.ForestGate = &ForestDigestGate{RootRepo: "o/r", RootNumber: 3, Declined: "no maitred role names o/r#3"}
+		for _, e := range []EventType{EventReconcile, EventIssueLabelsChanged} {
+			if d := Decide(issueEvent(e), st, nil); d.Action == ActionForestReview || d.Dispatched {
+				t.Fatalf("%s decision = %+v, want no read of a declined forest", e, d)
+			}
+		}
+	})
+
+	t.Run("a fully unblocked rejected forest at a readable gate is curated before it closes", func(t *testing.T) {
+		// The state the cascade holds off on and the sweep must answer:
+		// every member closed while the rejection stands — the curation
+		// row reads the verdict, wins over the close, and the close
+		// follows that run (s-git/maitred#309).
+		st := rejectedForestState()
+		st.Blockers[1].State = "closed"
+		if d := Decide(issueEvent(EventReconcile), st, nil); d.Action != ActionDecompose {
+			t.Fatalf("decision = %+v, want the curation the verdict wakes, not the close the unblocking offers", d)
+		}
+	})
+
+	t.Run("a fully unblocked rejected forest at an unreadable gate closes naming the standing rejection", func(t *testing.T) {
+		// Where no role names the forest, no curation run can be
+		// commissioned, and a close that waited on one would wait
+		// forever: the close lands, and its reason names the rejection
+		// so the decision log records the veto as overridden, not
+		// satisfied (s-git/maitred#309).
+		st := rejectedForestState()
+		st.Blockers[1].State = "closed"
+		st.ForestGate = &ForestDigestGate{RootRepo: "o/r", RootNumber: 3, Declined: "no maitred role names o/r"}
+		d := Decide(issueEvent(EventReconcile), st, nil)
+		if d.Action != ActionWrapUp {
+			t.Fatalf("decision = %+v, want the close that must not wait on a run that can never arrive", d)
+		}
+		if !strings.Contains(d.Reason, LabelUnapprovedForest) {
+			t.Errorf("reason = %q, want it to name the rejection the close lands under", d.Reason)
+		}
+	})
+
+	t.Run("the strip that clears the verdict owes the read again", func(t *testing.T) {
+		// A curation report leaves the tracker carrying neither verdict
+		// label, and the read is owed of that state on either path with
+		// no person in between (s-git/maitred#309).
+		cleared := rejectedForestState()
+		cleared.ForestGate = digestGateObservation()
+		cleared.Issue.Labels = trackerIssue().Labels
+		for _, e := range []EventType{EventReconcile, EventIssueLabelsChanged} {
+			if d := Decide(issueEvent(e), cleared, nil); d.Action != ActionForestReview {
+				t.Fatalf("%s decision = %+v, want the read the clearing owes", e, d)
+			}
+		}
+	})
+
+	t.Run("an approval beside a rejection is the stable state", func(t *testing.T) {
+		// The precedence the fold states beside the digest: a tracker
+		// carrying both labels is a forest the reviewer read again while
+		// the rejection still stood, so neither row asks
+		// (§forgejo/decisions/actionable-state-digest, s-git/maitred#302).
+		st := approvedForestState()
+		st.Issue.Labels = append(st.Issue.Labels, LabelUnapprovedForest)
+		if d := Decide(issueEvent(EventReconcile), st, nil); d.Dispatched {
+			t.Fatalf("decision = %+v, want the stable state an approval holds", d)
 		}
 	})
 }
