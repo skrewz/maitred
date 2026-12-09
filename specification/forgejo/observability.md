@@ -59,7 +59,10 @@ once, wherever it is made. A cascade hold-off logs the object it names
 as the blocker graph showed it, so its state and revision fields carry
 the tracker's own values rather than blanks — an unrelated close event
 must not blank the row of an object it did not decide
-(§forgejo/decisions/unblock-cascade).
+(§forgejo/decisions/unblock-cascade). A decision reached by a re-check rather
+than by the object's own delivery says so, naming the delivery it was reached
+through, so a reader can tell the two apart and can see the re-check that
+decided nothing (§forgejo/webhook/the-re-check).
 
 ## The dashboard view
 

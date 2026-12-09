@@ -554,9 +554,10 @@ or by the sweep (§forgejo/reconciliation/the-sweep). This section answers the
 question beside them, once: **which decision events can leave which actions
 newly ready**, and so worth re-checking. The decision code carries it once —
 one table, in the same package as the action declarations it names
-(§forgejo/decisions/actions) — so a later path may consume that relation rather
-than re-derive it from the rows above; this section is how the specification
-cites the same one statement, and it states no predicate of its own.
+(§forgejo/decisions/actions) — so the event path consumes
+that relation rather than re-derive it from the rows above; this section is how
+the specification cites the same one statement, and it states no predicate of
+its own.
 
 One entry is one event type's answer, and an entry reads four ways:
 
@@ -597,11 +598,14 @@ thing that notices?
 The sweep's entry readies every action, so an action no other entry names is
 the map's way of saying no event invalidates it, and the list names why.
 
-Nothing is decided here: no row, no predicate and no dispatch consults the
-map, so replaying today's events through the decision function yields the same
-dispatches and the same hold-offs as before it. Making the event path act on
-the map is s-git/maitred#255's, and expressing the cascade's walk through it is
-s-git/maitred#256's; neither is in this section's way.
+The event path consults it as a delivery ends, and the entry it names is what
+tells that path whether anything beside the delivered object is worth deciding
+and over which objects (§forgejo/webhook/the-re-check). What the map never does
+is decide: no row and no predicate lives here, so replaying today's events
+through the decision function yields the same dispatches and the same hold-offs
+as before it, wherever the delivery reaches. Expressing the cascade's walk
+through this relation rather than walking it beside the map is
+s-git/maitred#256's.
 
 ## Label-triggered review
 
@@ -943,6 +947,13 @@ when the seeding window ends — the label removal is itself a
 `labels-changed` delivery, which the activity row turns into
 `reassess` once the member is unblocked; a key carrying `outcome`
 dispatches `wrap-up`.
+
+An issue the walk emits for **without dispatching** is decided through the
+ordinary rows within the same delivery (§forgejo/webhook/the-re-check): an
+emission that landed has already answered for the object the map named, one that
+held off handed the question on — which is where a newly unblocked root is
+commissioned and a commissioned tracker asks for the read its forest owes,
+rather than waiting for the next tick.
 
 The walk is also **bounded per event**: one cascade walk pays at most
 sixty-four graph reads — a closed node's blocks listing and an open
