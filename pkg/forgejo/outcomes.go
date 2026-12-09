@@ -26,8 +26,8 @@ func forestIsCurrent(f Forest) bool {
 }
 
 // ForestIssue is one issue of a forest, slimmed to the fields the view
-// shows: number, title, state, the repository the issue lives in, and
-// HTML URL. The repository is stated per row because a tracker may
+// shows — the struct below is that list, so adding a field to one adds
+// it to the other. The repository is stated per row because a tracker may
 // live outside the repository the forest grew in — cross-repository
 // blockers are a standing case of the blocks read
 // (§forgejo/client/operations) — so a cross-repo gate says where it
