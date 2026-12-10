@@ -13,12 +13,15 @@ package forgejo
 // event does, over the issues it newly unblocks rather than over the object
 // that closed.
 //
-// Nothing reads it yet: no row, no predicate and no dispatch consults it, so
-// replaying today's events through the decision function answers exactly as it
-// did before it (§forgejo/decisions/the-decision-function). It is recorded
-// here, in the engine's own package rather than only in prose, so the path
-// that re-checks what an event readied can consume this relation instead of
-// re-deriving it from the transition rows (§forgejo/decisions/transition-table).
+// The event path consults it as a delivery ends, to ask what that delivery
+// could have left newly ready beside the object whose delivery arrived, and
+// decides the objects it names through the same path every other decision goes
+// through (§forgejo/webhook/the-re-check). What the map never does is decide:
+// no row and no predicate lives here, so an event answered through the decision
+// function gives the dispatches and hold-offs the transition rows give it,
+// whichever objects the delivery reaches
+// (§forgejo/decisions/the-decision-function,
+// §forgejo/decisions/transition-table).
 var eventInvalidations = map[EventType]invalidation{
 	// The issue-path rows an issue's own delivery can leave ready. The
 	// `implement` row is readied by an opening and by an unblock, never by

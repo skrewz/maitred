@@ -140,7 +140,8 @@ func NewEngine(api API, store *Store, cfg *Config, q queue.TaskQueueProvider, lo
 // HandleEvent processes one event end to end — scope test, re-fetch,
 // decide, dispatch, watermark, and the redraw of every forest the event
 // touched, by the object's own membership or by the wrap-ups the cascade
-// dispatched — under the key's lock, so concurrent
+// dispatched, and the re-check of what the delivery's entry named
+// (§forgejo/webhook/the-re-check) — under the key's lock, so concurrent
 // events for the same key cannot race the watermark or the drawing
 // (§forgejo/webhook/serialisation, §forgejo/webhook/the-pipeline). A repository holding no maitred
 // role is outside the engine's remit: it holds off before the re-fetch
@@ -185,60 +186,20 @@ func (e *Engine) HandleEvent(ev Event) {
 		e.recordDecision(key, ev, State{}, holdOffEngineAuthoredEdit(ev.Repo, ev.Number, ev.Sender))
 		return
 	}
+	var (
+		// decided is the delivery as the re-fetch refined it — a pull
+		// request closed is a merge only once the read says so — and the
+		// map's entry is read off that, not off the bytes that arrived.
+		decided Event
+		reached []Key
+	)
 	e.store.WithKeyLock(key, func() {
-		ev, st, err := e.refetch(ev)
-		if err != nil {
-			// A read the engine could not pay for is an input that
-			// could not be proven, never an input answered: the hold-off
-			// reaches the decision log naming which input went unread, so
-			// the engine's own blindness is as readable as a state that
-			// says no, and the sweep is named as what asks again
-			// (§forgejo/webhook/the-pipeline, s-git/maitred#261).
-			e.log.Error("re-fetch failed, holding off", "key", key.String(), "error", err)
-			e.recordDecision(key, ev, st, holdOffUnreadRead(err))
+		ev, st, d, ok := e.decideUnderLock(key, ev, r, nil)
+		if !ok {
 			return
 		}
-		w, err := e.store.loadLocked(key)
-		if err != nil {
-			e.log.Warn("load watermark (continuing without)", "key", key.String(), "error", err)
-			w = nil
-		}
-		d := Decide(ev, st, w)
-		// Admissibility: an action fires only if the repository holding
-		// the object under consideration carries the role admitting it.
-		// Applied after the re-fetch deliberately — the action is
-		// Decide's answer, not the event's
-		// (§forgejo/webhook/repository-roles).
-		if d.Dispatched && !admissibleInRoles(d.Action, r) {
-			d = holdOffActionInadmissible(d.Action, ev.Repo)
-		}
-		d = e.boundReFire(key, ev, st, w, d)
-		e.recordDecision(key, ev, st, d)
-		if d.Dispatched {
-			if len(d.Lenses) > 0 {
-				// The review fan-out: one dispatch per outstanding lens,
-				// each recorded in its own subject slot so a second
-				// lens at the same revision is not held off by the first
-				// (§forgejo/decisions/review-lenses, §forgejo/state/watermark).
-				e.dispatchLenses(key, w, ev, st, d.Lenses)
-			} else {
-				if err := e.dispatch(ev, st, d.Action); err != nil {
-					// No watermark: the reconciliation sweep retries.
-					e.log.Error("dispatch failed", "key", key.String(), "action", string(d.Action), "error", err)
-					return
-				}
-				if err := e.store.saveLocked(key, watermarkAt(w, string(d.Action), digestFor(d.Action, ev, st))); err != nil {
-					e.log.Error("save watermark", "key", key.String(), "error", err)
-				}
-				// The gate compared against the stored digest; a
-				// successful dispatch leaves the slot holding what this
-				// observation saw, so the next one asks the same
-				// question of up-to-date values
-				// (§forgejo/state/forest-digest, s-git/maitred#209).
-				e.refreshForestDigest(st)
-			}
-		}
-		e.emitCascade(d, key, ev.Sender)
+		decided = ev
+		reached = e.emitCascade(d, key, ev.Sender)
 		// The drawing is the pipeline's own step, not a dispatch's errand: every
 		// forest the event touched — the object's own membership, and every forest
 		// whose `wrap-up` the cascade dispatched — is redrawn once that event has
@@ -250,6 +211,76 @@ func (e *Engine) HandleEvent(ev Event) {
 		// (§forgejo/webhook/repository-roles).
 		e.redrawForestsOnEvent(ev, st, d, ev.Repo)
 	})
+	// What the delivery readied beside its own object is decided here, once
+	// this key's lock is released, under each reached key's own lock
+	// (§forgejo/webhook/the-re-check).
+	e.recheckReadied(decided, reached)
+}
+
+// decideUnderLock runs the pipeline's decision half — re-fetch, decide,
+// admissibility, the re-fire bound, the record, and the dispatch with its
+// watermark — for one key whose lock the caller already holds
+// (§forgejo/webhook/the-pipeline). It reports whether the pipeline may go on
+// to the work no decision waits on, which a read the engine could not pay for
+// and a dispatch that did not land both stop short of.
+//
+// A read the engine could not pay for is an input that could not be proven,
+// never an input answered: the hold-off reaches the decision log naming which
+// input went unread, so the engine's own blindness is as readable as a state
+// that says no, and the sweep is named as what asks again
+// (§forgejo/webhook/the-pipeline, s-git/maitred#261).
+//
+// cause names the delivery this decision was reached through, and nil is the
+// object's own delivery: where a cause is given, every record this leaves
+// says so beside its reason (§forgejo/webhook/the-re-check).
+func (e *Engine) decideUnderLock(key Key, ev Event, r roles, cause *Event) (Event, State, Decision, bool) {
+	ev, st, err := e.refetch(ev)
+	if err != nil {
+		e.log.Error("re-fetch failed, holding off", "key", key.String(), "error", err)
+		e.recordDecision(key, ev, st, recheckRecord(cause, holdOffUnreadRead(err)))
+		return ev, st, Decision{}, false
+	}
+	w, err := e.store.loadLocked(key)
+	if err != nil {
+		e.log.Warn("load watermark (continuing without)", "key", key.String(), "error", err)
+		w = nil
+	}
+	d := Decide(ev, st, w)
+	// Admissibility: an action fires only if the repository holding
+	// the object under consideration carries the role admitting it.
+	// Applied after the re-fetch deliberately — the action is
+	// Decide's answer, not the event's
+	// (§forgejo/webhook/repository-roles).
+	if d.Dispatched && !admissibleInRoles(d.Action, r) {
+		d = holdOffActionInadmissible(d.Action, ev.Repo)
+	}
+	d = e.boundReFire(key, ev, st, w, d)
+	e.recordDecision(key, ev, st, recheckRecord(cause, d))
+	if d.Dispatched {
+		if len(d.Lenses) > 0 {
+			// The review fan-out: one dispatch per outstanding lens,
+			// each recorded in its own subject slot so a second
+			// lens at the same revision is not held off by the first
+			// (§forgejo/decisions/review-lenses, §forgejo/state/watermark).
+			e.dispatchLenses(key, w, ev, st, d.Lenses)
+		} else {
+			if err := e.dispatch(ev, st, d.Action); err != nil {
+				// No watermark: the reconciliation sweep retries.
+				e.log.Error("dispatch failed", "key", key.String(), "action", string(d.Action), "error", err)
+				return ev, st, d, false
+			}
+			if err := e.store.saveLocked(key, watermarkAt(w, string(d.Action), digestFor(d.Action, ev, st))); err != nil {
+				e.log.Error("save watermark", "key", key.String(), "error", err)
+			}
+			// The gate compared against the stored digest; a
+			// successful dispatch leaves the slot holding what this
+			// observation saw, so the next one asks the same
+			// question of up-to-date values
+			// (§forgejo/state/forest-digest, s-git/maitred#209).
+			e.refreshForestDigest(st)
+		}
+	}
+	return ev, st, d, true
 }
 
 // emitCascade applies the unblock cascade's emissions: each dispatch
@@ -258,19 +289,37 @@ func (e *Engine) HandleEvent(ev Event) {
 // the decision log like any other decision — carrying the tracker as
 // the graph showed it and qualified by the roles of the repository
 // holding its key, so it never promises an action those roles exclude
-// (§forgejo/decisions/unblock-cascade,
-// §forgejo/observability/the-decision-log,
-// §forgejo/webhook/repository-roles).
-func (e *Engine) emitCascade(d Decision, rootKey Key, sender string) {
+// (§forgejo/decisions/unblock-cascade, §forgejo/observability/the-decision-log,
+// §forgejo/webhook/repository-roles). It reports the objects whose row its
+// emission left for the re-check: an emission that landed has already decided
+// the object the entry named, and one that held off handed the question on —
+// which is why an issue the emission names a reserved label for is commissioned
+// by the re-check rather than waiting out the interval
+// (§forgejo/webhook/the-re-check, §forgejo/decisions/unblock-cascade). A landing
+// set is not among them: its candidate's leg re-decides the grouping issue
+// through the set's own row, and the whole-set read that row pays is bounded by
+// the walk's own necessary condition (§forgejo/decisions/sync-set).
+func (e *Engine) emitCascade(d Decision, rootKey Key, sender string) []Key {
+	var reached []Key
 	for _, cd := range d.Cascade {
-		if err := e.dispatchCascade(cd, sender); err != nil {
+		ok, err := e.dispatchCascade(cd, sender)
+		if err != nil {
 			e.log.Error("cascade dispatch failed", "key", rootKey.String(), "cascade", cd.Key.String(), "error", err)
+		}
+		// Landed cleanly: the dispatch reached the queue and its watermark was
+		// saved. A leg that broke, was refused, held off — or landed its dispatch
+		// but lost the watermark save — has not, and the next decision must be
+		// free to ask it again (§forgejo/webhook/the-re-check).
+		landed := ok && err == nil
+		if cd.Action != ActionSync && !landed {
+			reached = append(reached, cd.Key)
 		}
 	}
 	for _, ch := range d.CascadeHoldOffs {
 		cev := Event{Type: EventIssueOpened, Repo: ch.Key.Repo, Kind: ch.Key.Kind, Number: ch.Key.Number, Sender: sender}
 		e.recordDecision(ch.Key, cev, State{Issue: ch.Issue}, holdOff(e.cascadeHoldOffReason(ch)))
 	}
+	return reached
 }
 
 // handleCascadeOnlyClose is the close path of a repository holding no
@@ -308,12 +357,16 @@ func (e *Engine) handleCascadeOnlyClose(ev Event) {
 	e.recordDecision(key, ev, State{}, holdOffOutOfRemitWakesCascade(ev.Repo, ev.Number))
 	var d Decision
 	d.Cascade, d.CascadeHoldOffs = unblockCascade(root)
-	e.emitCascade(d, key, ev.Sender)
+	reached := e.emitCascade(d, key, ev.Sender)
 	// This drawing is admitted through no repository: this path runs because the
 	// one the close arrived in holds no maitred role, so every repository the
 	// forests it reached stand in is judged by the roles in its own right
 	// (§forgejo/webhook/repository-roles).
 	e.redrawForestsOnEvent(ev, State{}, d, "")
+	// The close woke the graph, so the objects it newly unblocked are decided
+	// here too — each judged by the roles of its own repository, this one
+	// holding none (§forgejo/webhook/the-re-check).
+	e.recheckReadied(ev, reached)
 }
 
 // refetch re-fetches the authoritative state for ev from Forgejo
@@ -1909,12 +1962,15 @@ func (e *Engine) cascadeHoldOffReason(ch CascadeHoldOff) string {
 // (§forgejo/decisions/transition-table); the re-fetched issue
 // re-checks the emission — the state wins over the graph data
 // (§forgejo/decisions/unblock-cascade).
-func (e *Engine) dispatchCascade(cd CascadeDispatch, sender string) error {
+func (e *Engine) dispatchCascade(cd CascadeDispatch, sender string) (bool, error) {
 	if cd.Key.Kind != KindIssue {
-		return fmt.Errorf("cascade dispatch on %s: %w", cd.Key, errCascadeKeyKind)
+		return false, fmt.Errorf("cascade dispatch on %s: %w", cd.Key, errCascadeKeyKind)
 	}
 	if cd.Action == ActionSync {
-		return e.dispatchSyncSet(cd, sender)
+		// A landing set's leg decides the grouping issue through the set's own
+		// row, so the re-check never asks it a second time here
+		// (§forgejo/decisions/sync-set).
+		return false, e.dispatchSyncSet(cd, sender)
 	}
 	k := cd.Key
 	r, err := e.repoRoles(k.Repo)
@@ -1930,20 +1986,20 @@ func (e *Engine) dispatchCascade(cd CascadeDispatch, sender string) error {
 		}
 		ev := Event{Type: EventIssueOpened, Repo: k.Repo, Kind: k.Kind, Number: k.Number, Sender: sender}
 		e.recordDecision(k, ev, State{}, held)
-		return nil
+		return false, nil
 	}
 	if !admissibleInRoles(cd.Action, r) {
 		ev := Event{Type: EventIssueOpened, Repo: k.Repo, Kind: k.Kind, Number: k.Number, Sender: sender}
 		e.recordDecision(k, ev, State{}, holdOffActionInadmissible(cd.Action, k.Repo))
-		return nil
+		return false, nil
 	}
 	owner, name := splitRepo(k.Repo)
 	issue, err := e.api.GetIssue(owner, name, k.Number)
 	if err != nil {
-		return err
+		return false, err
 	}
 	if issue.State != "open" {
-		return nil // closed in the meantime: nothing to dispatch
+		return false, nil // closed in the meantime: nothing to dispatch
 	}
 	// One state, built once: the re-check, the digest and the dispatch
 	// all answer over it, the way refetch builds one state for the
@@ -1969,13 +2025,13 @@ func (e *Engine) dispatchCascade(cd CascadeDispatch, sender string) error {
 	// (§forgejo/reconciliation/the-sweep, §forgejo/webhook/vip-priority).
 	blockers, err := e.blockingRows(owner, name, k.Number)
 	if err != nil {
-		return fmt.Errorf("cascade leg: reading %s's blockers: %w", k.String(), err)
+		return false, fmt.Errorf("cascade leg: reading %s's blockers: %w", k.String(), err)
 	}
 	st.Blockers = blockers
 	if d, ok := cascadeActionFitsState(cd.Action, st); !ok {
 		ev := Event{Type: EventIssueOpened, Repo: k.Repo, Kind: k.Kind, Number: k.Number, Sender: sender}
 		e.recordDecision(k, ev, st, d)
-		return nil
+		return false, nil
 	}
 	w, err := e.store.Load(k)
 	if err != nil {
@@ -1991,12 +2047,12 @@ func (e *Engine) dispatchCascade(cd CascadeDispatch, sender string) error {
 	// does for any read the cascade could not pay for.
 	if cd.Action == ActionImplement {
 		if err := e.issueDelivery(&st, k.Repo); err != nil {
-			return fmt.Errorf("cascade leg: reading %s's delivery: %w", k.String(), err)
+			return false, fmt.Errorf("cascade leg: reading %s's delivery: %w", k.String(), err)
 		}
 		if len(st.ConnectedPRs) > 0 {
 			ev := Event{Type: EventIssueOpened, Repo: k.Repo, Kind: KindIssue, Number: k.Number, Sender: sender}
 			e.recordDecision(k, ev, st, deliveryHoldOff(st))
-			return nil
+			return false, nil
 		}
 	}
 	// The cascade's watermark records the emitted action's declared
@@ -2008,13 +2064,13 @@ func (e *Engine) dispatchCascade(cd CascadeDispatch, sender string) error {
 	// §forgejo/decisions/unblock-cascade).
 	rev := digestFor(cd.Action, Event{}, st)
 	if alreadyDispatched(w, cd.Action, rev) {
-		return nil
+		return false, nil
 	}
 	ev := Event{Type: EventIssueOpened, Repo: k.Repo, Kind: KindIssue, Number: k.Number, Sender: sender}
 	if err := e.dispatch(ev, st, cd.Action); err != nil {
-		return err
+		return false, err
 	}
-	return e.store.Save(k, watermarkAt(w, string(cd.Action), rev))
+	return true, e.store.Save(k, watermarkAt(w, string(cd.Action), rev))
 }
 
 // dispatchSyncSet dispatches the sync-set candidate the cascade walk

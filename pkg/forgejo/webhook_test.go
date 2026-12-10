@@ -2149,13 +2149,17 @@ func TestHandler_IssueClosed_CascadeWatermarkHolds(t *testing.T) {
 	api.issues[10] = testIssue(10, "open")
 	api.blocks[7] = []Issue{*testIssue(10, "open")}
 	api.deps[10] = []Issue{*testIssue(7, "closed")}
-	// The key's watermark records the declared digest of the state the
-	// cascade leg will re-fetch: issue and blocker rows alike
-	// (§forgejo/decisions/inputs, s-git/maitred#259).
+	// The key's watermark records a landed implement at the declared digest of
+	// the state both paths re-fetch — issue and blocker rows alike — with the
+	// instant the re-fire bound paces on, which is what spaces an attempt at a
+	// digest that has not moved (§forgejo/decisions/inputs,
+	// §forgejo/decisions/loop-prevention, s-git/maitred#259).
+	fired := time.Now()
 	if err := store.Save(Key{Repo: "o/r", Kind: KindIssue, Number: 10},
 		Watermark{
 			Action:   string(ActionImplement),
 			Revision: digestFor(ActionImplement, Event{}, State{Issue: api.issues[10], Blockers: api.deps[10]}),
+			FiredAt:  &fired,
 		}); err != nil {
 		t.Fatalf("Save: %v", err)
 	}
@@ -2501,7 +2505,7 @@ func TestDispatch_WatermarkNamesTheLoggedRevision(t *testing.T) {
 		api.issues[10] = testIssue(10, "open")
 		key := Key{Repo: "o/r", Kind: KindIssue, Number: 10}
 		cd := CascadeDispatch{Key: key, Action: ActionImplement}
-		if err := eng.dispatchCascade(cd, "alice"); err != nil {
+		if _, err := eng.dispatchCascade(cd, "alice"); err != nil {
 			t.Fatalf("dispatchCascade: %v", err)
 		}
 		if len(q.all()) != 1 {
@@ -2612,10 +2616,12 @@ func TestHandler_IssueClosed_CascadeWrapUpWatermarkHolds(t *testing.T) {
 	api.issues[10] = tracker
 	api.blocks[7] = []Issue{*tracker}
 	api.deps[10] = []Issue{*testIssue(7, "closed")}
+	fired := time.Now()
 	if err := store.Save(Key{Repo: "o/outcomes", Kind: KindIssue, Number: 10},
 		Watermark{
 			Action:   string(ActionWrapUp),
 			Revision: digestFor(ActionWrapUp, Event{}, State{Issue: tracker, Blockers: api.deps[10]}),
+			FiredAt:  &fired,
 		}); err != nil {
 		t.Fatalf("Save: %v", err)
 	}
@@ -2633,11 +2639,13 @@ func TestHandler_IssueClosed_CascadeWrapUpWatermarkHolds(t *testing.T) {
 // cascade leg that newly unblocks a tracker asks the same review
 // declaration the sweep's tracker row asks, so the close the ordinary
 // "last member closes" sequence would land waits behind the read the
-// forest is owed; the decision log names the review, and the close
+// forest is owed; the emission's hold-off names the review, and the close
 // arrives with the verdict (§forgejo/decisions/unblock-cascade,
 // §forgejo/decisions/transition-table, s-git/maitred#301).
 func TestHandler_IssueClosed_CascadeWrapUpWaitsForTheForestReview(t *testing.T) {
 	eng, api, q, _ := newTestEngine(t)
+	var log bytes.Buffer
+	eng.log = slog.New(slog.NewJSONHandler(&log, nil))
 	eng.cfg.ForestReviewerIdentity = "forest-reviewer"
 	h := NewHandler(eng, "s3cret", nil)
 	api.repos = append(api.repos, testRepoOutcomes("o/outcomes"))
@@ -2653,17 +2661,25 @@ func TestHandler_IssueClosed_CascadeWrapUpWaitsForTheForestReview(t *testing.T) 
 	if rec.Code != http.StatusNoContent {
 		t.Fatalf("status = %d, want 204", rec.Code)
 	}
-	if n := len(q.all()); n != 0 {
-		t.Fatalf("got %d tasks, want none (the close waits behind the review)", n)
+	tasks := q.all()
+	if n := len(tasks); n != 1 {
+		t.Fatalf("got %d tasks, want the one run this forest is owed, not the close", n)
 	}
-	d := decisionFor(t, eng, Key{Repo: "o/outcomes", Kind: KindIssue, Number: 10})
-	if d.Dispatched {
-		t.Fatalf("decision log records a dispatch of %q, want the review's hold-off", d.Action)
+	if strings.Contains(tasks[0].Prompt, "action="+string(ActionWrapUp)) {
+		t.Errorf("the close landed despite the read the forest is owed: %q", tasks[0].Prompt)
 	}
-	for _, want := range []string{string(ActionForestReview), "owed a forest review", "sweep"} {
-		if !strings.Contains(d.Reason, want) {
-			t.Errorf("reason %q does not name %q", d.Reason, want)
-		}
+	// The emission handed this tracker to the sweep, so the re-check asks its
+	// rows here — and the curation row asks before the owed review, the order
+	// the sweep's tracker row keeps. The emission's own hold-off is the fact this
+	// test is named for, and the key's row holds the later answer, so the reason
+	// is read where it still lands: the structured decision log
+	// (§forgejo/webhook/the-re-check, §forgejo/observability/the-decision-log,
+	// §forgejo/reconciliation/rows-that-re-fire-at-a-digest-they-cannot-move).
+	if !strings.Contains(tasks[0].Prompt, "action="+string(ActionDecompose)) {
+		t.Errorf("prompt = %q, want the curation run the forest is owed", tasks[0].Prompt)
+	}
+	if !strings.Contains(log.String(), "owed a forest review") {
+		t.Errorf("the log does not carry the review the forest is owed: %s", log.String())
 	}
 }
 
@@ -2819,6 +2835,8 @@ func TestHandler_IssueClosed_CascadeTrackerNeverGetsImplement(t *testing.T) {
 // sweep decides the issue afresh (§forgejo/decisions/unblock-cascade).
 func TestHandler_IssueClosed_CascadeWrapUpLabelGoneHoldsOff(t *testing.T) {
 	eng, api, q, _ := newTestEngine(t)
+	var log bytes.Buffer
+	eng.log = slog.New(slog.NewJSONHandler(&log, nil))
 	h := NewHandler(eng, "s3cret", nil)
 	api.repos = append(api.repos, testRepoOutcomes("o/outcomes"))
 	api.issues[7] = testIssue(7, "closed")
@@ -2839,8 +2857,19 @@ func TestHandler_IssueClosed_CascadeWrapUpLabelGoneHoldsOff(t *testing.T) {
 		t.Errorf("got %d tasks, want none (the state no longer calls for wrap-up)", n)
 	}
 	d := decisionFor(t, eng, Key{Repo: "o/outcomes", Kind: KindIssue, Number: 10})
-	if !strings.Contains(d.Reason, LabelOutcome) || !strings.Contains(d.Reason, "no longer carries") {
-		t.Errorf("reason %q does not state that the outcome label is gone", d.Reason)
+	if d.Dispatched {
+		t.Errorf("the row dispatched %q over an issue that is no longer a tracker", d.Action)
+	}
+	// The emission's hold-off named the label that went — the state winning over
+	// the graph data, which is this test's subject; the re-check reached the same
+	// object afterwards and its row is the one the key holds, so the label's
+	// reason is read where it still lands: the structured decision log
+	// (§forgejo/webhook/the-re-check, §forgejo/observability/the-decision-log).
+	if !strings.Contains(log.String(), "no longer carries the "+LabelOutcome+" label") {
+		t.Errorf("reason does not state that the outcome label is gone: %s", log.String())
+	}
+	if !strings.Contains(d.Reason, "re-check readied by") {
+		t.Errorf("reason %q does not say the close's re-check reached this object", d.Reason)
 	}
 }
 
@@ -2946,7 +2975,7 @@ func TestDispatchCascade_IssueLeg_HoldsOffForDelivery(t *testing.T) {
 	api.pulls[delivery.Number] = delivery
 
 	key := Key{Repo: "o/r", Kind: KindIssue, Number: 10}
-	if err := eng.dispatchCascade(CascadeDispatch{Key: key, Action: ActionImplement}, "alice"); err != nil {
+	if _, err := eng.dispatchCascade(CascadeDispatch{Key: key, Action: ActionImplement}, "alice"); err != nil {
 		t.Fatalf("dispatchCascade: %v", err)
 	}
 	if n := len(q.all()); n != 0 {
@@ -2973,7 +3002,7 @@ func TestDispatchCascade_RefusesAKeyOfAnotherKind(t *testing.T) {
 	api.issues[9] = testIssue(9, "open")
 
 	key := Key{Repo: "o/r", Kind: KindPR, Number: 9}
-	if err := eng.dispatchCascade(CascadeDispatch{Key: key, Action: ActionImplement}, "alice"); !errors.Is(err, errCascadeKeyKind) {
+	if _, err := eng.dispatchCascade(CascadeDispatch{Key: key, Action: ActionImplement}, "alice"); !errors.Is(err, errCascadeKeyKind) {
 		t.Errorf("dispatchCascade = %v, want the wrong-kind refusal", err)
 	}
 	if tasks := q.all(); len(tasks) != 0 {
@@ -6498,7 +6527,7 @@ func TestDispatchCascade_LostBlockerReadHoldsTheLegBack(t *testing.T) {
 
 	key := Key{Repo: "o/r", Kind: KindIssue, Number: 10}
 	cd := CascadeDispatch{Key: key, Action: ActionImplement}
-	if err := eng.dispatchCascade(cd, "alice"); err == nil {
+	if _, err := eng.dispatchCascade(cd, "alice"); err == nil {
 		t.Error("dispatchCascade succeeded, want the lost declared read to hold the leg back")
 	}
 	if tasks := q.all(); len(tasks) != 0 {
@@ -6534,7 +6563,7 @@ func TestDispatchCascade_IssueLegRecordsTheRefetchedDigest(t *testing.T) {
 
 	key := Key{Repo: "o/r", Kind: KindIssue, Number: 10}
 	cd := CascadeDispatch{Key: key, Action: ActionImplement}
-	if err := eng.dispatchCascade(cd, "alice"); err != nil {
+	if _, err := eng.dispatchCascade(cd, "alice"); err != nil {
 		t.Fatalf("dispatchCascade: %v", err)
 	}
 	w, err := store.Load(key)

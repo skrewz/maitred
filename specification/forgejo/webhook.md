@@ -192,7 +192,22 @@ On each `POST`:
    **after** the dispatch and the cascade, because the drawing is the one work
    no decision waits on (§forgejo/reconciliation/the-sweep), and after the
    watermark, because a redraw can neither move nor delay what was decided.
-9. **Acknowledge.** The response is `204` once the pipeline has run; the
+9. **Re-check what the delivery readied.** The invalidation map answers, for
+   the event the re-fetch settled on, what this delivery could have left newly
+   ready beside the object it was delivered for
+   (§forgejo/decisions/invalidation-map). Where that answer names nothing — no
+   entry at all, or an entry naming no action — or where it is stated over the
+   delivered object, which step 5 has just decided, the step reads nothing and
+   the delivery costs what it costs today. Where it is stated over the issues a
+   close newly unblocked, every issue the cascade at step 7 emitted for **and
+   did not dispatch** is decided within this delivery
+   (§forgejo/webhook/the-re-check) — an emission that landed cleanly has already
+   decided it, and the grouping issue of a landing set is excepted because the
+   set's own leg decides it through the set's row (§forgejo/decisions/sync-set).
+   The objects one delivery re-checks are bounded: each costs a re-fetch, and
+   what a delivery's budget cannot pay is recorded as left to the sweep
+   (§forgejo/webhook/the-re-check).
+10. **Acknowledge.** The response is `204` once the pipeline has run; the
    engine does not block on the dispatched agent — dispatch only enqueues.
    A slow pipeline (several re-fetch calls) can exceed Forgejo's delivery
    timeout, in which case Forgejo records the delivery as failed without
@@ -211,6 +226,72 @@ naming no input it cannot vouch for. Either way the hold-off dispatches
 nothing, records no watermark, and is acknowledged; the reconciliation
 sweep re-derives from the source of truth, which is what the hold-off's
 own reason says (s-git/maitred#261).
+
+### The re-check
+
+The delivery decides the object it was delivered for; the invalidation map
+answers the question beside that one — **what else could this event have made
+ready** — and the objects it names are decided in the same delivery rather than
+waiting up to a reconciliation interval for the sweep to reach them
+(§forgejo/decisions/invalidation-map, §forgejo/reconciliation/the-sweep).
+
+The map is what decides whether anything happens at all. A delivery the event
+mapping ignores has no entry; an entry naming nothing (a pull request closed
+without merging) readies nothing; an entry stated over the delivered object
+names the object the pipeline has just decided. None of those three pays a read
+beyond the one the delivery pays today (§forgejo/webhook/event-mapping). Where
+an entry is stated over the issues a close newly unblocked, the objects reached
+are the issues that close's cascade emitted for without dispatching: the
+re-check adds no walk of its own, and the walk's graph-read budget is unchanged
+(§forgejo/decisions/unblock-cascade). Deriving that walk from the map rather
+than walking it beside the map is s-git/maitred#256's.
+
+What the re-check does add is a re-fetch per object reached, where the walk
+paid about one read to reach it. Those objects are therefore charged to a
+per-delivery budget — a quarter of `maxCascadeWalkReads`, so the re-check
+cannot cost a delivery more reads than the walk beside it is already bounded
+to: the leg's own reads are priced by that walk, which cannot emit a leg it
+paid no read for, and what was unpriced was this second pass over the objects
+the walk reached (§forgejo/decisions/unblock-cascade, s-git/maitred#295). An
+object the budget cannot pay is recorded as left to the sweep, which decides it
+on the rows it would have decided it on anyway. A leg that landed its dispatch
+but lost the watermark save beside it counts as not
+landed: the next decision is free to ask that object again, and the re-fire
+bound is what keeps this delivery's second attempt from being a second dispatch
+(§forgejo/state/lossiness, §forgejo/decisions/loop-prevention).
+
+A re-check is the same decision, not a second one. The object reached is
+re-fetched, decided, dispatched and watermarked through the path every other
+decision goes through — and it is reached with the synthetic current-state
+event the sweep feeds, carrying no sender, so the rows are the rows that
+object's own state calls for and the sweep and the event path cannot answer one
+state two ways (§forgejo/reconciliation/the-sweep). A
+sweep that follows such a delivery therefore finds nothing new for the objects
+it re-checked. Because the rows are the sweep's, so are their guards: the
+watermark that already records the digest makes the re-check dispatch nothing,
+the queue's dedup key is the same key, and the re-fire bound spaces the same
+re-fire (§forgejo/decisions/loop-prevention, §forgejo/state/watermark). Where
+the object reached is a forest root or a commissioned tracker, the row it
+reaches arrives with the digest gate that row already consults
+(§forgejo/decisions/actionable-state-digest): the re-check neither bypasses
+that guard nor depends on the cascade's emission, which is why an issue the
+emission hands off naming a reserved label is commissioned here instead of
+waiting out the interval.
+
+The repository holding the reached object — never the one whose close rooted
+the walk — is what the remit test and admissibility are judged by, and neither
+read is paid where those roles already answer
+(§forgejo/webhook/repository-roles). A re-check runs once the delivered key's
+lock is released, taking each reached key's own lock, so a re-check holds one
+key's lock at a time and never the delivered key's with it, and two deliveries
+re-checking each other cannot deadlock (§forgejo/webhook/serialisation). Its
+re-fetch failure is a hold-off
+naming the input that could not be proven, exactly as the delivered object's
+own failed read is, and the next sweep decides that object afresh: a partial
+read never dispatches (§forgejo/webhook/re-fetch). Every record a re-check
+leaves names the delivery it was reached through, so the log tells a re-check
+from the object's own event and shows a re-check that decided nothing
+(§forgejo/observability/the-decision-log).
 
 ### Repository roles
 
