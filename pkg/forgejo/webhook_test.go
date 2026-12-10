@@ -2639,11 +2639,13 @@ func TestHandler_IssueClosed_CascadeWrapUpWatermarkHolds(t *testing.T) {
 // cascade leg that newly unblocks a tracker asks the same review
 // declaration the sweep's tracker row asks, so the close the ordinary
 // "last member closes" sequence would land waits behind the read the
-// forest is owed; the decision log names the review, and the close
+// forest is owed; the emission's hold-off names the review, and the close
 // arrives with the verdict (§forgejo/decisions/unblock-cascade,
 // §forgejo/decisions/transition-table, s-git/maitred#301).
 func TestHandler_IssueClosed_CascadeWrapUpWaitsForTheForestReview(t *testing.T) {
 	eng, api, q, _ := newTestEngine(t)
+	var log bytes.Buffer
+	eng.log = slog.New(slog.NewJSONHandler(&log, nil))
 	eng.cfg.ForestReviewerIdentity = "forest-reviewer"
 	h := NewHandler(eng, "s3cret", nil)
 	api.repos = append(api.repos, testRepoOutcomes("o/outcomes"))
@@ -2668,10 +2670,16 @@ func TestHandler_IssueClosed_CascadeWrapUpWaitsForTheForestReview(t *testing.T) 
 	}
 	// The emission handed this tracker to the sweep, so the re-check asks its
 	// rows here — and the curation row asks before the owed review, the order
-	// the sweep's tracker row keeps (§forgejo/webhook/the-re-check,
+	// the sweep's tracker row keeps. The emission's own hold-off is the fact this
+	// test is named for, and the key's row holds the later answer, so the reason
+	// is read where it still lands: the structured decision log
+	// (§forgejo/webhook/the-re-check, §forgejo/observability/the-decision-log,
 	// §forgejo/reconciliation/rows-that-re-fire-at-a-digest-they-cannot-move).
 	if !strings.Contains(tasks[0].Prompt, "action="+string(ActionDecompose)) {
 		t.Errorf("prompt = %q, want the curation run the forest is owed", tasks[0].Prompt)
+	}
+	if !strings.Contains(log.String(), "owed a forest review") {
+		t.Errorf("the log does not carry the review the forest is owed: %s", log.String())
 	}
 }
 
@@ -2827,6 +2835,8 @@ func TestHandler_IssueClosed_CascadeTrackerNeverGetsImplement(t *testing.T) {
 // sweep decides the issue afresh (§forgejo/decisions/unblock-cascade).
 func TestHandler_IssueClosed_CascadeWrapUpLabelGoneHoldsOff(t *testing.T) {
 	eng, api, q, _ := newTestEngine(t)
+	var log bytes.Buffer
+	eng.log = slog.New(slog.NewJSONHandler(&log, nil))
 	h := NewHandler(eng, "s3cret", nil)
 	api.repos = append(api.repos, testRepoOutcomes("o/outcomes"))
 	api.issues[7] = testIssue(7, "closed")
@@ -2850,9 +2860,14 @@ func TestHandler_IssueClosed_CascadeWrapUpLabelGoneHoldsOff(t *testing.T) {
 	if d.Dispatched {
 		t.Errorf("the row dispatched %q over an issue that is no longer a tracker", d.Action)
 	}
-	// The emission's hold-off named the label that went; the row the re-check
-	// reached then answers for the same object as the sweep's row would, and
-	// the record carries that answer (§forgejo/webhook/the-re-check).
+	// The emission's hold-off named the label that went — the state winning over
+	// the graph data, which is this test's subject; the re-check reached the same
+	// object afterwards and its row is the one the key holds, so the label's
+	// reason is read where it still lands: the structured decision log
+	// (§forgejo/webhook/the-re-check, §forgejo/observability/the-decision-log).
+	if !strings.Contains(log.String(), "no longer carries the "+LabelOutcome+" label") {
+		t.Errorf("reason does not state that the outcome label is gone: %s", log.String())
+	}
 	if !strings.Contains(d.Reason, "re-check readied by") {
 		t.Errorf("reason %q does not say the close's re-check reached this object", d.Reason)
 	}

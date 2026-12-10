@@ -2,6 +2,8 @@ package forgejo
 
 import (
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -216,10 +218,45 @@ func TestRecheck_AFailedReadIsAHoldOffTheSweepAsksAgain(t *testing.T) {
 	}
 }
 
+// TestRecheck_ALegWhoseWatermarkCouldNotBeSavedIsDecidedInThatDelivery: a
+// cascade leg whose dispatch reached the queue but whose watermark save failed
+// did not land cleanly, so the object it emitted for is decided by the re-check
+// rather than left to the tick — and the re-fire bound, not the watermark, is
+// what keeps that second attempt from being a second dispatch
+// (§forgejo/webhook/the-re-check, §forgejo/state/lossiness).
+func TestRecheck_ALegWhoseWatermarkCouldNotBeSavedIsDecidedInThatDelivery(t *testing.T) {
+	eng, api, q, store := newTestEngine(t)
+	h := NewHandler(eng, "s3cret", nil)
+	api.issues[7] = testIssue(7, "closed")
+	api.issues[10] = testIssue(10, "open")
+	api.blocks[7] = []Issue{*testIssue(10, "open")}
+	api.deps[10] = []Issue{*testIssue(7, "closed")}
+	// The leg's dispatch lands and the save that follows it does not: the key's
+	// watermark file is a directory, so the atomic rename cannot replace it and
+	// the store reports the failure it reports anywhere else
+	// (§forgejo/state/storage).
+	key := Key{Repo: "o/r", Kind: KindIssue, Number: 10}
+	if err := os.Mkdir(filepath.Join(store.dir, key.fileName()), 0o755); err != nil {
+		t.Fatalf("Mkdir: %v", err)
+	}
+
+	if rec := serve(t, h, signedRequest(t, "s3cret", "issues", "closed", issuePayload("o/r", 7, "closed"))); rec.Code != 204 {
+		t.Fatalf("status = %d, want 204", rec.Code)
+	}
+	if got := len(q.all()); got != 1 {
+		t.Fatalf("got %d tasks, want the leg's one dispatch, not a second from the re-check", got)
+	}
+	row := decisionFor(t, eng, key)
+	if want := "re-check readied by o/r#7 (issue_closed)"; !strings.Contains(row.Reason, want) {
+		t.Errorf("reason = %q, want the leg that lost its save to hand the object to the re-check (%q)", row.Reason, want)
+	}
+}
+
 // TestRecheck_AnEntryNamingNothingCostsNoRead: what the map leaves alone costs
-// nothing. An entry stated over the delivered object, and an entry naming
-// nothing, both reach no other object's read
-// (§forgejo/decisions/invalidation-map, §forgejo/webhook/event-mapping).
+// nothing. An entry stated over the delivered object, an entry naming
+// nothing, and an entry the map never states over the newly unblocked all reach
+// no other object's read (§forgejo/decisions/invalidation-map,
+// §forgejo/webhook/event-mapping).
 func TestRecheck_AnEntryNamingNothingCostsNoRead(t *testing.T) {
 	t.Run("an entry over the delivered object", func(t *testing.T) {
 		eng, api, q, _ := newTestEngine(t)
@@ -228,11 +265,29 @@ func TestRecheck_AnEntryNamingNothingCostsNoRead(t *testing.T) {
 		api.issues[10] = testIssue(10, "open")
 		api.blocks[7] = []Issue{*testIssue(10, "open")}
 		serve(t, h, signedRequest(t, "s3cret", "issue_comment", "created", issuePayload("o/r", 7, "created")))
+		// What a whole delivery costs when its entry is stated over the delivered
+		// object: the step reads nothing, so the re-check adds no read to the
+		// path it is on. The guard that refuses a reached object for any other
+		// entry is pinned by its own subtest below, since no delivery but a close
+		// or a merge populates the reached set at all.
 		if n := api.callCount("GetIssue:o/r/10"); n != 0 {
 			t.Errorf("the delivery paid %d reads of issue 10, want none: an activity readies the delivered object alone", n)
 		}
 		if len(q.all()) == 0 {
 			t.Error("the delivered object's own decision dispatched nothing; the re-check must not replace it")
+		}
+	})
+	t.Run("an entry the map does not state over the newly unblocked", func(t *testing.T) {
+		eng, api, _, _ := newTestEngine(t)
+		api.issues[10] = testIssue(10, "open")
+		// Reached beside the delivered object, though this entry is not stated
+		// over what a close newly unblocked: the map is what decides whether
+		// anything happens at all, whatever the reached slice happens to hold
+		// (§forgejo/decisions/invalidation-map).
+		eng.recheckReadied(Event{Type: EventIssueCommented, Repo: "o/r", Kind: KindIssue, Number: 7},
+			[]Key{{Repo: "o/r", Kind: KindIssue, Number: 10}})
+		if n := api.callCount("GetIssue:r/10"); n != 0 {
+			t.Errorf("the delivery paid %d reads of issue 10, want none: no entry but the close's reaches beside its object", n)
 		}
 	})
 	t.Run("an entry naming nothing", func(t *testing.T) {

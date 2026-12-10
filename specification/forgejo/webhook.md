@@ -201,9 +201,9 @@ On each `POST`:
    the delivery costs what it costs today. Where it is stated over the issues a
    close newly unblocked, every issue the cascade at step 7 emitted for **and
    did not dispatch** is decided within this delivery
-   (§forgejo/webhook/the-re-check) — an emission that landed has already decided
-   it, and the grouping issue of a landing set is excepted because the set's own
-   leg decides it through the set's row (§forgejo/decisions/sync-set).
+   (§forgejo/webhook/the-re-check) — an emission that landed cleanly has already
+   decided it, and the grouping issue of a landing set is excepted because the
+   set's own leg decides it through the set's row (§forgejo/decisions/sync-set).
 10. **Acknowledge.** The response is `204` once the pipeline has run; the
    engine does not block on the dispatched agent — dispatch only enqueues.
    A slow pipeline (several re-fetch calls) can exceed Forgejo's delivery

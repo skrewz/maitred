@@ -306,10 +306,12 @@ func (e *Engine) emitCascade(d Decision, rootKey Key, sender string) []Key {
 		if err != nil {
 			e.log.Error("cascade dispatch failed", "key", rootKey.String(), "cascade", cd.Key.String(), "error", err)
 		}
-		if cd.Action != ActionSync && (!ok || err != nil) {
-			// Not landed: refused, held off, or a leg that broke — even one whose
-			// dispatch landed but whose watermark could not be saved, which the
-			// next decision must be free to ask again.
+		// Landed cleanly: the dispatch reached the queue and its watermark was
+		// saved. A leg that broke, was refused, held off — or landed its dispatch
+		// but lost the watermark save — has not, and the next decision must be
+		// free to ask it again (§forgejo/webhook/the-re-check).
+		landed := ok && err == nil
+		if cd.Action != ActionSync && !landed {
 			reached = append(reached, cd.Key)
 		}
 	}
