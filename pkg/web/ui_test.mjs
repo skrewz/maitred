@@ -1472,6 +1472,11 @@ async function testOutcomesPage(page, results) {
   // colour to that dim (s-git/maitred#285, s-git/maitred#304), so the
   // colour is read on the commissioned row and the dim is read on the
   // rows that carry it: the glyph and the age are what survive there.
+  // The forests below that state no picture stand for a forest the tick
+  // drew nothing for, which is the one case in which a tracker row's own
+  // time is a human's and may be stamped at all — where the engine drew,
+  // its own state-block write is the row's last movement and the badge
+  // abstains (§forgejo/reconciliation/the-tracker-block).
   const liveness = await page.evaluate(() => {
     const hoursAgo = (h) => new Date(Date.now() - h * 3600000).toISOString();
     renderOutcomes({
@@ -1519,27 +1524,29 @@ async function testOutcomesPage(page, results) {
           warnings_walked: true,
         },
         {
-          // A swept forest gone quiet: every tick's stamp write is the
-          // tracker row's own last movement, so the engine's own
-          // handwriting must not read as attention — the tracker row
-          // abstains while the root, which the engine never writes,
-          // tells the quiet (§forgejo/reconciliation/the-tracker-block,
-          // §forgejo/observability/the-outcomes-view, s-git/maitred#313).
+          // A forest the engine drew and nobody has looked at today: the
+          // tick's own write is the tracker row's last movement, so that
+          // row abstains and the root, which the engine never writes,
+          // wears the ⏲ the issue was titled for
+          // (§forgejo/reconciliation/the-tracker-block, s-git/maitred#313).
           repository: 'l/swept',
           root: { number: 39, repository: 'l/swept', title: 'a forest nobody has looked at today', state: 'open', html_url: 'https://forge.example.com/l/swept/issues/39', updated_at: hoursAgo(27) },
           tracker: { number: 40, repository: 'l/swept', title: 'tracker last moved by the engine', state: 'open', html_url: 'https://forge.example.com/l/swept/issues/40', updated_at: hoursAgo(0.2) },
-          chart_revisited_at: hoursAgo(0.2),
+          chart: 'flowchart TD\n  n39["Quiet root #39"] --> n40["Quiet tracker #40"]',
+          chart_revisited: 'revisited at 2026-12-09 09:00 UTC',
           warnings: [],
           warnings_walked: true,
         },
         {
-          // The same row after attention: a human moved the tracker
-          // hours after the engine's last write, so the badge reads the
-          // attention's own age again.
-          repository: 'l/attended',
-          root: { number: 42, repository: 'l/attended', title: 'a root looked at this morning', state: 'open', html_url: 'https://forge.example.com/l/attended/issues/42', updated_at: hoursAgo(2) },
-          tracker: { number: 43, repository: 'l/attended', title: 'tracker commented on since the sweep', state: 'open', html_url: 'https://forge.example.com/l/attended/issues/43', updated_at: hoursAgo(2) },
-          chart_revisited_at: hoursAgo(6),
+          // A drawn forest that is being worked on: the root was looked
+          // at this morning, so the reading lives on the root row
+          // whatever the tracker's own time says — the engine writes that
+          // row every tick, so it states nothing either way.
+          repository: 'l/drawn',
+          root: { number: 42, repository: 'l/drawn', title: 'a root looked at this morning', state: 'open', html_url: 'https://forge.example.com/l/drawn/issues/42', updated_at: hoursAgo(2) },
+          tracker: { number: 43, repository: 'l/drawn', title: 'tracker moved by every tick', state: 'open', html_url: 'https://forge.example.com/l/drawn/issues/43', updated_at: hoursAgo(20) },
+          chart: 'flowchart TD\n  n42["Root #42"] --> n43["Tracker #43"]',
+          chart_revisited: 'revisited at 2026-12-09 09:00 UTC',
           warnings: [],
           warnings_walked: true,
         },
@@ -1580,10 +1587,11 @@ async function testOutcomesPage(page, results) {
       undatedRoot: badgeAt('l/undated', 34),
       sweptRoot: badgeAt('l/swept', 39),
       sweptTracker: badgeAt('l/swept', 40),
-      attendedTracker: badgeAt('l/attended', 43),
+      drawnRoot: badgeAt('l/drawn', 42),
+      drawnTracker: badgeAt('l/drawn', 43),
     };
   });
-  const { freshRoot, staleTracker, underBound, pastBound, stalledTracker, shutRoot, shutTracker, undatedRoot, sweptRoot, sweptTracker, attendedTracker } = liveness;
+  const { freshRoot, staleTracker, underBound, pastBound, stalledTracker, shutRoot, shutTracker, undatedRoot, sweptRoot, sweptTracker, drawnRoot, drawnTracker } = liveness;
   const channels = (css) => (css.match(/\d+/g) ?? []).map(Number);
   const [fr, fg, fb] = channels(freshRoot?.color ?? '');
   const [sr, sg, sb] = channels(stalledTracker?.bg ?? '');
@@ -1614,18 +1622,14 @@ async function testOutcomesPage(page, results) {
     `An open row no read dated wears no badge rather than a guessed one (got: ${JSON.stringify([shutTracker, undatedRoot])})`
   ));
   results.push(assert(
-    // The engine's own handwriting is not attention: a swept tracker's
-    // every-tick stamp write moves its updated_at whatever the graph
-    // did, so the row that has not moved since the write abstains —
-    // and it is the root row, which the engine never writes, that
-    // wears the ⏲ the issue was titled for
+    // Where the engine draws a forest, its tracker row abstains and the
+    // reading lives on the root row: whether the forest is quiet or busy,
+    // the engine's own every-tick write is the tracker's last movement,
+    // so no field the tracker row carries can attribute it
     // (§forgejo/reconciliation/the-tracker-block, s-git/maitred#313).
-    sweptTracker === null && sweptRoot && /stale/.test(sweptRoot.cls) && sweptRoot.text.includes('\u23f2'),
-    `A swept tracker row that has not moved since the engine's own write wears no badge, and its root row tells the quiet (got: ${JSON.stringify([sweptTracker, sweptRoot])})`
-  ));
-  results.push(assert(
-    attendedTracker && /fresh/.test(attendedTracker.cls) && attendedTracker.text.includes('\u23f3'),
-    `Attention after the engine's last write puts the tracker row's badge back, stamping the attention's own age (got: ${JSON.stringify(attendedTracker)})`
+    sweptTracker === null && sweptRoot && /stale/.test(sweptRoot.cls) && sweptRoot.text.includes('\u23f2')
+      && drawnTracker === null && drawnRoot && /fresh/.test(drawnRoot.cls) && drawnRoot.text.includes('\u23f3'),
+    `A forest the engine draws wears no badge on the row the engine writes, quiet or busy, and its root row carries the reading (got: ${JSON.stringify([sweptTracker, sweptRoot, drawnTracker, drawnRoot])})`
   ));
   results.push(assert(
     // The abstention is stated rather than accidental: an

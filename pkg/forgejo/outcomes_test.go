@@ -867,9 +867,9 @@ func TestForests_PictureTravelsAcrossTheTick(t *testing.T) {
 	if err != nil || len(first) != 1 {
 		t.Fatalf("forests = %+v, %v", first, err)
 	}
-	if first[0].Chart != "" || first[0].ChartRevisited != "" || !first[0].ChartRevisitedAt.IsZero() {
-		t.Errorf("a forest recorded for the first time carries chart %q under stamp %q at %v, want all fields empty",
-			first[0].Chart, first[0].ChartRevisited, first[0].ChartRevisitedAt)
+	if first[0].Chart != "" || first[0].ChartRevisited != "" {
+		t.Errorf("a forest recorded for the first time carries chart %q under stamp %q, want both fields empty",
+			first[0].Chart, first[0].ChartRevisited)
 	}
 
 	// Step 5 draws it, and the pair becomes the view's answer.
@@ -880,9 +880,6 @@ func TestForests_PictureTravelsAcrossTheTick(t *testing.T) {
 	}
 	if drawn[0].Chart == "" || drawn[0].ChartRevisited == "" {
 		t.Fatalf("the tick recorded chart %q under stamp %q, want the drawing and its moment", drawn[0].Chart, drawn[0].ChartRevisited)
-	}
-	if !drawn[0].ChartRevisitedAt.Equal(chartAt) {
-		t.Errorf("chart_revisited_at = %v, want the drawing's moment %v travelling with the stamp", drawn[0].ChartRevisitedAt, chartAt)
 	}
 	want := drawn[0]
 
@@ -916,14 +913,14 @@ func TestForests_PictureTravelsAcrossTheTick(t *testing.T) {
 	for _, forest := range held {
 		switch forest.Root.Number {
 		case want.Root.Number:
-			if forest.Chart != want.Chart || forest.ChartRevisited != want.ChartRevisited || !forest.ChartRevisitedAt.Equal(want.ChartRevisitedAt) {
-				t.Errorf("between the tick's head and its drawing the view answers chart %q under stamp %q at %v, want the pair it held: chart %q under stamp %q at %v",
-					forest.Chart, forest.ChartRevisited, forest.ChartRevisitedAt, want.Chart, want.ChartRevisited, want.ChartRevisitedAt)
+			if forest.Chart != want.Chart || forest.ChartRevisited != want.ChartRevisited {
+				t.Errorf("between the tick's head and its drawing the view answers chart %q under stamp %q, want the pair it held: chart %q under stamp %q",
+					forest.Chart, forest.ChartRevisited, want.Chart, want.ChartRevisited)
 			}
 		case rootTwo.Number:
-			if forest.Chart != "" || forest.ChartRevisited != "" || !forest.ChartRevisitedAt.IsZero() {
-				t.Errorf("a forest recorded for the first time carries chart %q under stamp %q at %v, want all fields empty",
-					forest.Chart, forest.ChartRevisited, forest.ChartRevisitedAt)
+			if forest.Chart != "" || forest.ChartRevisited != "" {
+				t.Errorf("a forest recorded for the first time carries chart %q under stamp %q, want both fields empty",
+					forest.Chart, forest.ChartRevisited)
 			}
 		default:
 			t.Errorf("unexpected forest %s#%d", forest.Repository, forest.Root.Number)
@@ -946,10 +943,6 @@ func TestForests_PictureTravelsAcrossTheTick(t *testing.T) {
 			t.Errorf("forest %s#%d carries stamp %q, want this tick's drawing moment rather than the carried one",
 				forest.Repository, forest.Root.Number, forest.ChartRevisited)
 		}
-		if forest.ChartRevisitedAt.Equal(want.ChartRevisitedAt) {
-			t.Errorf("forest %s#%d carries drawing moment %v, want this tick's rather than the carried one",
-				forest.Repository, forest.Root.Number, forest.ChartRevisitedAt)
-		}
 	}
 
 	// A tracker unblocked is a forest whose tracker is absent, which the view
@@ -966,8 +959,8 @@ func TestForests_PictureTravelsAcrossTheTick(t *testing.T) {
 	for _, forest := range lost {
 		if forest.Tracker == nil {
 			absent++
-			if forest.Chart != "" || forest.ChartRevisited != "" || !forest.ChartRevisitedAt.IsZero() {
-				t.Errorf("a forest with no tracker carries chart %q under stamp %q at %v, want all fields empty", forest.Chart, forest.ChartRevisited, forest.ChartRevisitedAt)
+			if forest.Chart != "" || forest.ChartRevisited != "" {
+				t.Errorf("a forest with no tracker carries chart %q under stamp %q, want both fields empty", forest.Chart, forest.ChartRevisited)
 			}
 		}
 	}
@@ -1066,9 +1059,6 @@ func TestForests_ChartIsDrawnFromTheGraph(t *testing.T) {
 				t.Errorf("chart_revisited = %q, want the render moment in the %s layout: %v", forest.ChartRevisited, stampLayout, err)
 			} else if stamped.Before(start.Add(-time.Minute)) || stamped.After(time.Now().Add(time.Minute)) {
 				t.Errorf("chart_revisited = %q, want a stamp of this tick's drawing moment", forest.ChartRevisited)
-			} else if delta := forest.ChartRevisitedAt.Sub(stamped); delta < 0 || delta > time.Minute {
-				t.Errorf("chart_revisited_at = %v spells the stamp %q as an instant %v away, want the same moment within the stamp's minute",
-					forest.ChartRevisitedAt, forest.ChartRevisited, delta)
 			}
 		})
 	}

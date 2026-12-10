@@ -215,8 +215,8 @@ to show. Each forest
 names its **repository** — spelled as the forge's listing spells it,
 falling back to the scope cache's lowercased key where a listing row
 omits it — its **root** — number, title, state, repository, HTML URL,
-and the moment the forge last saw activity on it — and its **tracker**
-— the same fields, naming the repository the
+and the moment the forge last saw activity on it — and its **tracker** —
+the same fields, naming the repository the
 tracker itself lives in, a blocks row listing none living where the
 root does, so a tracker blocked across a repository boundary says where
 it lives rather than inheriting the root's address
@@ -225,10 +225,8 @@ a `null` tracker so the field is always present. Each forest carries the
 **picture of the forest** alongside its rows as two further fields, both
 always present: **`chart`**, the Mermaid source the engine last drew from
 the forest's graph, and **`chart_revisited`**, that drawing's recency
-stamp — a pair, drawn as described below, that always travels as one,
-whose instant travels beside the stamp as **`chart_revisited_at`**, the
-same moment in machine-readable form so a reader can compare it against
-another instant without parsing prose — and its
+stamp — a pair, drawn as described below, that always travels as one —
+and its
 **warnings**, the ⚠️
 marks saying whether the forest is waiting on a person, an empty list
 when it is not, beside the
@@ -270,21 +268,23 @@ wears none either: the page states no age it has not read. The age a
 badge states is the last sweep's knowledge of activity measured against
 the page's clock — a row that received attention after the sweep still
 wears the sweep's reading, the stated cost of a view that costs no forge
-read (§forgejo/observability/the-dashboard-view, s-git/maitred#312). On
-a swept forest's tracker row the engine is the row's most recent author:
-every tick's stamp write moves that `updated_at` whatever the graph did
-(§forgejo/reconciliation/the-tracker-block), so the badge reads the row
-against the picture's machine-readable stamp, `chart_revisited_at`, and
-abstains while the row has not moved since that write — the engine's own
-handwriting is not attention, and a badge that stamped it would say
-"active" about the one forest that has gone quiet. Attention after the
-write puts the badge back, stamping the attention's own age; where the
-engine wrote nothing recently (no picture, the stamp the zero instant)
-the row's `updated_at` is genuine and the badge reads on. On such a
-forest it is the root row that tells the quiet, the engine writing no
-root bodies. On
-a row still dimmed as uncommissioned the badge's colour goes with the
-row, the dim muting everything but the heading
+read (§forgejo/observability/the-dashboard-view, s-git/maitred#312). A
+row the engine writes itself wears no badge: every tick's state-block
+write moves a swept tracker's `updated_at` whatever the graph did, and
+§forgejo/reconciliation/the-tracker-block states what follows — a
+timestamp the engine moves itself is not something to pace a timer on.
+No field the row carries separates the engine's handwriting from a
+human's, and the drawing's stamp is no receipt for the write: it is the
+pass's one rendering instant, taken before the walk that lands the
+writes, so a badge measuring the row against it would say "active" about
+the one forest that has gone quiet whenever that walk ran long. So the
+tracker row of a forest the engine draws abstains, and on such a forest
+it is the root row that tells the quiet, the engine writing no root
+bodies. Where the engine draws nothing for a forest — no picture at all:
+a tracker in a repository no role admits, a graph the renderer refused, a
+forest the tick never reached — the tracker's own time is a human's, and
+the badge reads on. On a row still dimmed as uncommissioned the badge's
+colour goes with the row, the dim muting everything but the heading
 (§forgejo/decisions/commissioning, s-git/maitred#304): there the glyph
 and the age carry the reading, and it is the commissioned row that
 keeps the green text and the orange chip.
@@ -325,14 +325,6 @@ current-state block's stamp line carries, `<YYYY-MM-DD HH:MM> <TZ>` — the
 rendering instant, spelled in the configured timezone
 (§forgejo/config/tracker-chart), the same instant the block's stamp
 states for that drawing. It is a string the view does not interpret. The
-same instant travels as **`chart_revisited_at`** in RFC 3339 spelling —
-the stamp's machine-readable twin, for the reader that must compare the
-drawing's moment against another instant rather than read it as prose:
-the outcomes page's liveness badge reads a swept tracker's `updated_at`
-against it, because the engine's own state-block writes move that field
-every tick (§forgejo/reconciliation/the-tracker-block) and the badge must
-know which handwriting the row's is. The twin travels with the picture
-as the stamp does: written together, erased together. The
 recency is honest because it belongs to the drawing: the payload's
 picture carries the stamp of the pass that rendered it — a tick's or an
 event's — not the moment
