@@ -248,8 +248,8 @@ an entry is stated over the issues a close newly unblocked, the objects reached
 are the issues that close's cascade emitted for without dispatching: the
 re-check adds no walk of its own, and the walk's graph-read budget is unchanged
 (§forgejo/decisions/unblock-cascade). That walk is the entry's `over` resolved
-by the pipeline — the close rows of the decision function carry no cascade of
-their own — so the objects a delivery readied are named once, by the map, and
+by the pipeline — a close readies nothing of the object that closed —
+so the objects a delivery readied are named once, by the map, and
 the burst of five closes over one forest is five walks over the same reached
 sets rather than five times the work: the watermark and the dedup key absorb the
 overlap (§forgejo/decisions/invalidation-map, s-git/maitred#256).
@@ -658,19 +658,17 @@ For each decision event, the re-fetch assembles the state
   does — a hold-off naming the failure, never a cascade computed from
   the rows it collected (s-git/maitred#246).
 - **PR events** — the PR itself, and its reviews, for the review
-  transitions and for PR comments (which decide as reconcile). For PR
-  reviewed, PR commented, and the sweep's synthetic
-  current-state event for a PR, the connected issues — the issues the
-  PR's **body auto-closes** and the non-PR issues it **blocks**, read
-  through the forge's closing-keyword grammar and the issue-blocks
-  surface respectively, each carrying its own repository, which may
-  differ from the PR's — and each issue's
-  blockers as well: one hop per connected issue, no recursion, the input
-  to the merge gate (§forgejo/decisions/merge-gate,
-  §forgejo/decisions/inputs), consulted wherever a merge may be
-  dispatched — the PR
-  reviewed event and the sweep's PR path (which PR commented also
-  decides as).
+  transitions and for PR comments, which ask the pull-request rows on
+  the re-fetched state. For PR reviewed, PR commented, and the sweep's
+  synthetic current-state event for a PR, the connected issues — the
+  issues the PR's **body auto-closes** and the non-PR issues it
+  **blocks**, read through the forge's closing-keyword grammar and the
+  issue-blocks surface respectively, each carrying its own repository,
+  which may differ from the PR's — and each issue's blockers as well:
+  one hop per connected issue, no recursion, the input to the merge gate
+  (§forgejo/decisions/merge-gate, §forgejo/decisions/inputs), consulted
+  wherever a merge may be dispatched — the PR reviewed event and the
+  sweep's PR path, which a PR comment also reaches.
 
   Two relations connect an issue to a delivery, and **both are read**.
   The body's auto-close references are the relation the authoring
