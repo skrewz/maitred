@@ -7125,3 +7125,54 @@ func TestHandler_ClosePastTheGraphBudgetFailsTheRead(t *testing.T) {
 		t.Errorf("%d graph read(s), want the walk to stop at its bound of %d", n, maxCascadeWalkReads)
 	}
 }
+
+// TestHandler_IssueClosed_ReFetchDisprovesItReachesNothing: the close's entry
+// is resolved over the graph the delivery has in hand, and the re-fetch hands
+// one over only of an issue it says closed. A stale or replayed close whose
+// re-fetch reads the issue open therefore decides its object alone — no walk,
+// no dispatch, and no row written about a tracker it never reached. The state
+// winning over the delivery is stated where the graph is bought rather than
+// left to what the walk happens to find
+// (§forgejo/decisions/the-decision-function,
+// §forgejo/decisions/unblock-cascade, §forgejo/webhook/re-fetch,
+// s-git/maitred#256).
+func TestHandler_IssueClosed_ReFetchDisprovesItReachesNothing(t *testing.T) {
+	eng, api, q, _ := newTestEngine(t)
+	h := NewHandler(eng, "s3cret", nil)
+	// The delivery says issue 7 closed; the forge says it is open again. The
+	// tracker it would have unblocked is gated by nothing else open, so a
+	// walk over this graph would find it ready and dispatch its `wrap-up`.
+	api.issues[7] = testIssue(7, "open")
+	tracker := testIssue(20, "open")
+	tracker.Labels = append(tracker.Labels, LabelOutcome)
+	api.issues[20] = tracker
+	api.issues[8] = testIssue(8, "closed")
+	api.blocks[7] = []Issue{*tracker}
+	api.deps[20] = []Issue{*testIssue(7, "open"), *testIssue(8, "closed")}
+
+	if rec := serve(t, h, signedRequest(t, "s3cret", "issues", "closed", issuePayload("o/r", 7, "closed"))); rec.Code != 204 {
+		t.Fatalf("status = %d, want 204", rec.Code)
+	}
+	if tasks := q.all(); len(tasks) != 0 {
+		t.Fatalf("got %d tasks from a close the state disproves, want none: %+v", len(tasks), tasks)
+	}
+	row := decisionFor(t, eng, Key{Repo: "o/r", Kind: KindIssue, Number: 7})
+	if row.Dispatched {
+		t.Errorf("the close dispatched %+v, want the hold-off naming the state", row)
+	}
+	for _, want := range []string{`is "open", not closed`, "issue.state"} {
+		if !strings.Contains(row.Reason, want) {
+			t.Errorf("reason = %q, want it to name %q", row.Reason, want)
+		}
+	}
+	// The graph was never read, so no row of the delivery's can quote a
+	// tracker it did not reach: the only keys recorded are the close's own.
+	if n := api.callCount("IssueBlocks:"); n != 0 {
+		t.Errorf("%d graph read(s), want a disproved close to buy none", n)
+	}
+	for _, tr := range eng.Tracked() {
+		if tr.Key != (Key{Repo: "o/r", Kind: KindIssue, Number: 7}) {
+			t.Errorf("recorded %s: %q, want a row for the close alone", tr.Key.String(), tr.Decision.Reason)
+		}
+	}
+}

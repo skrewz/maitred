@@ -947,7 +947,11 @@ and the reserved-label hold-off naming `ideation`. What a close readies is
 one entry of the invalidation map like any other event type's
 (§forgejo/decisions/invalidation-map): the actions of the issues the close
 newly unblocks, described by that relation rather than by prose living only in
-this section.
+this section. The graph it walks is the one the re-fetch handed over, and that
+is in hand only where the read confirmed the close, so **the state wins over
+the walk's trigger** too: a stale or replayed close buys no graph and records
+nothing about trackers it never reached (§forgejo/webhook/re-fetch,
+§forgejo/decisions/the-decision-function).
 
 The cascade is **transitive**: a blocked issue that is itself closed
 cascades onward to the issues it blocks (A→B→C). It **terminates**

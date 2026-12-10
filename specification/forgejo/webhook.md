@@ -637,8 +637,13 @@ For each decision event, the re-fetch assembles the state
   never reaches this hop: it is dropped as it enters the engine, so the
   set is the issues beside it (§forgejo/webhook/re-fetch,
   s-git/maitred#211).
-  For issue closed, the blocker graph rooted at the closed issue —
-  walked under the cascade's per-event budget of sixty-four graph reads
+  For issue closed, the blocker graph rooted at the closed issue — read
+  only where the re-fetched issue reads closed, as a merged pull
+  request's rows are read only where the read says merged, so what the
+  re-fetch hands the pipeline is itself the confirmation the close's
+  entry resolves over, and a delivery the state disproves buys no graph
+  (§forgejo/decisions/unblock-cascade) — walked under the cascade's
+  per-event budget of sixty-four graph reads
   (named in the code), one per distinct issue the walk reaches, so the
   recursion a delivery may not leave unbounded is bounded here. Both ends
   of every edge are read through the same drop, so a row resolving to a

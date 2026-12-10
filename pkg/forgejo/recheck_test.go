@@ -438,4 +438,15 @@ func TestReadiedBy_TheMapDecidesWhetherTheWalkRuns(t *testing.T) {
 			}
 		})
 	}
+
+	// The entry's `over` says the walk runs; the graph in hand is what says it
+	// can. A close the re-fetch disproved left no root, and with none the entry
+	// resolves to nothing rather than to a graph the delivery never read
+	// (§forgejo/webhook/re-fetch).
+	t.Run("an entry whose graph the delivery does not hold", func(t *testing.T) {
+		emissions, holds := readiedBy(Event{Type: EventIssueClosed, Repo: "o/r", Kind: KindIssue, Number: 7}, State{Issue: openIssue()})
+		if emissions != nil || holds != nil {
+			t.Errorf("readiedBy with no graph in hand = %v, %+v, want nothing", emissions, holds)
+		}
+	})
 }

@@ -470,13 +470,20 @@ func (e *Engine) refetch(ev Event) (Event, State, error) {
 			// The cascade's graph walk is no action's declared input — the
 			// rows it wakes decide on `issue.state` — so its failure is
 			// stated as the re-fetch's own rather than under an input name
-			// no declaration declares
-			// (§forgejo/decisions/inputs, §forgejo/webhook/re-fetch).
-			root, err := e.graphNode(issue)
-			if err != nil {
-				return ev, State{}, err
+			// no declaration declares (§forgejo/decisions/inputs,
+			// §forgejo/webhook/re-fetch). The graph is bought only where the
+			// read says closed, as the merge path buys a merged PR's rows and
+			// no others: the root in hand is the confirmation the close's
+			// entry resolves over, so a delivery the state disproves reaches
+			// nothing beside its object
+			// (§forgejo/decisions/unblock-cascade).
+			if issue.State == "closed" {
+				root, err := e.graphNode(issue)
+				if err != nil {
+					return ev, State{}, err
+				}
+				st.CascadeRoot = root
 			}
-			st.CascadeRoot = root
 		}
 		return ev, st, nil
 	case KindPR:
