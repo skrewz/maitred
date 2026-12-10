@@ -278,9 +278,14 @@ human's, and the drawing's stamp is no receipt for the write: it is the
 pass's one rendering instant, taken before the walk that lands the
 writes, so a badge measuring the row against it would say "active" about
 the one forest that has gone quiet whenever that walk ran long. So the
-tracker row of a forest the engine draws abstains, and on such a forest
-it is the root row that tells the quiet, the engine writing no root
-bodies. Where the engine draws nothing for a forest — no picture at all:
+tracker row of a forest the engine draws abstains. While such a forest's
+root is open it is that root row which tells the quiet, the engine
+writing no root bodies; once the root has closed and the work in flight
+is the tracker alone, no row of that forest wears a badge — the root is
+done rather than stale, and the tracker's time is the engine's own
+handwriting, so the page states no age rather than the false fresh one
+the every-tick write would paint. Where the engine draws nothing for a
+forest — no picture at all:
 a tracker in a repository no role admits, a graph the renderer refused, a
 forest the tick never reached — the tracker's own time is a human's, and
 the badge reads on. On a row still dimmed as uncommissioned the badge's

@@ -950,9 +950,12 @@
         // see, so the row is never dropped to hide the gap
         // (§forgejo/observability/the-outcomes-view). engineWrites marks
         // a row the engine moves itself — the tracker cell passes it
-        // wherever a picture stands, since that is the payload's evidence
-        // the engine wrote that tracker; the root cell passes nothing, the
-        // engine writing no root bodies.
+        // wherever a picture stands, since a picture is the payload's
+        // evidence the engine drew that tracker with the intent to write
+        // it (the drawn source stands in the payload even where the write
+        // itself failed, so the abstention is conservative rather than
+        // exact); the root cell passes nothing, the engine writing no root
+        // bodies.
         function issueCell(label, issue, absentText, engineWrites) {
             if (!issue) {
                 return `<div class="meta-item"><span class="meta-label">${escapeHtml(label)}</span><span class="meta-value" style="color:#64748b;">${escapeHtml(absentText)}</span></div>`;
@@ -992,10 +995,14 @@
         // the writes, while the row's time is each write's landing at the
         // end of that walk, so the two never meet — a grace between them
         // would read as a fresh ⏳ exactly when the walk runs long. On a
-        // drawn forest it is the root row that tells the quiet, the engine
-        // writing no root bodies. Where the engine draws nothing for a
-        // forest — no picture at all: a tracker in a repository no role
-        // admits, a graph the renderer refused, a forest the tick never
+        // drawn forest whose root is still open it is that root row which
+        // tells the quiet, the engine writing no root bodies; once the root
+        // closes, the forest's quiet has no row to tell it — the root is
+        // done rather than stale and the tracker's time is the engine's own
+        // handwriting, so silence stands rather than the false fresh age
+        // the every-tick write would paint. Where the engine draws nothing
+        // for a forest — no picture at all: a tracker in a repository no
+        // role admits, a graph the renderer refused, a forest the tick never
         // reached — the tracker's own time is genuine attention's and the
         // badge reads on.
         const LIVENESS_BOUND_MS = 12 * 3600 * 1000;

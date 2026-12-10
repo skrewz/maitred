@@ -1550,6 +1550,22 @@ async function testOutcomesPage(page, results) {
           warnings: [],
           warnings_walked: true,
         },
+        {
+          // A drawn forest past commissioning: the root closed and the
+          // work in flight is the tracker alone. Neither row can tell
+          // the quiet here — the root is done rather than stale, and
+          // the tracker's every-tick movement is the engine's own
+          // handwriting, which is why the forest wears no badge at all
+          // rather than the false fresh one that write would paint
+          // (§forgejo/reconciliation/the-tracker-block, s-git/maitred#313).
+          repository: 'l/wound',
+          root: { number: 44, repository: 'l/wound', title: 'a root that closed its ideation', state: 'closed', html_url: 'https://forge.example.com/l/wound/issues/44', updated_at: hoursAgo(50) },
+          tracker: { number: 45, repository: 'l/wound', title: 'a tracker nobody has seen in days', state: 'open', html_url: 'https://forge.example.com/l/wound/issues/45', updated_at: hoursAgo(0.2) },
+          chart: 'flowchart TD\n  n44["Closed root #44"] --> n45["Quiet tracker #45"]',
+          chart_revisited: 'revisited at 2026-12-09 09:00 UTC',
+          warnings: [],
+          warnings_walked: true,
+        },
       ],
     });
     // Read one issue's badge from its own row, keyed by the link the
@@ -1589,9 +1605,11 @@ async function testOutcomesPage(page, results) {
       sweptTracker: badgeAt('l/swept', 40),
       drawnRoot: badgeAt('l/drawn', 42),
       drawnTracker: badgeAt('l/drawn', 43),
+      woundRoot: badgeAt('l/wound', 44),
+      woundTracker: badgeAt('l/wound', 45),
     };
   });
-  const { freshRoot, staleTracker, underBound, pastBound, stalledTracker, shutRoot, shutTracker, undatedRoot, sweptRoot, sweptTracker, drawnRoot, drawnTracker } = liveness;
+  const { freshRoot, staleTracker, underBound, pastBound, stalledTracker, shutRoot, shutTracker, undatedRoot, sweptRoot, sweptTracker, drawnRoot, drawnTracker, woundRoot, woundTracker } = liveness;
   const channels = (css) => (css.match(/\d+/g) ?? []).map(Number);
   const [fr, fg, fb] = channels(freshRoot?.color ?? '');
   const [sr, sg, sb] = channels(stalledTracker?.bg ?? '');
@@ -1630,6 +1648,16 @@ async function testOutcomesPage(page, results) {
     sweptTracker === null && sweptRoot && /stale/.test(sweptRoot.cls) && sweptRoot.text.includes('\u23f2')
       && drawnTracker === null && drawnRoot && /fresh/.test(drawnRoot.cls) && drawnRoot.text.includes('\u23f3'),
     `A forest the engine draws wears no badge on the row the engine writes, quiet or busy, and its root row carries the reading (got: ${JSON.stringify([sweptTracker, sweptRoot, drawnTracker, drawnRoot])})`
+  ));
+  results.push(assert(
+    // Past commissioning a drawn forest tells the quiet in no row.
+    // The shape is pinned so the abstention stays honest about it:
+    // drop it and the tracker's every-tick write paints a permanent
+    // fresh ⏳ on the quietest forest there is; stamp the closed root
+    // and a done row reads as a stale one
+    // (§forgejo/reconciliation/the-tracker-block, s-git/maitred#313).
+    woundRoot === null && woundTracker === null,
+    `A drawn forest whose root has closed wears no liveness badge on either row (got: ${JSON.stringify([woundRoot, woundTracker])})`
   ));
   results.push(assert(
     // The abstention is stated rather than accidental: an
