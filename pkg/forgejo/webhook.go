@@ -199,8 +199,7 @@ func (e *Engine) HandleEvent(ev Event) {
 			return
 		}
 		decided = ev
-		landed := e.emitCascade(d, key, ev.Sender)
-		reached = reachedKeys(d, landed)
+		reached = e.emitCascade(d, key, ev.Sender)
 		// The drawing is the pipeline's own step, not a dispatch's errand: every
 		// forest the event touched — the object's own membership, and every forest
 		// whose `wrap-up` the cascade dispatched — is redrawn once that event has
@@ -291,26 +290,34 @@ func (e *Engine) decideUnderLock(key Key, ev Event, r roles, cause *Event) (Even
 // the graph showed it and qualified by the roles of the repository
 // holding its key, so it never promises an action those roles exclude
 // (§forgejo/decisions/unblock-cascade, §forgejo/observability/the-decision-log,
-// §forgejo/webhook/repository-roles). It reports the keys whose dispatch
-// landed, which is how the re-check knows the objects this delivery has
-// already decided (§forgejo/webhook/the-re-check).
+// §forgejo/webhook/repository-roles). It reports the objects whose row its
+// emission left for the re-check: an emission that landed has already decided
+// the object the entry named, and one that held off handed the question on —
+// which is why an issue the emission names a reserved label for is commissioned
+// by the re-check rather than waiting out the interval
+// (§forgejo/webhook/the-re-check, §forgejo/decisions/unblock-cascade). A landing
+// set is not among them: its candidate's leg re-decides the grouping issue
+// through the set's own row, and the whole-set read that row pays is bounded by
+// the walk's own necessary condition (§forgejo/decisions/sync-set).
 func (e *Engine) emitCascade(d Decision, rootKey Key, sender string) []Key {
-	var landed []Key
+	var reached []Key
 	for _, cd := range d.Cascade {
 		ok, err := e.dispatchCascade(cd, sender)
 		if err != nil {
 			e.log.Error("cascade dispatch failed", "key", rootKey.String(), "cascade", cd.Key.String(), "error", err)
-			continue
 		}
-		if ok {
-			landed = append(landed, cd.Key)
+		if cd.Action != ActionSync && (!ok || err != nil) {
+			// Not landed: refused, held off, or a leg that broke — even one whose
+			// dispatch landed but whose watermark could not be saved, which the
+			// next decision must be free to ask again.
+			reached = append(reached, cd.Key)
 		}
 	}
 	for _, ch := range d.CascadeHoldOffs {
 		cev := Event{Type: EventIssueOpened, Repo: ch.Key.Repo, Kind: ch.Key.Kind, Number: ch.Key.Number, Sender: sender}
 		e.recordDecision(ch.Key, cev, State{Issue: ch.Issue}, holdOff(e.cascadeHoldOffReason(ch)))
 	}
-	return landed
+	return reached
 }
 
 // handleCascadeOnlyClose is the close path of a repository holding no
@@ -348,7 +355,7 @@ func (e *Engine) handleCascadeOnlyClose(ev Event) {
 	e.recordDecision(key, ev, State{}, holdOffOutOfRemitWakesCascade(ev.Repo, ev.Number))
 	var d Decision
 	d.Cascade, d.CascadeHoldOffs = unblockCascade(root)
-	landed := e.emitCascade(d, key, ev.Sender)
+	reached := e.emitCascade(d, key, ev.Sender)
 	// This drawing is admitted through no repository: this path runs because the
 	// one the close arrived in holds no maitred role, so every repository the
 	// forests it reached stand in is judged by the roles in its own right
@@ -357,7 +364,7 @@ func (e *Engine) handleCascadeOnlyClose(ev Event) {
 	// The close woke the graph, so the objects it newly unblocked are decided
 	// here too — each judged by the roles of its own repository, this one
 	// holding none (§forgejo/webhook/the-re-check).
-	e.recheckReadied(ev, reachedKeys(d, landed))
+	e.recheckReadied(ev, reached)
 }
 
 // refetch re-fetches the authoritative state for ev from Forgejo

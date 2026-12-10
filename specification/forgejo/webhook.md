@@ -264,9 +264,10 @@ The repository holding the reached object — never the one whose close rooted
 the walk — is what the remit test and admissibility are judged by, and neither
 read is paid where those roles already answer
 (§forgejo/webhook/repository-roles). A re-check runs once the delivered key's
-lock is released, taking each reached key's own lock, so one delivery never
-holds two keys' locks at once and two deliveries re-checking each other cannot
-deadlock (§forgejo/webhook/serialisation). Its re-fetch failure is a hold-off
+lock is released, taking each reached key's own lock, so a re-check holds one
+key's lock at a time and never the delivered key's with it, and two deliveries
+re-checking each other cannot deadlock (§forgejo/webhook/serialisation). Its
+re-fetch failure is a hold-off
 naming the input that could not be proven, exactly as the delivered object's
 own failed read is, and the next sweep decides that object afresh: a partial
 read never dispatches (§forgejo/webhook/re-fetch). Every record a re-check

@@ -2,7 +2,6 @@ package forgejo
 
 import (
 	"fmt"
-	"slices"
 )
 
 // The re-check is the invalidation map's consumer on the event path: the
@@ -14,9 +13,10 @@ import (
 // the object whose delivery arrived are the guards over the object reached.
 
 // recheckReadied re-checks the objects a delivery's entry named, each under its
-// own key's lock. It runs once the delivered key's lock is released, so one
-// delivery never holds two keys' locks at once and two deliveries re-checking
-// each other cannot deadlock (§forgejo/webhook/serialisation).
+// own key's lock. It runs once the delivered key's lock is released, so a
+// re-check holds one key's lock at a time and never the delivered key's with it,
+// and two deliveries re-checking each other cannot deadlock
+// (§forgejo/webhook/serialisation).
 func (e *Engine) recheckReadied(cause Event, reached []Key) {
 	inv, ok := eventInvalidations[cause.Type]
 	if !ok || len(inv.ready) == 0 {
@@ -28,26 +28,6 @@ func (e *Engine) recheckReadied(cause Event, reached []Key) {
 	for _, k := range reached {
 		e.recheck(cause, k)
 	}
-}
-
-// reachedKeys are the objects a delivery reached whose row the cascade's
-// emission left for the sweep: an emission that landed has already decided the
-// object the entry named, and one that held off handed the question on —
-// which is why an issue the emission names a reserved label for is commissioned
-// here rather than waiting out the interval (§forgejo/decisions/unblock-cascade,
-// §forgejo/webhook/the-re-check). A landing set is not among them: its
-// candidate's leg re-decides the grouping issue through the set's own row, and
-// the whole-set read that row pays is bounded by the walk's own necessary
-// condition (§forgejo/decisions/sync-set).
-func reachedKeys(d Decision, landed []Key) []Key {
-	var keys []Key
-	for _, cd := range d.Cascade {
-		if cd.Action == ActionSync || slices.Contains(landed, cd.Key) {
-			continue
-		}
-		keys = append(keys, cd.Key)
-	}
-	return keys
 }
 
 // recheck decides one object the delivery reached. It is the same decision, not

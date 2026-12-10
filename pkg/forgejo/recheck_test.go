@@ -12,16 +12,6 @@ import (
 // are decided within that delivery rather than on the next sweep tick
 // (§forgejo/webhook/the-re-check, §forgejo/decisions/invalidation-map).
 
-// decisionOf is the decision log's row for one key.
-func decisionOf(eng *Engine, k Key) Tracked {
-	for _, tr := range eng.Tracked() {
-		if tr.Key == k {
-			return tr
-		}
-	}
-	return Tracked{}
-}
-
 // newlyUnblockedRoot wires a closed issue 7 whose only blocked issue is an
 // open `ideation` root, issue 10 — the shape the cascade's emission cannot
 // answer for, a root being never an implement candidate
@@ -63,12 +53,12 @@ func TestRecheck_CloseCommissionsTheRootItUnblocks(t *testing.T) {
 	if !strings.Contains(tasks[0].Prompt, "action="+string(ActionDecompose)+" repo=o/r kind=issue number=10") {
 		t.Errorf("prompt = %q, want decompose for issue 10", tasks[0].Prompt)
 	}
-	row := decisionOf(eng, Key{Repo: "o/r", Kind: KindIssue, Number: 10})
-	if !row.Decision.Dispatched {
-		t.Errorf("the root's row = %+v, want the re-check's dispatch", row.Decision)
+	row := decisionFor(t, eng, Key{Repo: "o/r", Kind: KindIssue, Number: 10})
+	if !row.Dispatched {
+		t.Errorf("the root's row = %+v, want the re-check's dispatch", row)
 	}
-	if want := "re-check readied by o/r#7 (issue_closed)"; !strings.Contains(row.Decision.Reason, want) {
-		t.Errorf("reason = %q, want it to name %q", row.Decision.Reason, want)
+	if want := "re-check readied by o/r#7 (issue_closed)"; !strings.Contains(row.Reason, want) {
+		t.Errorf("reason = %q, want it to name %q", row.Reason, want)
 	}
 }
 
@@ -119,12 +109,12 @@ func TestRecheck_RecordedDecisionDispatchesNothing(t *testing.T) {
 	if got := len(q.all()); got != 0 {
 		t.Fatalf("got %d tasks, want none (already dispatched at this digest)", got)
 	}
-	row := decisionOf(eng, key)
-	if row.Decision.Dispatched {
-		t.Errorf("the re-check dispatched %+v, want nothing", row.Decision)
+	row := decisionFor(t, eng, key)
+	if row.Dispatched {
+		t.Errorf("the re-check dispatched %+v, want nothing", row)
 	}
-	if want := "re-check readied by o/r#7 (issue_closed)"; !strings.Contains(row.Decision.Reason, want) {
-		t.Errorf("reason = %q, want it to name %q", row.Decision.Reason, want)
+	if want := "re-check readied by o/r#7 (issue_closed)"; !strings.Contains(row.Reason, want) {
+		t.Errorf("reason = %q, want it to name %q", row.Reason, want)
 	}
 }
 
@@ -159,14 +149,46 @@ func TestRecheck_TheReachedObjectsOwnRepositoryDecidesAdmissibility(t *testing.T
 		if got := len(q.all()); got != 0 {
 			t.Fatalf("got %d tasks, want none from a repository holding no role", got)
 		}
-		row := decisionOf(eng, Key{Repo: "o/other", Kind: KindIssue, Number: 10})
-		if want := "holds no maitred role"; !strings.Contains(row.Decision.Reason, want) {
-			t.Errorf("reason = %q, want it to name %q", row.Decision.Reason, want)
+		row := decisionFor(t, eng, Key{Repo: "o/other", Kind: KindIssue, Number: 10})
+		if want := "holds no maitred role"; !strings.Contains(row.Reason, want) {
+			t.Errorf("reason = %q, want it to name %q", row.Reason, want)
 		}
 		if n := api.callCount("GetIssue:o/other/10"); n != 0 {
 			t.Errorf("the re-check paid %d reads of an object outside the remit, want none", n)
 		}
 	})
+}
+
+// TestRecheck_ACloseFromAnInertRepositoryReachesIntoTheRemit: the inert close
+// runs the cascade through the graph, so the objects it newly unblocked are
+// re-checked on that path too — each judged by the roles of the repository it
+// stands in, while the close's own repository, holding no role, admits nothing
+// (§forgejo/webhook/repository-roles, §forgejo/webhook/the-re-check).
+func TestRecheck_ACloseFromAnInertRepositoryReachesIntoTheRemit(t *testing.T) {
+	eng, api, q, _ := newTestEngine(t)
+	h := NewHandler(eng, "s3cret", nil)
+	newlyUnblockedRoot(api, "o/r")
+	// The closing issue stands in a repository no maitred role names; the root
+	// it newly unblocked stands in one that does.
+	inert := testIssue(7, "closed")
+	inert.Repository = "o/off"
+	inert.HTMLURL = "https://forge.example.com/o/off/issues/7"
+	api.issues[7] = inert
+
+	if rec := serve(t, h, signedRequest(t, "s3cret", "issues", "closed", issuePayload("o/off", 7, "closed"))); rec.Code != 204 {
+		t.Fatalf("status = %d, want 204", rec.Code)
+	}
+	tasks := q.all()
+	if len(tasks) != 1 {
+		t.Fatalf("got %d tasks, want 1 (decompose for the newly unblocked root); all = %+v", len(tasks), tasks)
+	}
+	if !strings.Contains(tasks[0].Prompt, "action="+string(ActionDecompose)+" repo=o/r kind=issue number=10") {
+		t.Errorf("prompt = %q, want decompose for issue 10", tasks[0].Prompt)
+	}
+	row := decisionFor(t, eng, Key{Repo: "o/r", Kind: KindIssue, Number: 10})
+	if want := "re-check readied by o/off#7 (issue_closed)"; !strings.Contains(row.Reason, want) {
+		t.Errorf("reason = %q, want it to name %q", row.Reason, want)
+	}
 }
 
 // TestRecheck_AFailedReadIsAHoldOffTheSweepAsksAgain: a re-check whose
@@ -183,13 +205,13 @@ func TestRecheck_AFailedReadIsAHoldOffTheSweepAsksAgain(t *testing.T) {
 	if got := len(q.all()); got != 0 {
 		t.Fatalf("got %d tasks, want none from a read that failed", got)
 	}
-	row := decisionOf(eng, Key{Repo: "o/r", Kind: KindIssue, Number: 10})
-	if row.Decision.Dispatched {
-		t.Errorf("the re-check dispatched %+v, want a hold-off", row.Decision)
+	row := decisionFor(t, eng, Key{Repo: "o/r", Kind: KindIssue, Number: 10})
+	if row.Dispatched {
+		t.Errorf("the re-check dispatched %+v, want a hold-off", row)
 	}
 	for _, want := range []string{"re-check readied by o/r#7", "could not be proven", "reconciliation sweep"} {
-		if !strings.Contains(row.Decision.Reason, want) {
-			t.Errorf("reason = %q, want it to name %q", row.Decision.Reason, want)
+		if !strings.Contains(row.Reason, want) {
+			t.Errorf("reason = %q, want it to name %q", row.Reason, want)
 		}
 	}
 }
