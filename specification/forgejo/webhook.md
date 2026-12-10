@@ -263,8 +263,9 @@ bound is what keeps this delivery's second attempt from being a second dispatch
 A re-check is the same decision, not a second one. The object reached is
 re-fetched, decided, dispatched and watermarked through the path every other
 decision goes through — and it is reached with the synthetic current-state
-event the sweep feeds, so the rows are the rows that object's own state calls
-for and the sweep and the event path cannot answer one state two ways. A
+event the sweep feeds, carrying no sender, so the rows are the rows that
+object's own state calls for and the sweep and the event path cannot answer one
+state two ways (§forgejo/reconciliation/the-sweep). A
 sweep that follows such a delivery therefore finds nothing new for the objects
 it re-checked. Because the rows are the sweep's, so are their guards: the
 watermark that already records the digest makes the re-check dispatch nothing,

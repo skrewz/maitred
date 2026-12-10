@@ -78,7 +78,7 @@ func (e *Engine) recheck(cause Event, k Key) {
 	if k == cause.KeyOf() {
 		return // never a second decision of one object in one delivery
 	}
-	ev := Event{Type: EventReconcile, Repo: k.Repo, Kind: k.Kind, Number: k.Number, Sender: cause.Sender}
+	ev := recheckEvent(k)
 	r, err := e.repoRoles(k.Repo)
 	if err != nil {
 		e.recordDecision(k, ev, State{}, recheckRecord(&cause, holdOffScopeUnknown(k.Repo, err)))
