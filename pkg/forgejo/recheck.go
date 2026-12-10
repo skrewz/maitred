@@ -39,16 +39,7 @@ const maxRecheckObjects = maxCascadeWalkReads / 4
 // the map's consumer that names objects rather than deciding them; what the
 // emissions cost one delivery is stated beside the table
 // (§forgejo/decisions/invalidation-map).
-//
-// The walk runs over the graph the delivery has in hand: the re-fetch hands a
-// root over only where its own read confirmed the close, so a delivery the
-// state disproves resolves the entry to nothing
-// (§forgejo/webhook/re-fetch,
-// §forgejo/decisions/the-decision-function).
 func readiedBy(ev Event, st State) ([]CascadeDispatch, []CascadeHoldOff) {
-	if st.CascadeRoot == nil {
-		return nil, nil
-	}
 	inv, ok := eventInvalidations[ev.Type]
 	if !ok || !inv.resolvesBesideItsObject() {
 		return nil, nil
