@@ -122,6 +122,16 @@
         .outcomes-row a { color: #38bdf8; text-decoration: none; }
         .outcomes-row a:hover { text-decoration: underline; }
         .outcomes-warning { margin-top: 0.75rem; font-size: 0.8rem; color: #fde68a; }
+        /* The liveness badge an open forest row wears beside its state
+           (§forgejo/observability/the-outcomes-view, s-git/maitred#312):
+           green text while the row's last activity is under the stale
+           bound, an orange chip once it reaches it. On a row dimmed as
+           uncommissioned the colour goes with the row — an ancestor's
+           filter mutes what hangs beneath it — so the glyph and the age
+           carry the reading there. */
+        .liveness { font-size: 0.75rem; margin-left: 0.4rem; white-space: nowrap; }
+        .liveness.fresh { color: #4ade80; }
+        .liveness.stale { background: #ea580c; color: #0f172a; padding: 0.05rem 0.35rem; border-radius: 0.35rem; }
         /* An uncommissioned forest — its ideation root still open,
            commissioning being that root's closure — dims everything its
            row holds except the heading: the rule hangs on the row's
@@ -935,11 +945,18 @@
         }
 
         // issueCell renders one link of a forest row: the issue with
-        // its state badge, or its absence stated — a root without its
-        // tracker is exactly what a human needs to see, so the row is
-        // never dropped to hide the gap
-        // (§forgejo/observability/the-outcomes-view).
-        function issueCell(label, issue, absentText) {
+        // its state badge and its liveness badge, or its absence stated
+        // — a root without its tracker is exactly what a human needs to
+        // see, so the row is never dropped to hide the gap
+        // (§forgejo/observability/the-outcomes-view). engineWrites marks
+        // a row the engine moves itself — the tracker cell passes it
+        // wherever a picture stands, since a picture is the payload's
+        // evidence the engine drew that tracker with the intent to write
+        // it (the drawn source stands in the payload even where the write
+        // itself failed, so the abstention is conservative rather than
+        // exact); the root cell passes nothing, the engine writing no root
+        // bodies.
+        function issueCell(label, issue, absentText, engineWrites) {
             if (!issue) {
                 return `<div class="meta-item"><span class="meta-label">${escapeHtml(label)}</span><span class="meta-value" style="color:#64748b;">${escapeHtml(absentText)}</span></div>`;
             }
@@ -947,7 +964,56 @@
             // listing or a blocks read, so it is open or closed — the
             // same two-way reading the dashboard's issue renderer uses.
             const badge = issue.state === 'open' ? 'badge-open' : 'badge-closed';
-            return `<div class="meta-item"><span class="meta-label">${escapeHtml(label)}</span><span class="meta-value">${issueLink(issue)} <span class="badge ${badge}">${escapeHtml(issue.state)}</span></span></div>`;
+            return `<div class="meta-item"><span class="meta-label">${escapeHtml(label)}</span><span class="meta-value">${issueLink(issue)} <span class="badge ${badge}">${escapeHtml(issue.state)}</span>${livenessHtml(issue, engineWrites)}</span></div>`;
+        }
+
+        // livenessHtml stamps one open forest row with the age of its
+        // last activity (§forgejo/observability/the-outcomes-view,
+        // s-git/maitred#312): ⏳ with green text while an attention-less
+        // stretch shorter than the bound below is all the row has seen,
+        // ⏲ on an orange background once the stretch reaches that
+        // bound. The age is the row's own
+        // updated_at against the page's clock, so what it can know of
+        // attention is the last sweep's — a forest updated after the
+        // sweep still wears the sweep's reading, which is the stated
+        // cost of a view that costs no forge read
+        // (§forgejo/observability/the-dashboard-view). A closed row is
+        // done rather than stale and wears no badge, and a row no read
+        // dated — a forge answering no updated_at, or the zero instant
+        // behind it — wears none either: no age is guessed from
+        // ignorance.
+        //
+        // engineWrites is the abstention the engine's own handwriting
+        // asks for. Every tick's state-block write moves a swept
+        // tracker's updated_at whatever the graph did, and
+        // §forgejo/reconciliation/the-tracker-block states what follows:
+        // a timestamp the engine moves itself is not something to pace a
+        // timer on. So the row the engine writes wears no badge at all
+        // rather than an age no field can attribute. Comparing the row
+        // against the picture's stamp would guess at it: the stamp is the
+        // tick's one drawing instant, taken before the walk that lands
+        // the writes, while the row's time is each write's landing at the
+        // end of that walk, so the two never meet — a grace between them
+        // would read as a fresh ⏳ exactly when the walk runs long. On a
+        // drawn forest whose root is still open it is that root row which
+        // tells the quiet, the engine writing no root bodies; once the root
+        // closes, the forest's quiet has no row to tell it — the root is
+        // done rather than stale and the tracker's time is the engine's own
+        // handwriting, so silence stands rather than the false fresh age
+        // the every-tick write would paint. Where the engine draws nothing
+        // for a forest — no picture at all: a tracker in a repository no
+        // role admits, a graph the renderer refused, a forest the tick never
+        // reached — the tracker's own time is genuine attention's and the
+        // badge reads on.
+        const LIVENESS_BOUND_MS = 12 * 3600 * 1000;
+        function livenessHtml(issue, engineWrites) {
+            if (engineWrites || issue.state !== 'open' || !issue.updated_at) return '';
+            const updated = Date.parse(issue.updated_at);
+            if (!Number.isFinite(updated) || updated <= 0) return '';
+            const age = Math.max(Date.now() - updated, 0);
+            const stale = age >= LIVENESS_BOUND_MS;
+            const mark = stale ? '\u23f2\ufe0f' : '\u23f3';
+            return `<span class="liveness ${stale ? 'stale' : 'fresh'}">${mark} ${escapeHtml(formatDuration(age))}</span>`;
         }
 
         // warningsHtml renders one ⚠️ entry per warning of a forest:
@@ -1210,7 +1276,7 @@
                     <h3 class="outcomes-title">${escapeHtml(forestHeading(f))}</h3>
                     <div class="trigger-meta">
                         ${issueCell('Ideation', f.root, 'no open ideation root')}
-                        ${issueCell('Tracker', f.tracker, 'no tracker \u2014 this root blocks no outcome issue')}
+                        ${issueCell('Tracker', f.tracker, 'no tracker \u2014 this root blocks no outcome issue', Boolean(f.chart))}
                     </div>
                     ${warningsHtml(f.warnings, f.warnings_walked)}
                     ${f.chart ? `<div class="outcomes-chart" tabindex="0" data-chart-source="${escapeHtml(f.chart)}" data-chart-repo="${escapeHtml(f.repository)}" title="Click to enlarge"><span class="outcomes-chart-svg"></span>${chartHtml(f.chart)}</div>` : ''}

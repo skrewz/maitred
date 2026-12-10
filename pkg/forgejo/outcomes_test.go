@@ -105,6 +105,34 @@ func TestForests_PairsRootWithTracker(t *testing.T) {
 	}
 }
 
+// TestForests_RowsCarryLastActivity: each forest row — the root's and the
+// tracker's — carries the issue's own last update time, the fact the
+// outcomes page stamps its liveness badge from
+// (§forgejo/observability/the-outcomes-view, s-git/maitred#312).
+func TestForests_RowsCarryLastActivity(t *testing.T) {
+	eng, api, _, _ := newTestEngine(t)
+	api.repos = []Repository{outcomesRepo("o/out")}
+	root := outcomesRoot(51, "root with a long wait")
+	tracker := outcomesTracker(71, "tracker with a short wait")
+	root.UpdatedAt = time.Date(2026, 12, 8, 6, 0, 0, 0, time.UTC)
+	tracker.UpdatedAt = time.Date(2026, 12, 9, 6, 0, 0, 0, time.UTC)
+	stageForest(api, root, tracker)
+
+	forests, err := eng.enumerateForests()
+	if err != nil {
+		t.Fatalf("enumerateForests: %v", err)
+	}
+	if len(forests) != 1 || forests[0].Tracker == nil {
+		t.Fatalf("forests = %+v, want root 51 paired with its tracker", forests)
+	}
+	if !forests[0].Root.UpdatedAt.Equal(root.UpdatedAt) {
+		t.Errorf("root updated_at = %v, want the root's own last update %v", forests[0].Root.UpdatedAt, root.UpdatedAt)
+	}
+	if !forests[0].Tracker.UpdatedAt.Equal(tracker.UpdatedAt) {
+		t.Errorf("tracker updated_at = %v, want the tracker's own last update %v", forests[0].Tracker.UpdatedAt, tracker.UpdatedAt)
+	}
+}
+
 // TestForests_MissingTrackerStated: a root whose tracker is missing is
 // listed with the absence stated rather than papered over
 // (§forgejo/observability/the-outcomes-view).

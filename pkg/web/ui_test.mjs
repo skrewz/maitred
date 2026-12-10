@@ -1459,6 +1459,218 @@ async function testOutcomesPage(page, results) {
     `The heading renders larger than the repository line it replaces, whatever that line is sized at (heading: ${synthetic.titleSize}px, repository line: ${synthetic.repoSize}px)`
   ));
 
+  // Liveness badges (§forgejo/observability/the-outcomes-view,
+  // s-git/maitred#312): an open row wears the age of its last activity —
+  // ⏳ with green text while that age is under twelve hours, ⏲ on an
+  // orange background once it passes them — while a closed row is done
+  // rather than stale and wears no badge, and an open row no read
+  // dated wears none either rather than a guessed one. Two rows sit
+  // just under and just past the bound so the twelve hours themselves
+  // have a test on each side of them, and each badge is read from the
+  // row of the issue that wears it rather than from a flat list of
+  // cells. A badge on a row still dimmed as uncommissioned loses its
+  // colour to that dim (s-git/maitred#285, s-git/maitred#304), so the
+  // colour is read on the commissioned row and the dim is read on the
+  // rows that carry it: the glyph and the age are what survive there.
+  // The forests below that state no picture stand for a forest the tick
+  // drew nothing for, which is the one case in which a tracker row's own
+  // time is a human's and may be stamped at all — where the engine drew,
+  // its own state-block write is the row's last movement and the badge
+  // abstains (§forgejo/reconciliation/the-tracker-block).
+  const liveness = await page.evaluate(() => {
+    const hoursAgo = (h) => new Date(Date.now() - h * 3600000).toISOString();
+    renderOutcomes({
+      engine_status: 'enabled',
+      forests: [
+        {
+          repository: 'l/ive',
+          root: { number: 30, repository: 'l/ive', title: 'liveness root', state: 'open', html_url: 'https://forge.example.com/l/ive/issues/30', updated_at: hoursAgo(10) },
+          tracker: { number: 31, repository: 'l/ive', title: 'liveness tracker', state: 'open', html_url: 'https://forge.example.com/l/ive/issues/31', updated_at: hoursAgo(27) },
+          warnings: [],
+          warnings_walked: true,
+        },
+        {
+          // Either side of the bound the issue named: 11.9 hours is
+          // still fresh, 12.1 hours is already stale. Move the bound or
+          // loosen the comparison past twelve hours and one of these
+          // two fails.
+          repository: 'l/bound',
+          root: { number: 35, repository: 'l/bound', title: 'just short of the bound', state: 'open', html_url: 'https://forge.example.com/l/bound/issues/35', updated_at: hoursAgo(11.9) },
+          tracker: { number: 36, repository: 'l/bound', title: 'just past the bound', state: 'open', html_url: 'https://forge.example.com/l/bound/issues/36', updated_at: hoursAgo(12.1) },
+          warnings: [],
+          warnings_walked: true,
+        },
+        {
+          // A commissioned forest stalled on its tracker: the row the
+          // badge's colour is meant for, since no dim mutes it.
+          repository: 'l/stalled',
+          root: { number: 37, repository: 'l/stalled', title: 'closed root, work still in flight', state: 'closed', html_url: 'https://forge.example.com/l/stalled/issues/37', updated_at: hoursAgo(40) },
+          tracker: { number: 38, repository: 'l/stalled', title: 'tracker gone quiet', state: 'open', html_url: 'https://forge.example.com/l/stalled/issues/38', updated_at: hoursAgo(27) },
+          warnings: [],
+          warnings_walked: true,
+        },
+        {
+          repository: 'l/shut',
+          root: { number: 32, repository: 'l/shut', title: 'closed with an old wait', state: 'closed', html_url: 'https://forge.example.com/l/shut/issues/32', updated_at: hoursAgo(30) },
+          tracker: { number: 33, repository: 'l/shut', title: 'open with no date the read carries', state: 'open', html_url: 'https://forge.example.com/l/shut/issues/33', updated_at: '0001-01-01T00:00:00Z' },
+          warnings: [],
+          warnings_walked: true,
+        },
+        {
+          repository: 'l/undated',
+          root: { number: 34, repository: 'l/undated', title: 'open with no updated_at at all', state: 'open', html_url: 'https://forge.example.com/l/undated/issues/34' },
+          tracker: null,
+          warnings: [],
+          warnings_walked: true,
+        },
+        {
+          // A forest the engine drew and nobody has looked at today: the
+          // tick's own write is the tracker row's last movement, so that
+          // row abstains and the root, which the engine never writes,
+          // wears the ⏲ the issue was titled for
+          // (§forgejo/reconciliation/the-tracker-block, s-git/maitred#313).
+          repository: 'l/swept',
+          root: { number: 39, repository: 'l/swept', title: 'a forest nobody has looked at today', state: 'open', html_url: 'https://forge.example.com/l/swept/issues/39', updated_at: hoursAgo(27) },
+          tracker: { number: 40, repository: 'l/swept', title: 'tracker last moved by the engine', state: 'open', html_url: 'https://forge.example.com/l/swept/issues/40', updated_at: hoursAgo(0.2) },
+          chart: 'flowchart TD\n  n39["Quiet root #39"] --> n40["Quiet tracker #40"]',
+          chart_revisited: 'revisited at 2026-12-09 09:00 UTC',
+          warnings: [],
+          warnings_walked: true,
+        },
+        {
+          // A drawn forest that is being worked on: the root was looked
+          // at this morning, so the reading lives on the root row
+          // whatever the tracker's own time says — the engine writes that
+          // row every tick, so it states nothing either way.
+          repository: 'l/drawn',
+          root: { number: 42, repository: 'l/drawn', title: 'a root looked at this morning', state: 'open', html_url: 'https://forge.example.com/l/drawn/issues/42', updated_at: hoursAgo(2) },
+          tracker: { number: 43, repository: 'l/drawn', title: 'tracker moved by every tick', state: 'open', html_url: 'https://forge.example.com/l/drawn/issues/43', updated_at: hoursAgo(20) },
+          chart: 'flowchart TD\n  n42["Root #42"] --> n43["Tracker #43"]',
+          chart_revisited: 'revisited at 2026-12-09 09:00 UTC',
+          warnings: [],
+          warnings_walked: true,
+        },
+        {
+          // A drawn forest past commissioning: the root closed and the
+          // work in flight is the tracker alone. Neither row can tell
+          // the quiet here — the root is done rather than stale, and
+          // the tracker's every-tick movement is the engine's own
+          // handwriting, which is why the forest wears no badge at all
+          // rather than the false fresh one that write would paint
+          // (§forgejo/reconciliation/the-tracker-block, s-git/maitred#313).
+          repository: 'l/wound',
+          root: { number: 44, repository: 'l/wound', title: 'a root that closed its ideation', state: 'closed', html_url: 'https://forge.example.com/l/wound/issues/44', updated_at: hoursAgo(50) },
+          tracker: { number: 45, repository: 'l/wound', title: 'a tracker nobody has seen in days', state: 'open', html_url: 'https://forge.example.com/l/wound/issues/45', updated_at: hoursAgo(0.2) },
+          chart: 'flowchart TD\n  n44["Closed root #44"] --> n45["Quiet tracker #45"]',
+          chart_revisited: 'revisited at 2026-12-09 09:00 UTC',
+          warnings: [],
+          warnings_walked: true,
+        },
+      ],
+    });
+    // Read one issue's badge from its own row, keyed by the link the
+    // row already makes for that issue: what the badge is coupled to is
+    // the issue wearing it, not where its cell fell in a flattened list.
+    const badgeAt = (repo, number) => {
+      const link = document.querySelector(`#outcomes-list a[href="https://forge.example.com/${repo}/issues/${number}"]`);
+      const badge = link?.closest('.meta-item')?.querySelector('.liveness');
+      if (!badge) return null;
+      // The uncommissioned dim hangs on the row's children other than
+      // the heading, so a badge under them inherits it however the
+      // badge's own rules read (s-git/maitred#304).
+      const row = badge.closest('.outcomes-row');
+      let filter = 'none';
+      for (let el = badge.parentElement; el && el !== row; el = el.parentElement) {
+        const f = getComputedStyle(el).filter;
+        if (f && f !== 'none') { filter = f; break; }
+      }
+      return {
+        cls: badge.className,
+        text: badge.textContent.trim(),
+        color: getComputedStyle(badge).color,
+        bg: getComputedStyle(badge).backgroundColor,
+        filter,
+      };
+    };
+    return {
+      freshRoot: badgeAt('l/ive', 30),
+      staleTracker: badgeAt('l/ive', 31),
+      underBound: badgeAt('l/bound', 35),
+      pastBound: badgeAt('l/bound', 36),
+      stalledTracker: badgeAt('l/stalled', 38),
+      shutRoot: badgeAt('l/shut', 32),
+      shutTracker: badgeAt('l/shut', 33),
+      undatedRoot: badgeAt('l/undated', 34),
+      sweptRoot: badgeAt('l/swept', 39),
+      sweptTracker: badgeAt('l/swept', 40),
+      drawnRoot: badgeAt('l/drawn', 42),
+      drawnTracker: badgeAt('l/drawn', 43),
+      woundRoot: badgeAt('l/wound', 44),
+      woundTracker: badgeAt('l/wound', 45),
+    };
+  });
+  const { freshRoot, staleTracker, underBound, pastBound, stalledTracker, shutRoot, shutTracker, undatedRoot, sweptRoot, sweptTracker, drawnRoot, drawnTracker, woundRoot, woundTracker } = liveness;
+  const channels = (css) => (css.match(/\d+/g) ?? []).map(Number);
+  const [fr, fg, fb] = channels(freshRoot?.color ?? '');
+  const [sr, sg, sb] = channels(stalledTracker?.bg ?? '');
+  results.push(assert(
+    freshRoot && /fresh/.test(freshRoot.cls) && freshRoot.text.includes('\u23f3') && /\d+h/.test(freshRoot.text)
+      && fg > fr && fg > fb,
+    `An issue active within the last twelve hours wears \u23f3 and its age in green text (got: ${JSON.stringify(freshRoot)})`
+  ));
+  results.push(assert(
+    stalledTracker && /stale/.test(stalledTracker.cls) && stalledTracker.text.includes('\u23f2') && /\d+h/.test(stalledTracker.text)
+      && sr > sg && sg >= sb && (sr > 0 || sg > 0 || sb > 0),
+    `An issue past twelve hours without attention wears \u23f2 and its age on an orange background (got: ${JSON.stringify(stalledTracker)})`
+  ));
+  results.push(assert(
+    underBound && /fresh/.test(underBound.cls) && underBound.text.includes('\u23f3'),
+    `Twelve hours is the bound: 11.9 hours without attention is still fresh (got: ${JSON.stringify(underBound)})`
+  ));
+  results.push(assert(
+    pastBound && /stale/.test(pastBound.cls) && pastBound.text.includes('\u23f2'),
+    `Twelve hours is the bound: 12.1 hours without attention is already stale (got: ${JSON.stringify(pastBound)})`
+  ));
+  results.push(assert(
+    shutRoot === null,
+    `A closed row is done rather than stale and wears no badge (got: ${JSON.stringify(shutRoot)})`
+  ));
+  results.push(assert(
+    shutTracker === null && undatedRoot === null,
+    `An open row no read dated wears no badge rather than a guessed one (got: ${JSON.stringify([shutTracker, undatedRoot])})`
+  ));
+  results.push(assert(
+    // Where the engine draws a forest, its tracker row abstains and the
+    // reading lives on the root row: whether the forest is quiet or busy,
+    // the engine's own every-tick write is the tracker's last movement,
+    // so no field the tracker row carries can attribute it
+    // (§forgejo/reconciliation/the-tracker-block, s-git/maitred#313).
+    sweptTracker === null && sweptRoot && /stale/.test(sweptRoot.cls) && sweptRoot.text.includes('\u23f2')
+      && drawnTracker === null && drawnRoot && /fresh/.test(drawnRoot.cls) && drawnRoot.text.includes('\u23f3'),
+    `A forest the engine draws wears no badge on the row the engine writes, quiet or busy, and its root row carries the reading (got: ${JSON.stringify([sweptTracker, sweptRoot, drawnTracker, drawnRoot])})`
+  ));
+  results.push(assert(
+    // Past commissioning a drawn forest tells the quiet in no row.
+    // The shape is pinned so the abstention stays honest about it:
+    // drop it and the tracker's every-tick write paints a permanent
+    // fresh ⏳ on the quietest forest there is; stamp the closed root
+    // and a done row reads as a stale one
+    // (§forgejo/reconciliation/the-tracker-block, s-git/maitred#313).
+    woundRoot === null && woundTracker === null,
+    `A drawn forest whose root has closed wears no liveness badge on either row (got: ${JSON.stringify([woundRoot, woundTracker])})`
+  ));
+  results.push(assert(
+    // The abstention is stated rather than accidental: an
+    // uncommissioned row is muted whole, so its badge carries the
+    // glyph and the age and lets the colour go with the row, while the
+    // commissioned row above keeps the colour (§forgejo/decisions/
+    // commissioning, §forgejo/observability/the-outcomes-view).
+    freshRoot && staleTracker
+      && freshRoot.filter !== 'none' && staleTracker.filter !== 'none'
+      && stalledTracker.filter === 'none',
+    `On a row still dimmed as uncommissioned the liveness badge dims with the row, and on a commissioned row it keeps its colour (got: ${JSON.stringify([freshRoot?.filter, staleTracker?.filter, stalledTracker?.filter])})`
+  ));
+
   // The heading is a pair of tabs — Current forests and Past forests,
   // each carrying its count — and the chosen tab renders its own list
   // in the same row shape: a past forest links its closed root and

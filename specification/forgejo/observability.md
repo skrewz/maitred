@@ -222,8 +222,9 @@ configured-but-broken engine never reads as a healthy one with nothing
 to show. Each forest
 names its **repository** — spelled as the forge's listing spells it,
 falling back to the scope cache's lowercased key where a listing row
-omits it — its **root** — number, title, state, repository, and HTML URL
-— and its **tracker** — the same fields, naming the repository the
+omits it — its **root** — number, title, state, repository, HTML URL,
+and the moment the forge last saw activity on it — and its **tracker** —
+the same fields, naming the repository the
 tracker itself lives in, a blocks row listing none living where the
 root does, so a tracker blocked across a repository boundary says where
 it lives rather than inheriting the root's address
@@ -263,6 +264,43 @@ and forge response bodies a caller need not be entitled to, and this
 port authenticates nothing
 (§forgejo/observability/why-the-engine-is-off). A method other than GET
 answers `405`.
+
+**Liveness.** Each open issue of a forest — its root's and its
+tracker's link — wears the age of its last activity beside its state:
+the row's `updated_at` against the page's clock, ⏳ with green text
+while the row has stood unattended for less than twelve hours, ⏲ on an
+orange background once it stands twelve hours or longer. A closed row
+is done rather than stale and wears no badge, and a row no read dated —
+the forge answering no `updated_at`, or the zero instant behind it —
+wears none either: the page states no age it has not read. The age a
+badge states is the last sweep's knowledge of activity measured against
+the page's clock — a row that received attention after the sweep still
+wears the sweep's reading, the stated cost of a view that costs no forge
+read (§forgejo/observability/the-dashboard-view, s-git/maitred#312). A
+row the engine writes itself wears no badge: every tick's state-block
+write moves a swept tracker's `updated_at` whatever the graph did, and
+§forgejo/reconciliation/the-tracker-block states what follows — a
+timestamp the engine moves itself is not something to pace a timer on.
+No field the row carries separates the engine's handwriting from a
+human's, and the drawing's stamp is no receipt for the write: it is the
+pass's one rendering instant, taken before the walk that lands the
+writes, so a badge measuring the row against it would say "active" about
+the one forest that has gone quiet whenever that walk ran long. So the
+tracker row of a forest the engine draws abstains. While such a forest's
+root is open it is that root row which tells the quiet, the engine
+writing no root bodies; once the root has closed and the work in flight
+is the tracker alone, no row of that forest wears a badge — the root is
+done rather than stale, and the tracker's time is the engine's own
+handwriting, so the page states no age rather than the false fresh one
+the every-tick write would paint. Where the engine draws nothing for a
+forest — no picture at all:
+a tracker in a repository no role admits, a graph the renderer refused, a
+forest the tick never reached — the tracker's own time is a human's, and
+the badge reads on. On a row still dimmed as uncommissioned the badge's
+colour goes with the row, the dim muting everything but the heading
+(§forgejo/decisions/commissioning, s-git/maitred#304): there the glyph
+and the age carry the reading, and it is the commissioned row that
+keeps the green text and the orange chip.
 
 **Drawing the picture.** The picture is not scraped out of any
 description and it is not composed per request: the engine draws it from

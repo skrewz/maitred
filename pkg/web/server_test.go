@@ -528,6 +528,15 @@ func TestServerStartStop(t *testing.T) {
 	}
 }
 
+// The paired forest's two issues each carry their own last activity in
+// this fixture, restated beside the test that reads them back so the
+// wire name the liveness badge stamps from is pinned at the seam
+// (§forgejo/observability/the-outcomes-view, s-git/maitred#312).
+var (
+	stubRootUpdatedAt    = time.Date(2026, 12, 8, 6, 0, 0, 0, time.UTC)
+	stubTrackerUpdatedAt = time.Date(2026, 12, 9, 6, 0, 0, 0, time.UTC)
+)
+
 // outcomesStubAPI is the outcomes-view fixture: the organisation holds a
 // work-item repository and an outcomes repository; the outcomes
 // repository holds a root paired with its tracker, a root whose
@@ -540,9 +549,11 @@ func outcomesStubAPI() *stubForgejoAPI {
 		LabelColours: map[string]string{"ideation": "#5319e7"},
 		Repository:   "o/out",
 		HTMLURL:      "https://forge.example.com/o/out/issues/51",
+		UpdatedAt:    stubRootUpdatedAt,
 	}
 	tracker := forgejo.Issue{
 		Number: 71, Title: "forest tracker", State: "open",
+		UpdatedAt:    stubTrackerUpdatedAt,
 		Labels:       []string{"outcome"},
 		LabelColours: map[string]string{"outcome": "#1d76db"},
 		Repository:   "o/out",
@@ -603,15 +614,17 @@ func outcomesStubAPI() *stubForgejoAPI {
 }
 
 // forestIssueJSON mirrors one issue row of a forest in the outcomes
-// view: number, title, state, HTML URL, and the repository the issue
-// lives in — stated per row, because a tracker may sit outside the
-// repository the forest grew in (§forgejo/observability/the-outcomes-view).
+// view: the fields the struct lists, the repository stated per row
+// because a tracker may sit outside the repository the forest grew in,
+// and the moment the forge last saw activity on that issue
+// (§forgejo/observability/the-outcomes-view).
 type forestIssueJSON struct {
-	Number     int    `json:"number"`
-	Repository string `json:"repository"`
-	Title      string `json:"title"`
-	State      string `json:"state"`
-	HTMLURL    string `json:"html_url"`
+	Number     int       `json:"number"`
+	Repository string    `json:"repository"`
+	Title      string    `json:"title"`
+	State      string    `json:"state"`
+	HTMLURL    string    `json:"html_url"`
+	UpdatedAt  time.Time `json:"updated_at"`
 }
 
 // forestJSON mirrors one forest of the outcomes view: the repository,
@@ -711,6 +724,15 @@ func TestForgejoOutcomesEndpoint(t *testing.T) {
 	}
 	if paired.Tracker.Number != 71 || paired.Tracker.Title != "forest tracker" || paired.Tracker.State != "open" || paired.Tracker.HTMLURL == "" {
 		t.Errorf("tracker = %+v, want outcome issue 71 with its fields", paired.Tracker)
+	}
+	// Each row states the moment the forge last saw activity on its own
+	// issue, under the wire name the outcomes page's liveness badge
+	// reads (§forgejo/observability/the-outcomes-view, s-git/maitred#312).
+	if !paired.Root.UpdatedAt.Equal(stubRootUpdatedAt) {
+		t.Errorf("root updated_at = %v, want the root's own last update %v", paired.Root.UpdatedAt, stubRootUpdatedAt)
+	}
+	if !paired.Tracker.UpdatedAt.Equal(stubTrackerUpdatedAt) {
+		t.Errorf("tracker updated_at = %v, want the tracker's own last update %v", paired.Tracker.UpdatedAt, stubTrackerUpdatedAt)
 	}
 	// The forest carries its picture: the Mermaid source the tick drew
 	// from the forest's graph — not the stale chart its tracker's

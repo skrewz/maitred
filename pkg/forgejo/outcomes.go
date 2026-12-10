@@ -26,8 +26,8 @@ func forestIsCurrent(f Forest) bool {
 }
 
 // ForestIssue is one issue of a forest, slimmed to the fields the view
-// shows: number, title, state, the repository the issue lives in, and
-// HTML URL. The repository is stated per row because a tracker may
+// shows — the struct below is that list, so adding a field to one adds
+// it to the other. The repository is stated per row because a tracker may
 // live outside the repository the forest grew in — cross-repository
 // blockers are a standing case of the blocks read
 // (§forgejo/client/operations) — so a cross-repo gate says where it
@@ -39,6 +39,13 @@ type ForestIssue struct {
 	Title      string `json:"title"`
 	State      string `json:"state"`
 	HTMLURL    string `json:"html_url"`
+	// UpdatedAt is the issue's last activity as the sweep's read carried
+	// it: the fact the outcomes page's liveness badge stamps from
+	// (§forgejo/observability/the-outcomes-view, s-git/maitred#312).
+	// It is the row's own time, not the sweep's — a row the forge
+	// answered with no time carries the zero instant, which the page
+	// renders as no badge rather than as infinite age.
+	UpdatedAt time.Time `json:"updated_at"`
 }
 
 // Forest is one forest of the view: the outcomes repository it grew in,
@@ -419,6 +426,7 @@ func forestIssue(i Issue, fallback string) ForestIssue {
 		Title:      i.Title,
 		State:      i.State,
 		HTMLURL:    i.HTMLURL,
+		UpdatedAt:  i.UpdatedAt,
 	}
 }
 

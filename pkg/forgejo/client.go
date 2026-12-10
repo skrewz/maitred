@@ -90,7 +90,14 @@ type Issue struct {
 	// (§forgejo/client/operations).
 	Body string
 	// UpdatedAt is the issue's last update time; it serves as the issue's
-	// activity revision for the watermark (§forgejo/client/operations).
+	// activity revision for the watermark (§forgejo/client/operations)
+	// and as the fact the outcomes view's liveness badge stamps from
+	// (§forgejo/observability/the-outcomes-view). Both seats must
+	// remember the caveat §forgejo/reconciliation/the-tracker-block
+	// states: on a forest's tracker the engine moves this instant itself
+	// with its state-block writes, so it is not something to pace a
+	// timer on — which is why the badge abstains on that row rather
+	// than measuring the engine's own handwriting as attention.
 	UpdatedAt time.Time
 	HTMLURL   string
 	// Repository is the "owner/repo" the issue belongs to. It is populated
