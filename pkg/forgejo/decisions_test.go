@@ -1710,8 +1710,8 @@ func TestDecide(t *testing.T) {
 			if tt.wantReason != "" && !strings.Contains(d.Reason, tt.wantReason) {
 				t.Errorf("reason %q names no %q", d.Reason, tt.wantReason)
 			}
-			if !reflect.DeepEqual(d.SyncSets, tt.wantSyncSets) {
-				t.Errorf("SyncSets = %v, want %v", d.SyncSets, tt.wantSyncSets)
+			if !reflect.DeepEqual(d.SyncSetEmissions, tt.wantSyncSets) {
+				t.Errorf("SyncSetEmissions = %v, want %v", d.SyncSetEmissions, tt.wantSyncSets)
 			}
 			if d.Reason == "" {
 				t.Error("Reason is empty; every decision carries a reason")
@@ -3052,8 +3052,8 @@ func TestDecide_SyncSetApprovalGroupingIssueGatesNothing(t *testing.T) {
 	if d.Action != ActionMergeOrWait {
 		t.Errorf("action = %q, want %q: a sync issue among the connected issues gates nothing (%s)", d.Action, ActionMergeOrWait, d.Reason)
 	}
-	if len(d.SyncSets) != 0 {
-		t.Errorf("sync sets = %+v, want no sync-set candidate from a grouping issue the delivery merely blocks", d.SyncSets)
+	if len(d.SyncSetEmissions) != 0 {
+		t.Errorf("sync sets = %+v, want no sync-set candidate from a grouping issue the delivery merely blocks", d.SyncSetEmissions)
 	}
 }
 

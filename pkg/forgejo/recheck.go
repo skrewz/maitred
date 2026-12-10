@@ -16,9 +16,10 @@ import (
 // is the cascade's legs that did not land, and the walk that assembled them is
 // bounded by maxCascadeWalkReads — but each re-checked object pays a full
 // re-fetch where the walk paid about one read to reach it, so the objects the
-// re-check may re-fetch are a quarter of that bound. The two together are what
-// one delivery pays for answering what it readied, and the pair is stated
-// beside the map (§forgejo/decisions/invalidation-map,
+// re-check may re-fetch are a quarter of that bound; this is that ratio's one
+// statement, and the map points here for it. The two together are what one
+// delivery pays for answering what it readied, and the pair stands beside the
+// map (§forgejo/decisions/invalidation-map,
 // §forgejo/decisions/unblock-cascade, §forgejo/webhook/the-re-check,
 // s-git/maitred#295, s-git/maitred#256). An object the budget cannot pay is
 // recorded as left to the sweep, which is what every other read this package
@@ -49,7 +50,7 @@ func readiedBy(ev Event, st State) ([]CascadeDispatch, []CascadeHoldOff) {
 		return nil, nil
 	}
 	inv, ok := eventInvalidations[ev.Type]
-	if !ok || len(inv.ready) == 0 || inv.over != overNewlyUnblocked {
+	if !ok || !inv.resolvesBesideItsObject() {
 		return nil, nil
 	}
 	return unblockCascade(st.CascadeRoot)
@@ -64,11 +65,8 @@ func readiedBy(ev Event, st State) ([]CascadeDispatch, []CascadeHoldOff) {
 // paid on demand.
 func (e *Engine) recheckReadied(cause Event, reached []Key) {
 	inv, ok := eventInvalidations[cause.Type]
-	if !ok || len(inv.ready) == 0 {
-		return // nothing readied, or no entry at all: the delivery decides its object alone
-	}
-	if inv.over != overNewlyUnblocked {
-		return // the entry names the delivered object, which the pipeline just decided
+	if !ok || !inv.resolvesBesideItsObject() {
+		return // the entry names the delivered object, names nothing, or has no entry at all
 	}
 	budget := maxRecheckObjects
 	for _, k := range reached {

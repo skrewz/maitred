@@ -206,9 +206,8 @@ func (e *Engine) HandleEvent(ev Event) {
 		// the walk over the graph the re-fetch read
 		// (§forgejo/decisions/sync-set, §forgejo/decisions/invalidation-map,
 		// s-git/maitred#256).
-		reached = append(reached, e.emitReadied(d.SyncSets, nil, key, ev.Sender)...)
 		emissions, holds := readiedBy(ev, st)
-		reached = append(reached, e.emitReadied(emissions, holds, key, ev.Sender)...)
+		reached = append(reached, e.emitReadied(append(d.SyncSetEmissions, emissions...), holds, key, ev.Sender)...)
 		// The drawing is the pipeline's own step, not a dispatch's errand: every
 		// forest the event touched — the object's own membership, and every forest
 		// whose `wrap-up` the cascade dispatched — is redrawn once that event has
@@ -293,7 +292,9 @@ func (e *Engine) decideUnderLock(key Key, ev Event, r roles, cause *Event) (Even
 }
 
 // emitReadied applies the emissions one delivery named for objects beside
-// its own: each dispatch goes through dispatchCascade (its own admission,
+// its own — a row's landing sets, which the state it was given already
+// carries, and the close entry's walk over the graph the re-fetch read:
+// each dispatch goes through dispatchCascade (its own admission,
 // re-check, and watermark), and each still-blocked tracker hold-off is
 // recorded in the decision log like any other decision — carrying the
 // tracker as the graph showed it and qualified by the roles of the

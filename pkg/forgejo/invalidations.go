@@ -10,9 +10,9 @@ package forgejo
 // have readied, beside the object it was delivered for. It is the general
 // shape of the question the unblock cascade asks for one event type
 // (§forgejo/decisions/unblock-cascade): a close enters here as any other
-// event does, over the issues it newly unblocks rather than over the object
-// that closed, and the walk is that entry resolved — the cascade keeps no
-// path beside the table (s-git/maitred#256).
+// event does, over the issues it newly unblocked rather than over the object
+// that closed, and the walk the event path pays is that entry resolved
+// (s-git/maitred#256).
 //
 // The event path consults it as a delivery ends, to ask what that delivery
 // could have left newly ready beside the object whose delivery arrived, and
@@ -124,6 +124,16 @@ const (
 	overNewlyUnblocked
 )
 
+// resolvesBesideItsObject reports whether an entry's actions are asked over
+// objects beside the one delivered, which is the one question both halves of
+// the map's consumer ask: the emissions the entry resolves to, and the
+// objects it leaves for the re-check. An entry naming no action reaches
+// nothing whatever its `over` says, since there is no question left to ask
+// (§forgejo/decisions/invalidation-map, s-git/maitred#256).
+func (inv invalidation) resolvesBesideItsObject() bool {
+	return len(inv.ready) > 0 && inv.over == overNewlyUnblocked
+}
+
 // What answering "what did this make ready" costs one delivery is stated
 // here, beside the table whose question it answers, because the only deep
 // read a delivery pays for asking it is the walk resolving an entry's
@@ -149,14 +159,13 @@ const (
 // collect — a partial graph presented as a complete one is the fail-open
 // form #180 exists to close — and every caller already resolves a failed
 // graph read as a hold-off the sweep backstops (§forgejo/webhook/re-fetch).
-// The objects that walk reaches are then re-fetched, each costing one more
-// read, and those are bounded by maxRecheckObjects — a quarter of this
-// bound, so the second pass costs a delivery no more than the walk beside
-// it is already held to (§forgejo/webhook/the-re-check). What neither bound
-// does is bound the queue: a burst of closes reaches the same objects from
-// several deliveries, and the watermark and the dispatch's dedup key are
-// what make that one dispatch per newly ready object rather than one per
-// delivery (s-git/maitred#256).
+// The objects that walk reaches are then re-fetched, and those are bounded by
+// maxRecheckObjects, whose relation to this bound is stated beside it
+// (§forgejo/webhook/the-re-check). What neither bound does is bound the
+// queue: a burst of closes reaches the same objects from several deliveries,
+// and the watermark and the dispatch's dedup key are what make that one
+// dispatch per newly ready object rather than one per delivery
+// (s-git/maitred#256).
 const maxCascadeWalkReads = 64
 
 // silentInputs completes the map by naming the inputs that move with no

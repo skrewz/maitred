@@ -420,10 +420,9 @@ type CascadeHoldOff struct {
 
 // Decision is the outcome of Decide: a dispatch (a named action for the
 // event's own object) or a hold-off, always with a human-readable reason,
-// plus the landing sets a row emitted beside its object. What a close
-// readies is no part of it: that is one entry of the invalidation map,
-// which the pipeline resolves over the graph the re-fetch read
-// (§forgejo/decisions/the-decision-function,
+// plus the landing sets a row emitted beside its object. What a close readies
+// is one entry of the invalidation map, which the pipeline resolves over the
+// graph the re-fetch read (§forgejo/decisions/the-decision-function,
 // §forgejo/decisions/invalidation-map, s-git/maitred#256).
 type Decision struct {
 	// Dispatched reports whether an action is dispatched for the
@@ -435,18 +434,15 @@ type Decision struct {
 	// Reason is a human-readable explanation of the decision; it is
 	// logged with every decision.
 	Reason string
-	// SyncSets lists the landing sets this decision emits for evaluation:
-	// grouping issues beside the object delivered, each decided through
-	// the set's own row (§forgejo/decisions/sync-set). The unblock
-	// cascade is not listed here — it is the map's close entry resolved
-	// by the pipeline, not an answer this function gives
-	// (§forgejo/decisions/invalidation-map, s-git/maitred#256).
-	SyncSets []CascadeDispatch
+	// SyncSetEmissions lists the landing sets this decision emits for
+	// evaluation: grouping issues beside the object delivered, each decided
+	// through the set's own row (§forgejo/decisions/sync-set).
+	SyncSetEmissions []CascadeDispatch
 	// Lenses lists the review fan-out's dispatches for the event's own
 	// object, in config order: one entry per lens whose approval is
 	// outstanding at the current head (§forgejo/decisions/review-lenses).
 	// Meaningful when Dispatched with Action == ActionReview; a
-	// multi-emission decision is the shape SyncSets already shows.
+	// multi-emission decision is the shape SyncSetEmissions already shows.
 	Lenses []LensDispatch
 	// StateGoverned marks a dispatch whose row reached its answer on the
 	// state, with no timestamp standing between the state and the
@@ -1885,7 +1881,7 @@ func syncMemberSetHoldOff(pr *PullRequest, s State) (Decision, bool) {
 		reason = fmt.Sprintf("PR %d stands at an approved review, but its connected issue %s carries both %s and %s%s", pr.Number, strings.Join(dualLabelled, ", "), LabelAgenticSyncMerge, LabelAgenticAutoMerge, dualOptInError)
 	}
 	d := holdOffUnsatisfiedInput(reason, "connected issues' sync sets")
-	d.SyncSets = emissions
+	d.SyncSetEmissions = emissions
 	return d, true
 }
 
