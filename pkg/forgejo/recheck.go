@@ -16,13 +16,35 @@ import (
 // is the cascade's legs that did not land, and the walk that assembled them is
 // bounded by maxCascadeWalkReads — but each re-checked object pays a full
 // re-fetch where the walk paid about one read to reach it, so the objects the
-// re-check may re-fetch are a quarter of that bound: a delivery's whole re-check
-// then costs it no more reads than the graph walk beside it is already bounded
-// to. An object the budget cannot pay is recorded as left to the sweep, which
-// is what every other read this package declines to buy resolves to
-// (§forgejo/decisions/unblock-cascade, §forgejo/webhook/the-re-check,
-// s-git/maitred#295).
+// re-check may re-fetch are a quarter of that bound. The two together are what
+// one delivery pays for answering what it readied, and the pair is stated
+// beside the map (§forgejo/decisions/invalidation-map,
+// §forgejo/decisions/unblock-cascade, §forgejo/webhook/the-re-check,
+// s-git/maitred#295, s-git/maitred#256). An object the budget cannot pay is
+// recorded as left to the sweep, which is what every other read this package
+// declines to buy resolves to.
 const maxRecheckObjects = maxCascadeWalkReads / 4
+
+// readiedBy answers what one delivery could have left newly ready beside
+// the object it was delivered for, which is the map's entry resolved over
+// the objects its `over` states: where the entry is stated over the issues a
+// close newly unblocked, that resolution is the unblock cascade's walk over
+// the graph the re-fetch read, and its emissions and hold-offs are this
+// delivery's answer. Every other entry — one stated over the delivered
+// object, one naming no action, and one the map never states — reaches
+// nothing, so the delivery decides its object alone and the graph in hand is
+// never walked (§forgejo/decisions/invalidation-map,
+// §forgejo/decisions/unblock-cascade, s-git/maitred#256). It is the half of
+// the map's consumer that names objects rather than deciding them; what the
+// emissions cost one delivery is stated beside the table
+// (§forgejo/decisions/invalidation-map).
+func readiedBy(ev Event, st State) ([]CascadeDispatch, []CascadeHoldOff) {
+	inv, ok := eventInvalidations[ev.Type]
+	if !ok || len(inv.ready) == 0 || inv.over != overNewlyUnblocked {
+		return nil, nil
+	}
+	return unblockCascade(st.CascadeRoot)
+}
 
 // recheckReadied re-checks the objects a delivery's entry named, each under its
 // own key's lock. It runs once the delivered key's lock is released, so a

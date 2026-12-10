@@ -199,7 +199,16 @@ func (e *Engine) HandleEvent(ev Event) {
 			return
 		}
 		decided = ev
-		reached = e.emitCascade(d, key, ev.Sender)
+		// The objects beside its own that this delivery readied are named in two
+		// places and applied by one step: the landing sets the row emitted over
+		// the state it was given, and — where the map's entry for the event the
+		// re-fetch settled on is stated over the issues a close newly unblocked —
+		// the walk over the graph the re-fetch read
+		// (§forgejo/decisions/sync-set, §forgejo/decisions/invalidation-map,
+		// s-git/maitred#256).
+		reached = append(reached, e.emitReadied(d.SyncSets, nil, key, ev.Sender)...)
+		emissions, holds := readiedBy(ev, st)
+		reached = append(reached, e.emitReadied(emissions, holds, key, ev.Sender)...)
 		// The drawing is the pipeline's own step, not a dispatch's errand: every
 		// forest the event touched — the object's own membership, and every forest
 		// whose `wrap-up` the cascade dispatched — is redrawn once that event has
@@ -209,7 +218,7 @@ func (e *Engine) HandleEvent(ev Event) {
 		// repository this drawing is admitted through is the event's own: the role
 		// test at this function's head is what granted it
 		// (§forgejo/webhook/repository-roles).
-		e.redrawForestsOnEvent(ev, st, d, ev.Repo)
+		e.redrawForestsOnEvent(ev, st, emissions, ev.Repo)
 	})
 	// What the delivery readied beside its own object is decided here, once
 	// this key's lock is released, under each reached key's own lock
@@ -283,13 +292,13 @@ func (e *Engine) decideUnderLock(key Key, ev Event, r roles, cause *Event) (Even
 	return ev, st, d, true
 }
 
-// emitCascade applies the unblock cascade's emissions: each dispatch
-// goes through dispatchCascade (its own admission, re-check, and
-// watermark), and each still-blocked tracker hold-off is recorded in
-// the decision log like any other decision — carrying the tracker as
-// the graph showed it and qualified by the roles of the repository
-// holding its key, so it never promises an action those roles exclude
-// (§forgejo/decisions/unblock-cascade, §forgejo/observability/the-decision-log,
+// emitReadied applies the emissions one delivery named for objects beside
+// its own: each dispatch goes through dispatchCascade (its own admission,
+// re-check, and watermark), and each still-blocked tracker hold-off is
+// recorded in the decision log like any other decision — carrying the
+// tracker as the graph showed it and qualified by the roles of the
+// repository holding its key, so it never promises an action those roles
+// exclude (§forgejo/decisions/unblock-cascade, §forgejo/observability/the-decision-log,
 // §forgejo/webhook/repository-roles). It reports the objects whose row its
 // emission left for the re-check: an emission that landed has already decided
 // the object the entry named, and one that held off handed the question on —
@@ -299,9 +308,9 @@ func (e *Engine) decideUnderLock(key Key, ev Event, r roles, cause *Event) (Even
 // set is not among them: its candidate's leg re-decides the grouping issue
 // through the set's own row, and the whole-set read that row pays is bounded by
 // the walk's own necessary condition (§forgejo/decisions/sync-set).
-func (e *Engine) emitCascade(d Decision, rootKey Key, sender string) []Key {
+func (e *Engine) emitReadied(emissions []CascadeDispatch, holds []CascadeHoldOff, rootKey Key, sender string) []Key {
 	var reached []Key
-	for _, cd := range d.Cascade {
+	for _, cd := range emissions {
 		ok, err := e.dispatchCascade(cd, sender)
 		if err != nil {
 			e.log.Error("cascade dispatch failed", "key", rootKey.String(), "cascade", cd.Key.String(), "error", err)
@@ -315,7 +324,7 @@ func (e *Engine) emitCascade(d Decision, rootKey Key, sender string) []Key {
 			reached = append(reached, cd.Key)
 		}
 	}
-	for _, ch := range d.CascadeHoldOffs {
+	for _, ch := range holds {
 		cev := Event{Type: EventIssueOpened, Repo: ch.Key.Repo, Kind: ch.Key.Kind, Number: ch.Key.Number, Sender: sender}
 		e.recordDecision(ch.Key, cev, State{Issue: ch.Issue}, holdOff(e.cascadeHoldOffReason(ch)))
 	}
@@ -353,16 +362,19 @@ func (e *Engine) handleCascadeOnlyClose(ev Event) {
 		e.recordDecision(key, ev, State{}, holdOffOutOfRemit(ev.Repo))
 		return
 	}
-	// Inert, but in the graph: the hold-off names the cascade it woke.
+	// Inert, but in the graph: the hold-off names the cascade it woke. The
+	// close's entry is what says the walk runs at all, exactly as on the
+	// path a role-holding repository takes; only the graph in hand differs,
+	// since this close bought no re-fetch of its own
+	// (§forgejo/decisions/invalidation-map, s-git/maitred#256).
 	e.recordDecision(key, ev, State{}, holdOffOutOfRemitWakesCascade(ev.Repo, ev.Number))
-	var d Decision
-	d.Cascade, d.CascadeHoldOffs = unblockCascade(root)
-	reached := e.emitCascade(d, key, ev.Sender)
+	emissions, holds := readiedBy(ev, State{CascadeRoot: root})
+	reached := e.emitReadied(emissions, holds, key, ev.Sender)
 	// This drawing is admitted through no repository: this path runs because the
 	// one the close arrived in holds no maitred role, so every repository the
 	// forests it reached stand in is judged by the roles in its own right
 	// (§forgejo/webhook/repository-roles).
-	e.redrawForestsOnEvent(ev, State{}, d, "")
+	e.redrawForestsOnEvent(ev, State{}, emissions, "")
 	// The close woke the graph, so the objects it newly unblocked are decided
 	// here too — each judged by the roles of its own repository, this one
 	// holding none (§forgejo/webhook/the-re-check).
@@ -1274,36 +1286,13 @@ func prAutoClosesIssue(body, prRepo, issueRepo string, issueNumber int) bool {
 	return false
 }
 
-// maxCascadeWalkReads bounds the graph reads one event's cascade walk
-// may make — graph reads, not HTTP requests: each read paginates, and
-// the page count is the client's listing cost, not this walk's
-// (§forgejo/client/operations). The walk pays one IssueBlocks read for
-// each closed node it visits and one IssueDependencies read for each open
-// row it reaches, each charged once per issue however many edges reach
-// it, so an honest graph reached from one close costs about the size of
-// its forest — the forests the engine serves run to tens of issues, and
-// sixty-four reads is an order of magnitude above that. The bound exists
-// for the graph that is not honest: wide or deep enough that the walk,
-// bounded only by its visited set, would keep the delivery reading the
-// forge for ever (§forgejo/decisions/unblock-cascade,
-// s-git/maitred#246).
-//
-// It is charged beside the read it buys, like the cap on resolved closing
-// references beside the fan-out it bounds, so a node the visited set
-// prunes and a repeated open row spend nothing. A walk that reaches the
-// bound fails the read rather than answering with the rows it happened
-// to collect — a partial graph presented as a complete one is the
-// fail-open form #180 exists to close — and every caller already
-// resolves a failed graph read as a hold-off the sweep backstops
-// (§forgejo/webhook/re-fetch).
-const maxCascadeWalkReads = 64
-
 // maxEventWalkReads bounds one delivery's warning walks: the member
 // reads they pay, across every forest the drawing step reaches, draw
-// down this one budget — the same shape as maxCascadeWalkReads bounds
-// the cascade's graph walk. The walk is the fan-out that scales with
-// the graph rather than with the event — members come from blocking
-// edges, ordinary issue data any contributor can draw — so every
+// down this one budget — the same shape as maxCascadeWalkReads, the
+// graph-read bound stated beside the invalidation map, puts on the walk
+// that answers what a delivery readied. The walk is the fan-out that
+// scales with the graph rather than with the event — members come from
+// blocking edges, ordinary issue data any contributor can draw — so every
 // other deep read this step pays is already priced and the walk is
 // now the last of them. A spent budget is one more walk that cannot
 // be established: the row keeps the tick's record and the sweep is the

@@ -1652,13 +1652,15 @@ func TestRedrawNamesTheCascadeReadItCouldNotMake(t *testing.T) {
 	secondForestWire(api) // root 8 gates tracker 9, both in the outcomes repository
 	wrapUpWire(api)       // tracker 2 is gated by root 1
 	api.issueDepsErrOn = map[int]error{9: errors.New("the tracker's rows unread")}
-	d := Decision{Cascade: []CascadeDispatch{
+	// The `wrap-up` emissions the map's close row resolves over the graph
+	// this close newly unblocked (§forgejo/decisions/invalidation-map).
+	emissions := []CascadeDispatch{
 		{Key: Key{Repo: "o/out", Kind: KindIssue, Number: 9}, Action: ActionWrapUp},
 		{Key: Key{Repo: "o/out", Kind: KindIssue, Number: 2}, Action: ActionWrapUp},
 		{Key: Key{Repo: "o/off", Kind: KindIssue, Number: 13}, Action: ActionWrapUp},
-	}}
+	}
 
-	roots := eng.cascadeRoots(d, "o/out", nil)
+	roots := eng.cascadeRoots(emissions, "o/out", nil)
 
 	if len(roots) != 1 || roots[0].Number != 1 {
 		t.Errorf("the cascade named %v, want root 1 alone: one tracker's unread rows cost that forest alone, and no role-less repository names a root", roots)
@@ -1682,11 +1684,11 @@ func TestRedrawNamesTheCascadeReadItCouldNotMake(t *testing.T) {
 func TestRedrawNamesTheCascadeScopeItCouldNotAsk(t *testing.T) {
 	eng, api, log := chartForestEngine(t, chartFenced())
 	api.listReposErr = errors.New("the org listing failed")
-	d := Decision{Cascade: []CascadeDispatch{
+	emissions := []CascadeDispatch{
 		{Key: Key{Repo: "o/off", Kind: KindIssue, Number: 13}, Action: ActionWrapUp},
-	}}
+	}
 
-	if roots := eng.cascadeRoots(d, "", nil); len(roots) != 0 {
+	if roots := eng.cascadeRoots(emissions, "", nil); len(roots) != 0 {
 		t.Errorf("the cascade named %v, want nothing while the scope is unknown", roots)
 	}
 	if n := api.callCount("IssueDependencies:off/13"); n != 0 {

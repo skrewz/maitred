@@ -324,14 +324,13 @@ func TestActionNames(t *testing.T) {
 // a function of its own.
 func TestDecide(t *testing.T) {
 	tests := []struct {
-		name        string
-		event       Event
-		state       State
-		watermark   *Watermark
-		wantAction  Action
-		wantReason  string
-		wantCascade []CascadeDispatch
-		wantHolds   []CascadeHoldOff
+		name         string
+		event        Event
+		state        State
+		watermark    *Watermark
+		wantAction   Action
+		wantReason   string
+		wantSyncSets []CascadeDispatch
 	}{
 		{
 			name:       "issue opened dispatches implement",
@@ -546,27 +545,14 @@ func TestDecide(t *testing.T) {
 			wantAction: ActionReassess,
 		},
 		{
-			name:        "issue closed runs the unblock cascade",
-			event:       issueEvent(EventIssueClosed),
-			state:       State{ReviewLenses: testLenses, Issue: closedIssue(), CascadeRoot: cascadeFixture()},
-			wantCascade: []CascadeDispatch{{Key: Key{Repo: "o/r", Kind: KindIssue, Number: 2}, Action: ActionImplement}},
-		},
-		{
-			name:        "issue closed newly unblocks an outcome tracker: the cascade emits wrap-up, never implement",
-			event:       issueEvent(EventIssueClosed),
-			state:       State{ReviewLenses: testLenses, Issue: closedIssue(), CascadeRoot: trackerCascadeFixture(false)},
-			wantCascade: []CascadeDispatch{{Key: Key{Repo: "o/r", Kind: KindIssue, Number: 2}, Action: ActionWrapUp}},
-		},
-		{
-			name:  "issue closed but open on re-fetch holds off without cascade",
+			name:  "issue closed holds off; what it readied is the map's entry, not a cascade this answer carries",
 			event: issueEvent(EventIssueClosed),
-			state: State{ReviewLenses: testLenses, Issue: openIssue(), CascadeRoot: cascadeFixture()},
+			state: State{ReviewLenses: testLenses, Issue: closedIssue(), CascadeRoot: cascadeFixture()},
 		},
 		{
-			name:      "issue closed leaves an outcome tracker blocked: the cascade records a hold-off naming the blockers",
-			event:     issueEvent(EventIssueClosed),
-			state:     State{ReviewLenses: testLenses, Issue: closedIssue(), CascadeRoot: trackerCascadeFixture(true)},
-			wantHolds: []CascadeHoldOff{{Key: Key{Repo: "o/r", Kind: KindIssue, Number: 2}, Issue: &Issue{Number: 2, State: "open", Repository: "o/r", Labels: []string{LabelOutcome}}, Reason: "issue 2 is an open outcome tracker still blocked by o/r#3; wrap-up held off"}},
+			name:  "issue closed but open on re-fetch holds off",
+			event: issueEvent(EventIssueClosed),
+			state: State{ReviewLenses: testLenses, Issue: openIssue()},
 		},
 		{
 			name:       "PR opened dispatches review",
@@ -1020,7 +1006,7 @@ func TestDecide(t *testing.T) {
 				Reviews:         []Review{review("APPROVED", "carol", testTime)},
 				ConnectedIssues: []ConnectedIssue{syncMemberConnected(7, 11)},
 			},
-			wantCascade: []CascadeDispatch{{Key: Key{Repo: "o/r", Kind: KindIssue, Number: 11}, Action: ActionSync}},
+			wantSyncSets: []CascadeDispatch{{Key: Key{Repo: "o/r", Kind: KindIssue, Number: 11}, Action: ActionSync}},
 		},
 		{
 			name:  "reconcile PR approved at head on a sync-set member holds off and emits its sync set",
@@ -1031,7 +1017,7 @@ func TestDecide(t *testing.T) {
 				Reviews:         []Review{review("APPROVED", "carol", testTime)},
 				ConnectedIssues: []ConnectedIssue{syncMemberConnected(7, 11)},
 			},
-			wantCascade: []CascadeDispatch{{Key: Key{Repo: "o/r", Kind: KindIssue, Number: 11}, Action: ActionSync}},
+			wantSyncSets: []CascadeDispatch{{Key: Key{Repo: "o/r", Kind: KindIssue, Number: 11}, Action: ActionSync}},
 		},
 		{
 			name:  "PR review changes-requested on a sync-set member still dispatches fix-feedback",
@@ -1162,15 +1148,14 @@ func TestDecide(t *testing.T) {
 			state: State{ReviewLenses: testLenses, Issue: syncIssueFixture(7)},
 		},
 		{
-			name:        "PR merged runs the unblock cascade",
-			event:       prEvent(EventPRMerged, "alice"),
-			state:       State{ReviewLenses: testLenses, PR: mergedPR("abc"), CascadeRoot: cascadeFixture()},
-			wantCascade: []CascadeDispatch{{Key: Key{Repo: "o/r", Kind: KindIssue, Number: 2}, Action: ActionImplement}},
+			name:  "PR merged holds off; the cascade for the issue it auto-closed is the map's close entry",
+			event: prEvent(EventPRMerged, "alice"),
+			state: State{ReviewLenses: testLenses, PR: mergedPR("abc"), CascadeRoot: cascadeFixture()},
 		},
 		{
-			name:  "PR merged but not merged on re-fetch holds off without cascade",
+			name:  "PR merged but not merged on re-fetch holds off",
 			event: prEvent(EventPRMerged, "alice"),
-			state: State{ReviewLenses: testLenses, PR: openPR("abc"), CascadeRoot: cascadeFixture()},
+			state: State{ReviewLenses: testLenses, PR: openPR("abc")},
 		},
 		{
 			name:  "PR closed without merging holds off",
@@ -1725,11 +1710,8 @@ func TestDecide(t *testing.T) {
 			if tt.wantReason != "" && !strings.Contains(d.Reason, tt.wantReason) {
 				t.Errorf("reason %q names no %q", d.Reason, tt.wantReason)
 			}
-			if !reflect.DeepEqual(d.Cascade, tt.wantCascade) {
-				t.Errorf("Cascade = %v, want %v", d.Cascade, tt.wantCascade)
-			}
-			if !reflect.DeepEqual(d.CascadeHoldOffs, tt.wantHolds) {
-				t.Errorf("CascadeHoldOffs = %v, want %v", d.CascadeHoldOffs, tt.wantHolds)
+			if !reflect.DeepEqual(d.SyncSets, tt.wantSyncSets) {
+				t.Errorf("SyncSets = %v, want %v", d.SyncSets, tt.wantSyncSets)
 			}
 			if d.Reason == "" {
 				t.Error("Reason is empty; every decision carries a reason")
@@ -2166,26 +2148,6 @@ func mergedPR(sha string) *PullRequest {
 	pr.State = "closed"
 	pr.Merged = true
 	return pr
-}
-
-// trackerCascadeFixture is the tracker graph of the cascade's wrap-up
-// rows: the closed issue 1 blocks the open outcome tracker 2, whose
-// blockers are issue 1 (closed) and — when stillBlocked — issue 3
-// (open) (§forgejo/decisions/unblock-cascade).
-func trackerCascadeFixture(stillBlocked bool) *IssueNode {
-	blockers := []IssueNode{{Issue: Issue{Number: 1, State: "closed", Repository: "o/r"}}}
-	if stillBlocked {
-		blockers = append(blockers, IssueNode{Issue: Issue{Number: 3, State: "open", Repository: "o/r"}})
-	}
-	return &IssueNode{
-		Issue: Issue{Number: 1, State: "closed", Repository: "o/r"},
-		Blocks: []IssueNode{
-			{
-				Issue:    Issue{Number: 2, State: "open", Repository: "o/r", Labels: []string{LabelOutcome}},
-				Blockers: blockers,
-			},
-		},
-	}
 }
 
 // cascadeFixture is a small blocker graph: the closed issue 1 blocks the
@@ -2671,11 +2633,11 @@ func TestDecide_DecomposerAuthoredMemberIsAnOrdinaryWorkItem(t *testing.T) {
 	}
 }
 
-// TestDecide_CascadeUnblocksDecomposerAuthoredMember pins that
-// seeding, not authorship, gates a member: the ideation ticket closing
-// unblocks the member the decomposer authored exactly as before
+// TestReadiedBy_CascadeUnblocksDecomposerAuthoredMember pins that seeding,
+// not authorship, gates a member: the ideation ticket closing unblocks the
+// member the decomposer authored exactly as before
 // (§forgejo/decisions/transition-table, §forgejo/decisions/unblock-cascade).
-func TestDecide_CascadeUnblocksDecomposerAuthoredMember(t *testing.T) {
+func TestReadiedBy_CascadeUnblocksDecomposerAuthoredMember(t *testing.T) {
 	root := &IssueNode{
 		Issue: Issue{Number: 3, State: "closed", Repository: "o/r"},
 		Blocks: []IssueNode{
@@ -2685,10 +2647,10 @@ func TestDecide_CascadeUnblocksDecomposerAuthoredMember(t *testing.T) {
 			},
 		},
 	}
-	d := Decide(issueEvent(EventIssueClosed), State{ReviewLenses: testLenses, Issue: closedIssue(), CascadeRoot: root}, nil)
+	emissions, _ := readiedBy(issueEvent(EventIssueClosed), State{CascadeRoot: root})
 	want := []CascadeDispatch{{Key: Key{Repo: "o/r", Kind: KindIssue, Number: 7}, Action: ActionImplement}}
-	if !reflect.DeepEqual(d.Cascade, want) {
-		t.Errorf("cascade = %v, want %v (the cascade is not narrowed by authorship)", d.Cascade, want)
+	if !reflect.DeepEqual(emissions, want) {
+		t.Errorf("emissions = %v, want %v (the cascade is not narrowed by authorship)", emissions, want)
 	}
 }
 
@@ -3090,8 +3052,8 @@ func TestDecide_SyncSetApprovalGroupingIssueGatesNothing(t *testing.T) {
 	if d.Action != ActionMergeOrWait {
 		t.Errorf("action = %q, want %q: a sync issue among the connected issues gates nothing (%s)", d.Action, ActionMergeOrWait, d.Reason)
 	}
-	if len(d.Cascade) != 0 {
-		t.Errorf("cascade = %+v, want no sync-set candidate from a grouping issue the delivery merely blocks", d.Cascade)
+	if len(d.SyncSets) != 0 {
+		t.Errorf("sync sets = %+v, want no sync-set candidate from a grouping issue the delivery merely blocks", d.SyncSets)
 	}
 }
 
