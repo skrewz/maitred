@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strconv"
 	"strings"
 	"testing"
@@ -369,4 +370,83 @@ func TestRecheck_AMergedDeliveryReachesThroughTheRefinedEvent(t *testing.T) {
 	if !strings.Contains(tasks[0].Prompt, "action="+string(ActionDecompose)) {
 		t.Errorf("prompt = %q, want decompose for the newly unblocked root", tasks[0].Prompt)
 	}
+}
+
+// TestReadiedBy_TheMapDecidesWhetherTheWalkRuns pins that the cascade's walk is
+// the close entry's `over` resolved rather than a path the close rows walk
+// beside the map: where the entry is stated over the issues a close newly
+// unblocked, its emissions and hold-offs are the delivery's answer, and where
+// the entry is stated over the delivered object, names nothing, or stands no at
+// all, the graph in hand is never walked — the map is what decides whether the
+// walk runs at all (§forgejo/decisions/invalidation-map,
+// §forgejo/decisions/unblock-cascade, s-git/maitred#256).
+func TestReadiedBy_TheMapDecidesWhetherTheWalkRuns(t *testing.T) {
+	// Issue 7 closed, gating a work item 10 it leaves free to move and a
+	// tracker 11 an open sibling still holds: one emission and one still-
+	// blocked hold-off, whichever delivery asks the graph of them.
+	root := &IssueNode{
+		Issue: Issue{Number: 7, State: "closed", Repository: "o/r"},
+		Blocks: []IssueNode{
+			{
+				Issue:    Issue{Number: 10, State: "open", Repository: "o/r"},
+				Blockers: []IssueNode{{Issue: Issue{Number: 7, State: "closed", Repository: "o/r"}}},
+			},
+			{
+				Issue: Issue{Number: 11, State: "open", Repository: "o/r", Labels: []string{LabelOutcome}},
+				Blockers: []IssueNode{
+					{Issue: Issue{Number: 7, State: "closed", Repository: "o/r"}},
+					{Issue: Issue{Number: 8, State: "open", Repository: "o/r"}},
+				},
+			},
+		},
+	}
+	st := State{CascadeRoot: root}
+	want := []CascadeDispatch{{Key: Key{Repo: "o/r", Kind: KindIssue, Number: 10}, Action: ActionImplement}}
+
+	t.Run("the close's entry walks the graph", func(t *testing.T) {
+		emissions, holds := readiedBy(Event{Type: EventIssueClosed, Repo: "o/r", Kind: KindIssue, Number: 7}, st)
+		if !reflect.DeepEqual(emissions, want) {
+			t.Errorf("emissions = %v, want %v", emissions, want)
+		}
+		if len(holds) != 1 || holds[0].Key.Number != 11 {
+			t.Errorf("holds = %+v, want the tracker the walk left still blocked", holds)
+		}
+	})
+
+	// A merged pull request's entry is stated over the same objects, and the
+	// connected issue the merge auto-closed is the root it walks from
+	// (§forgejo/webhook/re-fetch, §forgejo/decisions/unblock-cascade).
+	t.Run("the merge's entry walks the same graph", func(t *testing.T) {
+		emissions, _ := readiedBy(Event{Type: EventPRMerged, Repo: "o/r", Kind: KindPR, Number: 9}, st)
+		if !reflect.DeepEqual(emissions, want) {
+			t.Errorf("emissions = %v, want %v", emissions, want)
+		}
+	})
+
+	for _, tt := range []struct {
+		name string
+		typ  EventType
+	}{
+		{"an entry stated over the delivered object", EventIssueCommented},
+		{"an entry naming nothing", EventPRClosed},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			ev := Event{Type: tt.typ, Repo: "o/r", Kind: KindIssue, Number: 7}
+			emissions, holds := readiedBy(ev, st)
+			if emissions != nil || holds != nil {
+				t.Errorf("readiedBy(%v) = %v, %+v, want nothing: the entry does not reach beside its object", tt.typ, emissions, holds)
+			}
+		})
+	}
+
+	// The entry's `over` says the walk runs; the graph in hand is what says it
+	// can. A close the re-fetch disproved left no root, and with none the entry
+	// resolves to nothing rather than to a graph the delivery never read
+	// (§forgejo/webhook/re-fetch).
+	t.Run("an entry whose graph the delivery does not hold", func(t *testing.T) {
+		emissions, holds := readiedBy(Event{Type: EventIssueClosed, Repo: "o/r", Kind: KindIssue, Number: 7}, State{Issue: openIssue()})
+		if emissions != nil || holds != nil {
+			t.Errorf("readiedBy with no graph in hand = %v, %+v, want nothing", emissions, holds)
+		}
+	})
 }

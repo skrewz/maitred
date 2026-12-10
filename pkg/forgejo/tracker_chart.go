@@ -146,7 +146,7 @@ func trackerRef(forest Forest) string {
 // here would give `remitAdmits`' equality clause a premise the pass never
 // established, and a forest standing wholly outside the remit would be written
 // to from outside it (§forgejo/webhook/repository-roles).
-func (e *Engine) redrawForestsOnEvent(ev Event, st State, d Decision, admitted string) {
+func (e *Engine) redrawForestsOnEvent(ev Event, st State, emissions []CascadeDispatch, admitted string) {
 	// One clock read for an event's drawings, as one stands for a tick's, so
 	// every forest an event draws states the same instant in both sinks
 	// (§forgejo/config/tracker-chart).
@@ -159,7 +159,7 @@ func (e *Engine) redrawForestsOnEvent(ev Event, st State, d Decision, admitted s
 	if ev.Kind == KindIssue && ev.Type != EventReconcile {
 		roots = e.forestRoots(ev, st)
 	}
-	roots = append(roots, e.cascadeRoots(d, admitted, roots)...)
+	roots = append(roots, e.cascadeRoots(emissions, admitted, roots)...)
 	for i := range roots {
 		e.redrawForest(&roots[i], admitted, at, &budget)
 	}
@@ -182,9 +182,9 @@ func (e *Engine) redrawForestsOnEvent(ev Event, st State, d Decision, admitted s
 // role names, costs this step a comparison rather than a read
 // (§forgejo/webhook/repository-roles). admitted is the repository
 // redrawForestsOnEvent describes.
-func (e *Engine) cascadeRoots(d Decision, admitted string, drawn []Issue) []Issue {
+func (e *Engine) cascadeRoots(emissions []CascadeDispatch, admitted string, drawn []Issue) []Issue {
 	roots := []Issue{}
-	for _, cd := range d.Cascade {
+	for _, cd := range emissions {
 		if cd.Action != ActionWrapUp || cd.Key.Kind != KindIssue {
 			continue // only a tracker's wrap-up says a forest's picture just moved
 		}

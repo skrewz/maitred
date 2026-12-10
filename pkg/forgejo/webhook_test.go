@@ -7031,3 +7031,148 @@ func decisionReason(eng *Engine, k Key) string {
 	}
 	return ""
 }
+
+// TestHandler_BurstOfClosesDispatchesOncePerReadyObject: a burst is a storm of
+// closes. Five members of one forest closing at once is five deliveries whose
+// reached sets overlap heavily — each of them reads the same graph and names the
+// same newly ready member — and the overlap is absorbed by the watermark and the
+// dispatch's dedup key, which is why nothing about the queue's configuration
+// gained a bound (§forgejo/decisions/unblock-cascade,
+// §forgejo/webhook/the-pipeline, s-git/maitred#256).
+func TestHandler_BurstOfClosesDispatchesOncePerReadyObject(t *testing.T) {
+	eng, api, q, _ := newTestEngine(t)
+	h := NewHandler(eng, "s3cret", nil)
+	// The member five siblings gate, and the five siblings as the forge
+	// shows them once the burst has landed: every delivery that arrives sees
+	// all five closed, which is what makes this a burst and not a sequence.
+	member := testIssue(20, "open")
+	api.issues[20] = member
+	var gates []Issue
+	for n := 7; n < 7+5; n++ {
+		gate := testIssue(n, "closed")
+		api.issues[n] = gate
+		api.blocks[n] = []Issue{*member}
+		gates = append(gates, *gate)
+	}
+	api.deps[20] = gates
+
+	for n := 7; n < 7+5; n++ {
+		if rec := serve(t, h, signedRequest(t, "s3cret", "issues", "closed", issuePayload("o/r", n, "closed"))); rec.Code != 204 {
+			t.Fatalf("close of %d: status = %d, want 204", n, rec.Code)
+		}
+	}
+
+	tasks := q.all()
+	if len(tasks) != 1 {
+		t.Fatalf("got %d tasks from five overlapping closes, want the member dispatched once: %+v", len(tasks), tasks)
+	}
+	// The key that absorbs the overlap: the dispatch identity of the object
+	// the burst readied, so a queue with de-duplication squelches the four
+	// deliveries that asked the same question second
+	// (§forgejo/webhook/the-pipeline).
+	if !strings.HasPrefix(tasks[0].DedupKey, "forgejoeng-o/r-issue-20-implement-") {
+		t.Errorf("dedup key = %q, want the identity of issue 20's implement", tasks[0].DedupKey)
+	}
+	// Each of the five walks did reach the member — the overlap is absorbed
+	// after the asking, not by reading less graph: every delivery named the
+	// same object, and four of them were told it was already dispatched.
+	if n := api.callCount("GetIssue:r/20"); n < 5 {
+		t.Errorf("the member was read %d times, want every delivery to have reached it", n)
+	}
+	row := decisionFor(t, eng, Key{Repo: "o/r", Kind: KindIssue, Number: 20})
+	if row.Dispatched {
+		t.Errorf("the member's last row dispatched %+v, want the overlap spaced", row)
+	}
+	if want := "the re-fire is bounded"; !strings.Contains(row.Reason, want) {
+		t.Errorf("reason = %q, want it to name %q", row.Reason, want)
+	}
+}
+
+// TestHandler_ClosePastTheGraphBudgetFailsTheRead: the bound the map states
+// beside the table is one delivery's, and a close whose graph is deeper than
+// the bound fails the read rather than cascading the part of it the walk
+// reached. The delivery holds off naming the failure and the sweep is what
+// asks again — the ceiling the map states is what a burst is affordable
+// under, because one delivery's reach is priced rather than unbounded
+// (§forgejo/decisions/unblock-cascade, §forgejo/decisions/invalidation-map,
+// s-git/maitred#246, s-git/maitred#256).
+func TestHandler_ClosePastTheGraphBudgetFailsTheRead(t *testing.T) {
+	eng, api, q, _ := newTestEngine(t)
+	h := NewHandler(eng, "s3cret", nil)
+	// A chain of closed issues longer than the bound: the graph is wider than
+	// one delivery may read, and no part of it may be passed off as whole.
+	for i := 1; i <= maxCascadeWalkReads; i++ {
+		api.issues[i] = testIssue(i, "closed")
+		api.blocks[i] = []Issue{*testIssue(i+1, "closed")}
+	}
+
+	if rec := serve(t, h, signedRequest(t, "s3cret", "issues", "closed", issuePayload("o/r", 1, "closed"))); rec.Code != 204 {
+		t.Fatalf("status = %d, want 204", rec.Code)
+	}
+	if tasks := q.all(); len(tasks) != 0 {
+		t.Fatalf("got %d tasks from a walk that could not be paid for, want none: %+v", len(tasks), tasks)
+	}
+	row := decisionFor(t, eng, Key{Repo: "o/r", Kind: KindIssue, Number: 1})
+	if row.Dispatched {
+		t.Errorf("the close dispatched %+v, want a hold-off naming the failed read", row)
+	}
+	for _, want := range []string{"could not be proven", errCascadeWalkBudget.Error(), "reconciliation sweep"} {
+		if !strings.Contains(row.Reason, want) {
+			t.Errorf("reason = %q, want it to name %q", row.Reason, want)
+		}
+	}
+	if n := api.callCount("IssueBlocks:"); n != maxCascadeWalkReads {
+		t.Errorf("%d graph read(s), want the walk to stop at its bound of %d", n, maxCascadeWalkReads)
+	}
+}
+
+// TestHandler_IssueClosed_ReFetchDisprovesItReachesNothing: the close's entry
+// is resolved over the graph the delivery has in hand, and the re-fetch hands
+// one over only of an issue it says closed. A stale or replayed close whose
+// re-fetch reads the issue open therefore decides its object alone — no walk,
+// no dispatch, and no row written about an issue it never reached. The state
+// winning over the delivery is stated where the graph is bought rather than
+// left to what the walk happens to find
+// (§forgejo/decisions/the-decision-function,
+// §forgejo/decisions/unblock-cascade, §forgejo/webhook/re-fetch,
+// s-git/maitred#256).
+func TestHandler_IssueClosed_ReFetchDisprovesItReachesNothing(t *testing.T) {
+	eng, api, q, _ := newTestEngine(t)
+	h := NewHandler(eng, "s3cret", nil)
+	// The delivery says issue 7 closed; the forge says it is open again. The
+	// graph is whole and says issue 20 is newly ready — issue 9 is closed and
+	// is 20's only blocker — so a walk run on a close the state disproves would
+	// cascade through 9 and dispatch 20's `implement`.
+	api.issues[7] = testIssue(7, "open")
+	api.issues[9] = testIssue(9, "closed")
+	api.issues[20] = testIssue(20, "open")
+	api.blocks[7] = []Issue{*testIssue(9, "closed")}
+	api.blocks[9] = []Issue{*testIssue(20, "open")}
+	api.deps[20] = []Issue{*testIssue(9, "closed")}
+
+	if rec := serve(t, h, signedRequest(t, "s3cret", "issues", "closed", issuePayload("o/r", 7, "closed"))); rec.Code != 204 {
+		t.Fatalf("status = %d, want 204", rec.Code)
+	}
+	if tasks := q.all(); len(tasks) != 0 {
+		t.Fatalf("got %d tasks from a close the state disproves, want none: %+v", len(tasks), tasks)
+	}
+	row := decisionFor(t, eng, Key{Repo: "o/r", Kind: KindIssue, Number: 7})
+	if row.Dispatched {
+		t.Errorf("the close dispatched %+v, want the hold-off naming the state", row)
+	}
+	for _, want := range []string{`is "open", not closed`, "issue.state"} {
+		if !strings.Contains(row.Reason, want) {
+			t.Errorf("reason = %q, want it to name %q", row.Reason, want)
+		}
+	}
+	// No walk ran, so nothing beside the close was decided: the graph went
+	// unread and no row of this delivery's can quote an issue it never reached.
+	if n := api.callCount("IssueBlocks:"); n != 0 {
+		t.Errorf("%d graph read(s), want a disproved close to buy none", n)
+	}
+	for _, tr := range eng.Tracked() {
+		if tr.Key != (Key{Repo: "o/r", Kind: KindIssue, Number: 7}) {
+			t.Errorf("recorded %s: %q, want a row for the close alone", tr.Key.String(), tr.Decision.Reason)
+		}
+	}
+}

@@ -19,13 +19,15 @@ the watermark (§forgejo/state/watermark).
 
 A **Decision** is either a **dispatch** — a named action for the
 event's own object — or a **hold-off**; both carry a human-readable
-**reason** (it is logged with every decision). A close event's
-decision additionally carries the **unblock cascade**: the issues now
-unblocked, each warranting a dispatch of `implement` — or of `wrap-up`
-when the newly unblocked issue carries the `outcome` label
-(§forgejo/decisions/unblock-cascade) — plus the cascade hold-offs: an
-open tracker the walk finds still blocked, its reason naming the
-blockers that remain open.
+**reason** (it is logged with every decision). A decision carries no
+walk over the graph: what a close readies is one entry of the
+invalidation map, and the pipeline — not the decision — resolves that
+entry over the graph the re-fetch read, so a close's own decision says
+only what the object that closed decided
+(§forgejo/decisions/invalidation-map, §forgejo/webhook/the-pipeline,
+s-git/maitred#256). A row may still emit a **landing set** beside its
+own object, since the set's grouping issues arrive with the state this
+function is given (§forgejo/decisions/sync-set).
 
 When the event and the re-fetched state disagree (out-of-order or
 stale delivery), the **state wins**: a transition whose preconditions
@@ -603,9 +605,28 @@ tells that path whether anything beside the delivered object is worth deciding
 and over which objects (§forgejo/webhook/the-re-check). What the map never does
 is decide: no row and no predicate lives here, so replaying today's events
 through the decision function yields the same dispatches and the same hold-offs
-as before it, wherever the delivery reaches. Expressing the cascade's walk
-through this relation rather than walking it beside the map is
-s-git/maitred#256's.
+as before it, wherever the delivery reaches. Where an entry is stated over the
+issues a close newly unblocked, resolving it **is** the unblock cascade: the
+pipeline walks the graph the re-fetch read and emits what the walk finds, so the
+cascade has no path of its own beside the map
+(§forgejo/decisions/unblock-cascade, §forgejo/webhook/the-pipeline,
+s-git/maitred#256).
+
+**What answering costs one delivery** stands beside the table, because "what did
+this make ready" is the question the entry asks and the only deep read a
+delivery pays for asking it. An entry stated over the newly unblocked may read
+at most sixty-four graph nodes (`maxCascadeWalkReads`) while resolving its
+`over`, charged beside each read, and the objects that walk reaches may be
+re-fetched at most a quarter of that many times (`maxRecheckObjects`) — a
+burst's overlap is therefore affordable because one delivery's reach is priced,
+not because the queue trims it (§forgejo/decisions/unblock-cascade,
+§forgejo/webhook/the-re-check). A walk that reaches its bound **fails the read**
+and the delivery holds off naming the failure; an object past the re-check's
+bound is recorded as left to the tick. Either way the next sweep backstops it,
+and no bound stands on the queue: five closes arriving at once over one forest
+are five deliveries whose reached sets overlap, and the watermark and the
+dispatch's dedup key are what make that one dispatch per newly ready object
+rather than five (§forgejo/webhook/the-pipeline, s-git/maitred#256).
 
 ## Label-triggered review
 
@@ -911,8 +932,11 @@ stands behind it.
 ## Unblock cascade
 
 On closure — an issue closed, or a PR merged whose connected issue
-auto-closes — the decision follows the blocker graph from the closed
-issue, including **cross-repo** blockers (each node carries its own
+auto-closes — the **event path** follows the blocker graph from the closed
+issue, the invalidation map's close entry resolved over the graph the
+re-fetch read rather than a walk the decision carries
+(§forgejo/decisions/invalidation-map, s-git/maitred#256), including
+**cross-repo** blockers (each node carries its own
 repository), and adds one dispatch per issue that is now unblocked:
 open, with **all** its blockers closed — `implement`, or `wrap-up`
 when the issue carries the `outcome` label: a tracker whose last
@@ -923,7 +947,16 @@ and the reserved-label hold-off naming `ideation`. What a close readies is
 one entry of the invalidation map like any other event type's
 (§forgejo/decisions/invalidation-map): the actions of the issues the close
 newly unblocks, described by that relation rather than by prose living only in
-this section.
+this section. The graph it walks is the one the re-fetch handed over, and that
+is in hand only where the read confirmed the close, so **the state wins over
+the walk's trigger** too: on every path that re-fetches, a stale or replayed
+close buys no graph and records nothing about trackers it never reached
+(§forgejo/webhook/re-fetch, §forgejo/decisions/the-decision-function). One close
+path re-fetches nothing: a close in a repository holding no maitred role buys no
+issue read, so its walk runs on the graph read from the delivery's own identity
+and is decided by the graph's live rows — each visited issue judged as it is
+wherever a walk runs, and each emission re-checked before it dispatches
+(§forgejo/webhook/repository-roles).
 
 The cascade is **transitive**: a blocked issue that is itself closed
 cascades onward to the issues it blocks (A→B→C). It **terminates**
@@ -955,7 +988,10 @@ held off handed the question on — which is where a newly unblocked root is
 commissioned and a commissioned tracker asks for the read its forest owes,
 rather than waiting for the next tick.
 
-The walk is also **bounded per event**: one cascade walk pays at most
+The walk is also **bounded per event**, the bound being the cost one
+delivery pays for answering "what did this make ready" and standing stated
+beside the map whose question it answers
+(§forgejo/decisions/invalidation-map): one cascade walk pays at most
 sixty-four graph reads — a closed node's blocks listing and an open
 row's dependencies, each charged once per issue however many edges
 reach it — so a node the visited set prunes and a repeated open row
@@ -974,6 +1010,16 @@ resolves as a hold-off naming the failure, which the next sweep
 backstops (§forgejo/webhook/re-fetch). Forests within the bound cascade
 exactly as they did before: the bound costs no correctness on the
 ordinary path.
+
+The cascade is **idempotent under a burst**. Five members of one forest
+closing at once is five deliveries whose walks reach the same objects,
+and each object the burst leaves ready is dispatched once: the watermark
+records the digest the first leg dispatched at, the queue's dedup key is
+that same dispatch identity, and the re-fire bound spaces what the
+watermark leaves standing (§forgejo/state/watermark,
+§forgejo/decisions/loop-prevention). No bound is placed on the queue for
+this: a burst is affordable because what one delivery may read is priced,
+not because the queue trims what arrives (s-git/maitred#256).
 
 A newly unblocked `outcome` tracker dispatches `wrap-up`, never
 `implement`: a tracker is never an implement candidate anywhere in

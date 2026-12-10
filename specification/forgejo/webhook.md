@@ -156,7 +156,11 @@ On each `POST`:
    spaces rather than a duplicate. Each key of the unblock cascade
    (§forgejo/decisions/unblock-cascade) has its own watermark applied
    before its dispatch, so an already-dispatched `(action, digest)` is
-   not re-dispatched.
+   not re-dispatched. What a close dispatches beside its own object is
+   not carried by the decision: the map's close entry, read at this step,
+   is what says the delivery emits over the issues a close newly
+   unblocked, and the graph the re-fetch read is what the emission walks
+   (§forgejo/decisions/invalidation-map, s-git/maitred#256).
 8. **Draw the forests the event touched.** An event whose object is a forest, or
    a row of one by the membership relation (§forgejo/decisions/commissioning),
    has that forest's drawing redrawn — the tracker's current-state block and the
@@ -243,8 +247,12 @@ beyond the one the delivery pays today (§forgejo/webhook/event-mapping). Where
 an entry is stated over the issues a close newly unblocked, the objects reached
 are the issues that close's cascade emitted for without dispatching: the
 re-check adds no walk of its own, and the walk's graph-read budget is unchanged
-(§forgejo/decisions/unblock-cascade). Deriving that walk from the map rather
-than walking it beside the map is s-git/maitred#256's.
+(§forgejo/decisions/unblock-cascade). That walk is the entry's `over` resolved
+by the pipeline — the close rows of the decision function carry no cascade of
+their own — so the objects a delivery readied are named once, by the map, and
+the burst of five closes over one forest is five walks over the same reached
+sets rather than five times the work: the watermark and the dedup key absorb the
+overlap (§forgejo/decisions/invalidation-map, s-git/maitred#256).
 
 What the re-check does add is a re-fetch per object reached, where the walk
 paid about one read to reach it. Those objects are therefore charged to a
@@ -629,8 +637,13 @@ For each decision event, the re-fetch assembles the state
   never reaches this hop: it is dropped as it enters the engine, so the
   set is the issues beside it (§forgejo/webhook/re-fetch,
   s-git/maitred#211).
-  For issue closed, the blocker graph rooted at the closed issue —
-  walked under the cascade's per-event budget of sixty-four graph reads
+  For issue closed, the blocker graph rooted at the closed issue — read
+  only where the re-fetched issue reads closed, as a merged pull
+  request's rows are read only where the read says merged, so what the
+  re-fetch hands the pipeline is itself the confirmation the close's
+  entry resolves over, and a delivery the state disproves buys no graph
+  (§forgejo/decisions/unblock-cascade) — walked under the cascade's
+  per-event budget of sixty-four graph reads
   (named in the code), one per distinct issue the walk reaches, so the
   recursion a delivery may not leave unbounded is bounded here. Both ends
   of every edge are read through the same drop, so a row resolving to a

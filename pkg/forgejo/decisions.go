@@ -262,7 +262,8 @@ type State struct {
 	// commentCountsAsInput states (s-git/maitred#262).
 	EngineAccount string
 	// CascadeRoot is the closed issue the unblock cascade walks from,
-	// for close events.
+	// read for close events: the graph the invalidation map's close entry
+	// is resolved over (§forgejo/decisions/invalidation-map).
 	CascadeRoot *IssueNode
 	// Blocked is what the issue under consideration blocks: its
 	// downstream edges. Fetched only for a root under a teardown order,
@@ -392,11 +393,13 @@ type IssueNode struct {
 	Blockers []IssueNode
 }
 
-// CascadeDispatch is one emission of the unblock cascade: the key of
-// a newly unblocked issue and the action its state calls for —
-// implement, or wrap-up when the issue carries the outcome label: a
-// tracker whose last blocker just closed is a tracker whose work is
-// finished (§forgejo/decisions/unblock-cascade).
+// CascadeDispatch is one emission beside the object a decision is about:
+// a key and the action its state calls for — implement, or wrap-up when
+// the issue carries the outcome label: a tracker whose last blocker just
+// closed is a tracker whose work is finished
+// (§forgejo/decisions/unblock-cascade). The unblock cascade's walk is what
+// produces them; a row's landing-set emission reuses the shape for the
+// grouping issue it names (§forgejo/decisions/sync-set).
 type CascadeDispatch struct {
 	Key    Key
 	Action Action
@@ -416,9 +419,11 @@ type CascadeHoldOff struct {
 }
 
 // Decision is the outcome of Decide: a dispatch (a named action for the
-// event's own object) or a hold-off, always with a human-readable
-// reason, plus the unblock-cascade dispatches for close events
-// (§forgejo/decisions/the-decision-function).
+// event's own object) or a hold-off, always with a human-readable reason,
+// plus the landing sets a row emitted beside its object. What a close readies
+// is one entry of the invalidation map, which the pipeline resolves over the
+// graph the re-fetch read (§forgejo/decisions/the-decision-function,
+// §forgejo/decisions/invalidation-map, s-git/maitred#256).
 type Decision struct {
 	// Dispatched reports whether an action is dispatched for the
 	// event's own object.
@@ -429,25 +434,15 @@ type Decision struct {
 	// Reason is a human-readable explanation of the decision; it is
 	// logged with every decision.
 	Reason string
-	// Cascade lists the objects the unblock cascade now unblocks (close
-	// events only), each with the action its state calls for: newly
-	// unblocked issues — implement, or wrap-up for a newly unblocked
-	// outcome tracker (§forgejo/decisions/unblock-cascade). The engine
-	// applies each key's own watermark before dispatching, so the same
-	// (action, revision) is not re-dispatched.
-	Cascade []CascadeDispatch
-	// CascadeHoldOffs lists the cascade's non-silent hold-offs (close
-	// events only): an open tracker the walk found still blocked, its
-	// reason naming the open blockers, recorded in the decision log so
-	// the log says why wrap-up did not fire
-	// (§forgejo/decisions/unblock-cascade).
-	CascadeHoldOffs []CascadeHoldOff
+	// SyncSetEmissions lists the landing sets this decision emits for
+	// evaluation: grouping issues beside the object delivered, each decided
+	// through the set's own row (§forgejo/decisions/sync-set).
+	SyncSetEmissions []CascadeDispatch
 	// Lenses lists the review fan-out's dispatches for the event's own
 	// object, in config order: one entry per lens whose approval is
 	// outstanding at the current head (§forgejo/decisions/review-lenses).
-	// Meaningful when Dispatched with Action == ActionReview; the
-	// cascade shape (Cascade) is the precedent for a multi-emission
-	// decision.
+	// Meaningful when Dispatched with Action == ActionReview; a
+	// multi-emission decision is the shape SyncSetEmissions already shows.
 	Lenses []LensDispatch
 	// StateGoverned marks a dispatch whose row reached its answer on the
 	// state, with no timestamp standing between the state and the
@@ -921,8 +916,11 @@ func holdOffTeardownWithoutRoot(a Action, number int) Decision {
 	return holdOffUnsatisfied(a, fmt.Sprintf("issue %d carries %s without %s: the label modifies the root row and retires no work item", number, LabelTeardownForest, LabelIdeation), "issue.labels")
 }
 
-// decideIssueClosed runs the unblock cascade from the closed issue
-// (§forgejo/decisions/unblock-cascade).
+// decideIssueClosed is a close's own decision: the object that closed
+// decides nothing and dispatches nothing. What the close readied beside it
+// is the invalidation map's close entry, which the pipeline resolves over
+// the graph the re-fetch read
+// (§forgejo/decisions/unblock-cascade, §forgejo/decisions/invalidation-map).
 func decideIssueClosed(s State) Decision {
 	if s.Issue == nil {
 		return holdOffUnreadIssueState(Action(""))
@@ -930,9 +928,7 @@ func decideIssueClosed(s State) Decision {
 	if s.Issue.State != "closed" {
 		return holdOffUnsatisfiedInput(fmt.Sprintf("issue %d is %q, not closed", s.Issue.Number, s.Issue.State), "issue.state")
 	}
-	d := holdOff(fmt.Sprintf("issue %d closed; unblock cascade", s.Issue.Number))
-	d.Cascade, d.CascadeHoldOffs = unblockCascade(s.CascadeRoot)
-	return d
+	return holdOff(fmt.Sprintf("issue %d closed; unblock cascade", s.Issue.Number))
 }
 
 // decidePROpened handles an opened PR: dispatch review, or rebase when
@@ -1544,8 +1540,10 @@ func decidePRReviewed(e Event, s State, w *Watermark) Decision {
 		"reviews", "config.review lenses")
 }
 
-// decidePRMerged runs the unblock cascade for the connected issue a
-// merged PR auto-closes (§forgejo/decisions/unblock-cascade).
+// decidePRMerged is a merge's own decision: the merged pull request
+// dispatches nothing itself, and the cascade for the connected issue it
+// auto-closed is the map's close entry resolved by the pipeline
+// (§forgejo/decisions/unblock-cascade, §forgejo/decisions/invalidation-map).
 func decidePRMerged(s State) Decision {
 	if s.PR == nil {
 		return holdOffUnreadPRState(Action(""))
@@ -1553,14 +1551,13 @@ func decidePRMerged(s State) Decision {
 	if !s.PR.Merged {
 		return holdOffUnsatisfiedInput(fmt.Sprintf("PR %d is %q, not merged", s.PR.Number, s.PR.State), "PR.state")
 	}
-	d := holdOff(fmt.Sprintf("PR %d merged; unblock cascade for the connected issue", s.PR.Number))
-	d.Cascade, d.CascadeHoldOffs = unblockCascade(s.CascadeRoot)
-	return d
+	return holdOff(fmt.Sprintf("PR %d merged; unblock cascade for the connected issue", s.PR.Number))
 }
 
-// unblockCascade walks the blocker graph from the closed issue and
-// returns the dispatches for the objects it now unblocks — open issues
-// with all their blockers closed (dispatched
+// unblockCascade is what the map's close entry resolves to: walking the
+// blocker graph from the closed issue, it returns the dispatches for the
+// objects it now unblocks — open issues with all their blockers closed
+// (dispatched
 // implement, or wrap-up when the issue carries the outcome label) —
 // each exactly once, plus the hold-offs of the open outcome trackers the
 // walk finds still blocked: every tracker it visits without emitting
@@ -1884,7 +1881,7 @@ func syncMemberSetHoldOff(pr *PullRequest, s State) (Decision, bool) {
 		reason = fmt.Sprintf("PR %d stands at an approved review, but its connected issue %s carries both %s and %s%s", pr.Number, strings.Join(dualLabelled, ", "), LabelAgenticSyncMerge, LabelAgenticAutoMerge, dualOptInError)
 	}
 	d := holdOffUnsatisfiedInput(reason, "connected issues' sync sets")
-	d.Cascade = emissions
+	d.SyncSetEmissions = emissions
 	return d, true
 }
 
