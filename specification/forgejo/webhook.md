@@ -204,6 +204,9 @@ On each `POST`:
    (§forgejo/webhook/the-re-check) — an emission that landed cleanly has already
    decided it, and the grouping issue of a landing set is excepted because the
    set's own leg decides it through the set's row (§forgejo/decisions/sync-set).
+   The objects one delivery re-checks are bounded: each costs a re-fetch, and
+   what a delivery's budget cannot pay is recorded as left to the sweep
+   (§forgejo/webhook/the-re-check).
 10. **Acknowledge.** The response is `204` once the pipeline has run; the
    engine does not block on the dispatched agent — dispatch only enqueues.
    A slow pipeline (several re-fetch calls) can exceed Forgejo's delivery
@@ -242,6 +245,20 @@ are the issues that close's cascade emitted for without dispatching: the
 re-check adds no walk of its own, and the walk's graph-read budget is unchanged
 (§forgejo/decisions/unblock-cascade). Deriving that walk from the map rather
 than walking it beside the map is s-git/maitred#256's.
+
+What the re-check does add is a re-fetch per object reached, where the walk
+paid about one read to reach it. Those objects are therefore charged to a
+per-delivery budget — a quarter of `maxCascadeWalkReads`, so the re-check
+cannot cost a delivery more reads than the walk beside it is already bounded
+to: the leg's own reads are priced by that walk, which cannot emit a leg it
+paid no read for, and what was unpriced was this second pass over the objects
+the walk reached (§forgejo/decisions/unblock-cascade, s-git/maitred#295). An
+object the budget cannot pay is recorded as left to the sweep, which decides it
+on the rows it would have decided it on anyway. A leg that landed its dispatch
+but lost the watermark save beside it counts as not
+landed: the next decision is free to ask that object again, and the re-fire
+bound is what keeps this delivery's second attempt from being a second dispatch
+(§forgejo/state/lossiness, §forgejo/decisions/loop-prevention).
 
 A re-check is the same decision, not a second one. The object reached is
 re-fetched, decided, dispatched and watermarked through the path every other

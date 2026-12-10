@@ -12,11 +12,25 @@ import (
 // sweep and the event path cannot answer one state two ways and the guards over
 // the object whose delivery arrived are the guards over the object reached.
 
+// maxRecheckObjects bounds the objects one delivery re-checks. The reached set
+// is the cascade's legs that did not land, and the walk that assembled them is
+// bounded by maxCascadeWalkReads — but each re-checked object pays a full
+// re-fetch where the walk paid about one read to reach it, so the objects the
+// re-check may re-fetch are a quarter of that bound: a delivery's whole re-check
+// then costs it no more reads than the graph walk beside it is already bounded
+// to. An object the budget cannot pay is recorded as left to the sweep, which
+// is what every other read this package declines to buy resolves to
+// (§forgejo/decisions/unblock-cascade, §forgejo/webhook/the-re-check,
+// s-git/maitred#295).
+const maxRecheckObjects = maxCascadeWalkReads / 4
+
 // recheckReadied re-checks the objects a delivery's entry named, each under its
 // own key's lock. It runs once the delivered key's lock is released, so a
 // re-check holds one key's lock at a time and never the delivered key's with it,
 // and two deliveries re-checking each other cannot deadlock
-// (§forgejo/webhook/serialisation).
+// (§forgejo/webhook/serialisation). Each object reached spends one unit of the
+// delivery's re-check budget, so the fan-out the map opens is priced rather than
+// paid on demand.
 func (e *Engine) recheckReadied(cause Event, reached []Key) {
 	inv, ok := eventInvalidations[cause.Type]
 	if !ok || len(inv.ready) == 0 {
@@ -25,9 +39,31 @@ func (e *Engine) recheckReadied(cause Event, reached []Key) {
 	if inv.over != overNewlyUnblocked {
 		return // the entry names the delivered object, which the pipeline just decided
 	}
+	budget := maxRecheckObjects
 	for _, k := range reached {
+		if err := chargeRead(&budget, k.Repo, k.Number); err != nil {
+			e.recordDecision(k, recheckEvent(k), State{}, recheckRecord(&cause, holdOffRecheckBudget(k)))
+			continue
+		}
 		e.recheck(cause, k)
 	}
+}
+
+// recheckEvent is the synthetic current-state event a re-check decides with:
+// the sweep's own event shape, carrying no sender, so the guards that read a
+// delivery's actor stay inert on this path
+// (§forgejo/reconciliation/the-sweep, §forgejo/decisions/loop-prevention).
+func recheckEvent(k Key) Event {
+	return Event{Type: EventReconcile, Repo: k.Repo, Kind: k.Kind, Number: k.Number}
+}
+
+// holdOffRecheckBudget is the record of a reached object this delivery leaves to
+// the tick because its re-check budget is spent: nothing failed, the delivery
+// simply will not pay another re-fetch, and the sweep decides the object on the
+// same rows it would have decided it on anyway
+// (§forgejo/webhook/the-re-check, §forgejo/reconciliation/the-sweep).
+func holdOffRecheckBudget(k Key) Decision {
+	return holdOff(fmt.Sprintf("re-check budget spent before %s; the reconciliation sweep asks again", k.String()))
 }
 
 // recheck decides one object the delivery reached. It is the same decision, not

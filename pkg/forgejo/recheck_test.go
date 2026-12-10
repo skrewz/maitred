@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -249,6 +250,42 @@ func TestRecheck_ALegWhoseWatermarkCouldNotBeSavedIsDecidedInThatDelivery(t *tes
 	row := decisionFor(t, eng, key)
 	if want := "re-check readied by o/r#7 (issue_closed)"; !strings.Contains(row.Reason, want) {
 		t.Errorf("reason = %q, want the leg that lost its save to hand the object to the re-check (%q)", row.Reason, want)
+	}
+}
+
+// TestRecheck_ADeliveryReachesOnlyWhatItsBudgetPays: the objects one delivery
+// re-checks are bounded, and the object the budget cannot pay is recorded as
+// left to the sweep rather than read on demand — the fan-out the map opens is
+// priced, not free (§forgejo/webhook/the-re-check,
+// §forgejo/decisions/unblock-cascade, s-git/maitred#295).
+func TestRecheck_ADeliveryReachesOnlyWhatItsBudgetPays(t *testing.T) {
+	eng, api, _, _ := newTestEngine(t)
+	var reached []Key
+	for n := 10; n < 10+maxRecheckObjects+1; n++ {
+		api.issues[n] = testIssue(n, "open")
+		api.deps[n] = []Issue{*testIssue(7, "closed")}
+		reached = append(reached, Key{Repo: "o/r", Kind: KindIssue, Number: n})
+	}
+	cause := Event{Type: EventIssueClosed, Repo: "o/r", Kind: KindIssue, Number: 7}
+	eng.recheckReadied(cause, reached)
+
+	for _, k := range reached[:maxRecheckObjects] {
+		if n := api.callCount("GetIssue:r/" + strconv.Itoa(k.Number)); n != 1 {
+			t.Errorf("%s paid %d reads, want the one the budget pays", k, n)
+		}
+	}
+	left := reached[maxRecheckObjects]
+	if n := api.callCount("GetIssue:r/" + strconv.Itoa(left.Number)); n != 0 {
+		t.Errorf("%s paid %d reads past the budget, want none", left, n)
+	}
+	row := decisionFor(t, eng, left)
+	if row.Dispatched {
+		t.Errorf("the object past the budget dispatched %+v, want a hold-off", row)
+	}
+	for _, want := range []string{"re-check budget spent", "reconciliation sweep", "re-check readied by o/r#7"} {
+		if !strings.Contains(row.Reason, want) {
+			t.Errorf("reason = %q, want it to name %q", row.Reason, want)
+		}
 	}
 }
 
