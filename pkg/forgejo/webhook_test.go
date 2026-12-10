@@ -7130,7 +7130,7 @@ func TestHandler_ClosePastTheGraphBudgetFailsTheRead(t *testing.T) {
 // is resolved over the graph the delivery has in hand, and the re-fetch hands
 // one over only of an issue it says closed. A stale or replayed close whose
 // re-fetch reads the issue open therefore decides its object alone — no walk,
-// no dispatch, and no row written about a tracker it never reached. The state
+// no dispatch, and no row written about an issue it never reached. The state
 // winning over the delivery is stated where the graph is bought rather than
 // left to what the walk happens to find
 // (§forgejo/decisions/the-decision-function,
@@ -7140,15 +7140,15 @@ func TestHandler_IssueClosed_ReFetchDisprovesItReachesNothing(t *testing.T) {
 	eng, api, q, _ := newTestEngine(t)
 	h := NewHandler(eng, "s3cret", nil)
 	// The delivery says issue 7 closed; the forge says it is open again. The
-	// tracker it would have unblocked is gated by nothing else open, so a
-	// walk over this graph would find it ready and dispatch its `wrap-up`.
+	// graph is whole and says issue 20 is newly ready — issue 9 is closed and
+	// is 20's only blocker — so a walk run on a close the state disproves would
+	// cascade through 9 and dispatch 20's `implement`.
 	api.issues[7] = testIssue(7, "open")
-	tracker := testIssue(20, "open")
-	tracker.Labels = append(tracker.Labels, LabelOutcome)
-	api.issues[20] = tracker
-	api.issues[8] = testIssue(8, "closed")
-	api.blocks[7] = []Issue{*tracker}
-	api.deps[20] = []Issue{*testIssue(7, "open"), *testIssue(8, "closed")}
+	api.issues[9] = testIssue(9, "closed")
+	api.issues[20] = testIssue(20, "open")
+	api.blocks[7] = []Issue{*testIssue(9, "closed")}
+	api.blocks[9] = []Issue{*testIssue(20, "open")}
+	api.deps[20] = []Issue{*testIssue(9, "closed")}
 
 	if rec := serve(t, h, signedRequest(t, "s3cret", "issues", "closed", issuePayload("o/r", 7, "closed"))); rec.Code != 204 {
 		t.Fatalf("status = %d, want 204", rec.Code)
@@ -7165,8 +7165,8 @@ func TestHandler_IssueClosed_ReFetchDisprovesItReachesNothing(t *testing.T) {
 			t.Errorf("reason = %q, want it to name %q", row.Reason, want)
 		}
 	}
-	// The graph was never read, so no row of the delivery's can quote a
-	// tracker it did not reach: the only keys recorded are the close's own.
+	// No walk ran, so nothing beside the close was decided: the graph went
+	// unread and no row of this delivery's can quote an issue it never reached.
 	if n := api.callCount("IssueBlocks:"); n != 0 {
 		t.Errorf("%d graph read(s), want a disproved close to buy none", n)
 	}

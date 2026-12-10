@@ -949,9 +949,14 @@ one entry of the invalidation map like any other event type's
 newly unblocks, described by that relation rather than by prose living only in
 this section. The graph it walks is the one the re-fetch handed over, and that
 is in hand only where the read confirmed the close, so **the state wins over
-the walk's trigger** too: a stale or replayed close buys no graph and records
-nothing about trackers it never reached (§forgejo/webhook/re-fetch,
-§forgejo/decisions/the-decision-function).
+the walk's trigger** too: on every path that re-fetches, a stale or replayed
+close buys no graph and records nothing about trackers it never reached
+(§forgejo/webhook/re-fetch, §forgejo/decisions/the-decision-function). One close
+path re-fetches nothing: a close in a repository holding no maitred role buys no
+issue read, so its walk runs on the graph read from the delivery's own identity
+and is decided by the graph's live rows — each visited issue judged as it is
+wherever a walk runs, and each emission re-checked before it dispatches
+(§forgejo/webhook/repository-roles).
 
 The cascade is **transitive**: a blocked issue that is itself closed
 cascades onward to the issues it blocks (A→B→C). It **terminates**
