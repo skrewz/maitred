@@ -279,7 +279,7 @@ it re-checked. Because the rows are the sweep's, so are their guards: the
 watermark that already records the digest makes the re-check dispatch nothing,
 the queue's dedup key is the same key, and the re-fire bound spaces the same
 re-fire (§forgejo/decisions/loop-prevention, §forgejo/state/watermark). Where
-the object reached is a forest root or a commissioned tracker, the row it
+the object reached is a forest root or a tracker, the row it
 reaches arrives with the digest gate that row already consults
 (§forgejo/decisions/actionable-state-digest): the re-check neither bypasses
 that guard nor depends on the cascade's emission, which is why an issue the
@@ -596,9 +596,10 @@ For each decision event, the re-fetch assembles the state
   on one of the three activity paths reads the thread twice: once for
   this digest and once for the digest gate's fold, which the decompose
   row consults (§forgejo/decisions/actionable-state-digest). A comment
-  on an open `outcome` tracker whose `ideation` root has closed pays
-  that fold as well — the tracker is the forest's other carrier — and no
-  other issue on these paths reads the forest at all (s-git/maitred#280).
+  on an open `outcome` tracker pays that fold whatever the standing of
+  the `ideation` root that gates it — the tracker is the forest's other
+  carrier — and no other issue on these paths reads the forest at all
+  (s-git/maitred#280, s-git/maitred#319).
   When the forest's comment-row bound spaces such a comment, the fold
   is still paid and the run is not: the bound is the pipeline's pacing,
   not part of the arming rule (§forgejo/decisions/loop-prevention). The

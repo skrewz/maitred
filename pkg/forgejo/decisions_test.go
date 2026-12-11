@@ -3058,15 +3058,17 @@ func TestDecide_SyncSetApprovalGroupingIssueGatesNothing(t *testing.T) {
 }
 
 // TestDecide_TeardownProtectsTheTrackerThroughTheRootsOwnEdge pins where
-// the tracker's protection actually comes from: the order is pre-closure,
-// so while a teardown runs the root is open, and an open root is an open
-// blocker — which holds the tracker's `wrap-up` and curation rows off
-// without a rule of its own. The label reaching a *closed* root changes
-// nothing anywhere: a stale label must freeze neither the tracker's
-// wrap-up nor its curation (§forgejo/decisions/forest-teardown). Each
-// row names the gate observation its sweep asks, because the closed-root
-// rows differ only in what the forest's digest did meanwhile
-// (§forgejo/decisions/actionable-state-digest).
+// the tracker's protection actually comes from while a teardown runs.
+// The order is pre-closure, so the root is open throughout, and an open
+// root is an open blocker: that is what holds the tracker's `wrap-up`
+// row off. Its curation row is held off by the order itself, which asks
+// the root's row and no carrier's — a forest being retired is not being
+// re-curated. The label reaching a *closed* root changes nothing
+// anywhere: a stale label must freeze neither the tracker's wrap-up nor
+// its curation (§forgejo/decisions/forest-teardown). Each row names the
+// gate observation its sweep asks, because the closed-root rows differ
+// only in what the forest's digest did meanwhile
+// (§forgejo/decisions/actionable-state-digest, s-git/maitred#319).
 func TestDecide_TeardownProtectsTheTrackerThroughTheRootsOwnEdge(t *testing.T) {
 	member := func(state string) Issue {
 		return Issue{Number: 11, State: state, Repository: "o/r"}
@@ -3087,18 +3089,21 @@ func TestDecide_TeardownProtectsTheTrackerThroughTheRootsOwnEdge(t *testing.T) {
 		blockers   []Issue
 		gate       *ForestDigestGate
 		wantAction Action
+		wantReason string
 	}{
 		{
 			name:       "a labelled root still open holds the tracker's rows off",
 			blockers:   []Issue{root("open"), member("closed")},
 			gate:       firstObservation(),
 			wantAction: "",
+			wantReason: LabelTeardownForest,
 		},
 		{
 			name:       "deleting members cannot empty the tracker while the root is open",
 			blockers:   []Issue{root("open")},
 			gate:       firstObservation(),
 			wantAction: "",
+			wantReason: LabelTeardownForest,
 		},
 		{
 			// The forest is quiet, so the curation row holds off and the
@@ -3123,7 +3128,34 @@ func TestDecide_TeardownProtectsTheTrackerThroughTheRootsOwnEdge(t *testing.T) {
 			if d.Action != tc.wantAction {
 				t.Errorf("action = %q, want %q (%s)", d.Action, tc.wantAction, d.Reason)
 			}
+			if tc.wantReason != "" && !strings.Contains(d.Reason, tc.wantReason) {
+				t.Errorf("reason = %q, want it to name %s as what holds the row off", d.Reason, tc.wantReason)
+			}
 		})
+	}
+}
+
+// TestDecide_TrackerUnderAnOrderedRootNamesTheOrder pins the one state
+// where a standing root still holds the tracker's curation row off: that
+// root's own row is the teardown order's, so no carrier of that forest is
+// curating it, and the hold-off names the order rather than the root's
+// standing (§forgejo/decisions/forest-teardown, s-git/maitred#319).
+func TestDecide_TrackerUnderAnOrderedRootNamesTheOrder(t *testing.T) {
+	ordered := teardownRoot()
+	ordered.Number = 3
+	st := State{
+		ReviewLenses:       testLenses,
+		Issue:              trackerIssue(),
+		DecomposerIdentity: "decomposer",
+		ForestGate:         digestGateObservation("comment"),
+		Blockers:           []Issue{*ordered},
+	}
+	d := Decide(issueEventBy(EventIssueCommented, "alice"), st, nil)
+	if d.Action == ActionDecompose || !d.HoldOff() {
+		t.Fatalf("decision = %+v, want a forest under an order to dispatch no curation from its tracker", d)
+	}
+	if !strings.Contains(d.Reason, LabelTeardownForest) {
+		t.Errorf("reason = %q, want the order named as what holds the row off", d.Reason)
 	}
 }
 
@@ -4881,15 +4913,48 @@ func TestDecide_DecomposeDigestGate_TrackerComment(t *testing.T) {
 		}
 	})
 
-	t.Run("a tracker whose root still stands names the root's row", func(t *testing.T) {
-		st := commented(trackerIssue(), digestGateObservation("comment"))
+	// underStandingRoot is the same carrier under a root that has not
+	// closed: the forest is being brainstormed still, and the tracker is
+	// the object the operator is writing on.
+	underStandingRoot := func(moved ...string) State {
+		st := commented(trackerIssue(), digestGateObservation(moved...))
 		st.Blockers = []Issue{{Number: 3, State: "open", Repository: "o/r", Labels: []string{LabelIdeation}}}
-		d := Decide(issueEventBy(EventIssueCommented, "alice"), st, nil)
-		if !d.HoldOff() {
-			t.Fatalf("decision = %+v, want the hold-off the forest's root row earns", d)
+		return st
+	}
+
+	t.Run("a tracker whose root still stands asks the same gate", func(t *testing.T) {
+		// The tracker is a carrier whatever the standing of its root, so
+		// the operator's words on the object that carries the reports ask
+		// the gate the root's row asks rather than waiting a sweep: one
+		// forest, one answer, whichever carrier is written on
+		// (§forgejo/decisions/transition-table, s-git/maitred#319).
+		d := Decide(issueEventBy(EventIssueCommented, "alice"), underStandingRoot("comment"), nil)
+		if d.HoldOff() || d.Action != ActionDecompose {
+			t.Fatalf("decision = %+v, want the forest's own row, not a hold-off naming the root's row", d)
 		}
-		if !strings.Contains(d.Reason, "its own row carries the curation") {
-			t.Errorf("reason = %q, want it to name the root's row as where the curation stands", d.Reason)
+		if !strings.Contains(d.Reason, "a comment authored outside the engine") {
+			t.Errorf("reason = %q, want it to name the component of the forest's state that moved", d.Reason)
+		}
+		if strings.Contains(d.Reason, "still open") {
+			t.Errorf("reason = %q, want no hold-off naming the standing root", d.Reason)
+		}
+	})
+
+	t.Run("a standing root takes nothing the carrier's row suppresses", func(t *testing.T) {
+		// The three suppressions this row earns with its root closed it
+		// earns with its root open: an unmoved digest, the guard's
+		// authorship, and — with no composer declared — the fail-closed on
+		// the carrier a run reports on (s-git/maitred#319).
+		if d := Decide(issueEventBy(EventIssueCommented, "alice"), underStandingRoot(), nil); !d.HoldOff() || !strings.Contains(d.Reason, "digest is unchanged") {
+			t.Errorf("decision = %+v, want the unchanged digest's hold-off with the root standing", d)
+		}
+		if d := Decide(issueEventBy(EventIssueCommented, "decomposer"), underStandingRoot("comment"), nil); !d.HoldOff() || !strings.Contains(d.Reason, "the decomposer identity decomposer") {
+			t.Errorf("decision = %+v, want the authorship hold-off with the root standing", d)
+		}
+		unguarded := underStandingRoot("comment")
+		unguarded.DecomposerIdentity = ""
+		if d := Decide(issueEventBy(EventIssueCommented, "alice"), unguarded, nil); !d.HoldOff() || !strings.Contains(d.Reason, "no decomposer identity is declared") {
+			t.Errorf("decision = %+v, want the fail-closed on the reporting carrier with the root standing", d)
 		}
 	})
 
@@ -5386,14 +5451,21 @@ func TestDecide_DecomposeVerdict(t *testing.T) {
 // between (§forgejo/decisions/transition-table, s-git/maitred#309).
 func TestDecide_ForestReviewHeldOffByRejection(t *testing.T) {
 	t.Run("the sweep asks no read of a rejected forest at a standing root", func(t *testing.T) {
-		// The root's row carries the curation while the root stands, so
-		// this is the state the loop ran in: the read asked once per
-		// interval of a graph nobody had changed.
+		// A rejection is answered by curation, not by a second read, and
+		// the standing root no longer keeps that answer off the tracker's
+		// own row: the carrier asks the same gate the root asks
+		// (§forgejo/decisions/transition-table, s-git/maitred#319).
 		st := rejectedForestState()
 		st.Blockers[0].State = "open"
 		d := Decide(issueEvent(EventReconcile), st, nil)
-		if d.Action == ActionForestReview || d.Dispatched {
+		if d.Action == ActionForestReview {
 			t.Fatalf("decision = %+v, want no review of a forest the reviewer already declined", d)
+		}
+		if d.Action != ActionDecompose {
+			t.Fatalf("decision = %+v, want curation as the answer to the rejection", d)
+		}
+		if !d.Dispatched {
+			t.Fatalf("decision = %+v, want the carrier's own row dispatched whatever the standing of its root", d)
 		}
 	})
 

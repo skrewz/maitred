@@ -458,10 +458,10 @@ func (e *Engine) refetch(ev Event) (Event, State, error) {
 			}
 			// The digest gate's observation, assembled wherever the
 			// arming rule arms it — the root's own rows on every path,
-			// and a commissioned tracker's sweep row and comment row.
+			// and a tracker's sweep row and comment row.
 			// forestGate's doc comment is that rule's one statement
 			// (§forgejo/reconciliation/the-state-is-the-watermark,
-			// s-git/maitred#209, s-git/maitred#280).
+			// s-git/maitred#209, s-git/maitred#280, s-git/maitred#319).
 			gate, err := e.forestGate(ev, issue, blockers)
 			if err != nil {
 				return ev, State{}, unreadInput("forest digest gate", err)
@@ -571,21 +571,28 @@ func readsComments(t EventType) bool {
 //   - an open `ideation` issue not under a teardown order and not
 //     claiming the sync kind, whose root row consults the gate on every
 //     path — the forest is the issue itself;
-//   - an open tracker whose ideation gate is closed, on the sweep and on
-//     a comment's arrival — the forest is that closed root, fetched whole
+//   - an open tracker gated by an `ideation` issue, on the sweep and on
+//     a comment's arrival — the forest is that root, fetched whole
 //     because the digest folds the root's body and labels and the
 //     dependency row is not trusted to carry them. A forest is under
-//     curation while one of its carriers is open, so how many of its
-//     members still stand is no part of the arming rule
-//     (§forgejo/reconciliation/rows-that-re-fire-at-a-digest-they-cannot-move,
-//     s-git/maitred#279, s-git/maitred#280). A tracker's edited and
-//     relabelled rows ask no gate, so arming it for them would read a
-//     forest no row consults, and a member's thread asks none either:
-//     immediacy belongs to a forest's carriers, not to every node in it
-//     (s-git/maitred#280).
+//     curation while one of its carriers is open, and the standing of
+//     the root that gates the tracker is no part of the arming rule —
+//     the tracker's row asks the gate under a root that has closed and
+//     under one that still stands (§forgejo/decisions/transition-table,
+//     §forgejo/reconciliation/rows-that-re-fire-at-a-digest-they-cannot-move,
+//     s-git/maitred#279, s-git/maitred#280, s-git/maitred#319). A root
+//     standing under the teardown order is no such gate: that root's row
+//     is the order's, so no gated row is reachable beneath it; an order
+//     label that outlived its root is stale and no order, and the
+//     tracker beneath that root asks the gate as any other — the same
+//     reading of the standing decomposeReady's hold-off gives. A
+//     tracker's edited and relabelled rows ask no gate, so arming it
+//     for them would read a forest no row consults, and a member's
+//     thread asks none either: immediacy belongs to a forest's carriers,
+//     not to every node in it (s-git/maitred#280).
 //
-// A root under a teardown order, a kind-conflicting issue and every
-// other issue leave the gate unarmed: on the sweep those rows are
+// A root standing under a teardown order, a kind-conflicting issue and
+// every other issue leave the gate unarmed: on the sweep those rows are
 // untouched by the gate — a kind-conflicting root is held off as a
 // conflict before any decompose row — while the event path's root row
 // for such an issue still runs under its revision guard. Arming the
@@ -602,11 +609,22 @@ func (e *Engine) forestGate(ev Event, issue *Issue, blockers []Issue) (*ForestDi
 	}
 	var root *Issue
 	switch {
-	case hasLabel(issue, LabelIdeation) && !hasLabel(issue, LabelTeardownForest) && !hasLabel(issue, LabelSync):
+	case hasLabel(issue, LabelIdeation) && !standsUnderTeardownOrder(issue) && !hasLabel(issue, LabelSync):
+		// The order owns that root's own row, so no gated decompose row is
+		// reachable beneath it. The issue is open by the test above, so
+		// this is the label test the case has always made; an order label
+		// that outlived its root disarms nothing here because a closed
+		// root reaches no decompose row at all
+		// (§forgejo/decisions/forest-teardown, s-git/maitred#319).
 		root = issue
 	case (ev.Type == EventReconcile || ev.Type == EventIssueCommented) && isTracker(issue) && !hasLabel(issue, LabelSync):
 		gate := ideationGate(blockers)
-		if gate == nil || gate.State != "closed" {
+		// Arming follows the hold-off: the tracker's row is unreachable
+		// exactly where the root stands under the order, and arming it
+		// nowhere else would leave that reachable row failing closed on an
+		// observation it was never paid for
+		// (§forgejo/decisions/forest-teardown, s-git/maitred#319).
+		if gate == nil || standsUnderTeardownOrder(gate) {
 			return nil, nil
 		}
 		repo := gate.Repository
@@ -1535,8 +1553,9 @@ func (e *Engine) dispatch(ev Event, st State, action Action) error {
 	// object's: its stamp rides on the forest's key, so the run the
 	// sweep landed spaces a comment's arrival and the run a comment
 	// landed spaces the next one — whichever carrier landed it, the
-	// stamp is read by the tracker's comment row alone
-	// (§forgejo/decisions/loop-prevention, s-git/maitred#280).
+	// stamp is read by either carrier's row
+	// (§forgejo/decisions/loop-prevention, s-git/maitred#280,
+	// s-git/maitred#319).
 	if action == ActionDecompose && !unarmedDigestGate(st.ForestGate) {
 		e.stampReFire(ForestKey(st.ForestGate.RootRepo, st.ForestGate.RootNumber), action, "", rev)
 	}
@@ -1620,20 +1639,24 @@ func (e *Engine) boundReFire(key Key, ev Event, st State, w *Watermark, d Decisi
 	if !d.StateGoverned {
 		return d
 	}
-	// The tracker's comment row is the bound's one per-forest leg:
-	// every counted comment is a new digest, so the (action,
-	// revision) pair below is never twice the same here and would
-	// bound nothing — the forest's own stamp of its last landed
-	// gated run is what spaces a comment's arrival, whichever row
-	// or path left it. The leg is scoped to the carrier this change
-	// added and never reaches the root's comment row, whose per-comment
-	// immediacy is a shipped behaviour of its own: a root dispatch
-	// still stamps the forest slot, so it paces the tracker's next
-	// arrival and not its own (§forgejo/decisions/loop-prevention,
-	// s-git/maitred#147, s-git/maitred#280).
-	if ev.Type == EventIssueCommented && d.Action == ActionDecompose &&
-		st.Issue != nil && isTracker(st.Issue) && !unarmedDigestGate(st.ForestGate) &&
-		e.forestCommentSpaced(st.ForestGate) {
+	// Two legs of the gated decompose row are bounded on the forest's own
+	// stamp rather than on the object's (action, revision) pair, because in
+	// neither does that pair bound anything: a carrier's comment, whose
+	// every arrival is a new digest, and the verdict leg, which re-asks a
+	// digest the row cannot move and which both carriers of one forest ask
+	// at the same value. The comment leg is paced by arrival, not by what
+	// moved: a comment that did move the digest is still spaced when the
+	// forest's run landed inside the interval, and it loses nothing — the
+	// hold-off leaves the forest's slot stale, so the next sweep's row is
+	// the run that collects the fact it folded. One forest then gets one
+	// run per interval whichever row or carrier lands it; every other
+	// gated row is paced by the (action, revision) bound below, which is
+	// where a sweep row at a moved digest lands
+	// (§forgejo/decisions/loop-prevention, §forgejo/decisions/actions,
+	// s-git/maitred#147, s-git/maitred#280, s-git/maitred#319).
+	if d.Action == ActionDecompose && !unarmedDigestGate(st.ForestGate) &&
+		(ev.Type == EventIssueCommented || atTheVerdictReFire(st.ForestGate)) &&
+		e.forestRunSpaced(st.ForestGate) {
 		return holdOffForestReFireBound(d.Action, st.ForestGate, e.cfg.ReconcileInterval)
 	}
 	rev := digestFor(d.Action, ev, st)
@@ -1699,18 +1722,18 @@ func (e *Engine) reFiredRecently(key Key, action Action, subject, revision strin
 	return spent >= 0 && spent < e.cfg.ReconcileInterval
 }
 
-// forestCommentSpaced answers the forest's own re-fire question: has
-// this forest's gated decompose landed inside one reconcile interval,
-// at any revision? The tracker's comment row is bounded on the
-// forest's stamp rather than the (action, revision) pair's because a
-// comment's every arrival is a new digest — the pair would never
-// repeat, and a bound that never matches bounds nothing. The stamp
-// lives in memory alone: where the object key's bound has a durable
-// half in the watermark's fire instant, the forest's slot carries its
-// digest and no instant at all, so a restart buys one comment-path
-// dispatch per forest with no interval spent, and the sweep stays what
-// recovers (§forgejo/state/watermark,
-// §forgejo/decisions/loop-prevention, s-git/maitred#280).
+// forestRunSpaced answers the forest's own re-fire question: has this
+// forest's gated decompose landed inside one reconcile interval, at any
+// revision? A forest's decompose row is bounded on the forest's stamp
+// rather than the (action, revision) pair's wherever that pair would
+// bound nothing: a carrier's comment, whose every arrival is a new
+// digest, and the verdict's re-fire, which both carriers of one forest
+// ask at one value. The stamp lives in memory alone: where the object
+// key's bound has a durable half in the watermark's fire instant, the
+// forest's slot carries its digest and no instant at all, so a restart
+// buys one comment-path dispatch per forest with no interval spent, and
+// the sweep stays what recovers (§forgejo/state/watermark,
+// §forgejo/decisions/loop-prevention, s-git/maitred#280, s-git/maitred#319).
 //
 // The pace is a rate, not a lock. HandleEvent serialises a decide-and-
 // dispatch span under the event's own object key, so this check and the
@@ -1720,7 +1743,7 @@ func (e *Engine) reFiredRecently(key Key, action Action, subject, revision strin
 // twice for that interval. The same holds of the digest gate's own
 // comparison, which this repository has always absorbed; the bound
 // stays a constant bound per interval, and the sweep the backstop.
-func (e *Engine) forestCommentSpaced(g *ForestDigestGate) bool {
+func (e *Engine) forestRunSpaced(g *ForestDigestGate) bool {
 	e.reFireMu.Lock()
 	defer e.reFireMu.Unlock()
 	last, ok := e.reFires[reFireSlot{key: ForestKey(g.RootRepo, g.RootNumber), action: ActionDecompose}]

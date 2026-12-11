@@ -531,13 +531,13 @@ func Decide(e Event, s State, w *Watermark) Decision {
 // s-git/maitred#259). What differs is only how a re-fire at a digest
 // the watermark already records is paced, and that is the re-fire
 // bound's to decide, not this function's. The `decompose` rows are the
-// digest gate's: an open ideation root, and a commissioned tracker,
-// dispatch decompose only when the forest's actionable-state digest
+// digest gate's: an open ideation root, and a tracker, dispatch
+// decompose only when the forest's actionable-state digest
 // moved since the store last observed it, on this path and on the event
 // path alike (§forgejo/decisions/actionable-state-digest,
-// s-git/maitred#209). A tracker holds decompose off only when there is
-// nothing to curate — not yet commissioned, so its root's row is the
-// pulse, gated by no root at all, or a forest whose every fact stands
+// s-git/maitred#209, s-git/maitred#319). A tracker holds decompose off
+// only when there is nothing to curate — gated by no root at all, a root
+// standing under the teardown order, or a forest whose every fact stands
 // where the store last saw it — and the reason names that fact, so the
 // decision log reads "state calls for no action", never "already
 // dispatched at this revision". An issue carrying neither reserved label
@@ -712,14 +712,16 @@ func decideIssueOpened(e Event, s State, w *Watermark) Decision {
 // and the open `outcome` tracker, which asks it of a comment alone — the
 // tracker is where curation reports and where wrap-up and the operator's
 // instructions land, so what is said there is weighed on arrival rather
-// than one reconcile interval later. decideDecompose answers the dispatch from
-// the forest's digest wherever the gate is armed; where it is unarmed — an
-// event on a root whose kind labels conflict, an issue the sweep holds off
-// as a conflict before any decompose row — the row is paced by its declared
-// digest and the re-fire bound; the tracker's comment row is bounded per
-// forest by the pipeline's pacing of the forest's own stamp, the root's
-// comment row keeping its own per-comment pace
-// (§forgejo/decisions/loop-prevention, s-git/maitred#280). The comment row
+// than one reconcile interval later, under a root that has closed or one
+// that still stands (s-git/maitred#319). decideDecompose answers the
+// dispatch from the forest's digest wherever the gate is armed; where it
+// is unarmed — an event on a root whose kind labels conflict, an issue the
+// sweep holds off as a conflict before any decompose row — the row is
+// paced by its declared digest and the re-fire bound; a carrier's comment
+// row is bounded per forest by the pipeline's pacing of the forest's own
+// stamp, which either carrier's dispatch leaves and either carrier's row
+// reads (§forgejo/decisions/loop-prevention, s-git/maitred#280,
+// s-git/maitred#319). The comment row
 // is author-scoped, not blanket: a comment authored by the configured
 // decomposer identity holds off naming the authorship, so the
 // decomposer's own question never re-triggers the forest, and the
@@ -823,15 +825,16 @@ func decideIssueActivity(e Event, s State, w *Watermark) Decision {
 // any decompose row, while its event row is paced by the digest of its
 // declared inputs and the re-fire bound, one attempt per interval
 // whichever path arrived (§forgejo/decisions/transition-table,
-// s-git/maitred#259) — a tracker whose root still stands, which holds
-// off naming that root's row as where the curation stands, and a tracker
-// gated by no root at all, which holds off naming that absence
-// (§forgejo/decisions/actions, s-git/maitred#279,
-// s-git/maitred#280). A root is decomposed whatever
-// blocks it, and a closed root holds off upstream, because closing it
-// commissions the forest and the unblock cascade dispatches the forest
-// members; a tracker's row, by contrast, asks the standing of the root
-// that gates it (§forgejo/decisions/transition-table).
+// s-git/maitred#259) — a tracker gated by no root at all, which holds off
+// naming that absence, and a tracker whose root stands under the
+// teardown order, whose row is the order's and not the curation's
+// (§forgejo/decisions/actions, §forgejo/decisions/forest-teardown,
+// s-git/maitred#279, s-git/maitred#280, s-git/maitred#319). A root is
+// decomposed whatever blocks it, and a closed root holds off upstream,
+// because closing it commissions the forest and the unblock cascade
+// dispatches the forest members; a tracker's row is the forest's own row
+// whatever the standing of the root that gates it
+// (§forgejo/decisions/transition-table).
 func decideDecompose(e Event, issue *Issue, s State, w *Watermark) Decision {
 	// The order modifies the root's row, so only a root's row it stands
 	// above: a tracker carrying it is decided as any other tracker would
@@ -1798,6 +1801,19 @@ func ideationGate(blockers []Issue) *Issue {
 	return &roots[0]
 }
 
+// standsUnderTeardownOrder reports whether the root gating a forest
+// carries the teardown order while it stands. The order is the root's own
+// row, so a forest whose root stands under it is being retired and no
+// carrier's row beneath it is curating anything — which is both the
+// hold-off a tracker's row takes and the arming rule that gate's rows
+// follow (§forgejo/decisions/forest-teardown, §forgejo/decisions/actions,
+// s-git/maitred#319). A label that outlived its root is stale and no
+// order: that root's row is no longer the order's, and the rows beneath
+// it stay reachable.
+func standsUnderTeardownOrder(root *Issue) bool {
+	return root != nil && root.State == "open" && hasLabel(root, LabelTeardownForest)
+}
+
 // openBlockers returns the blockers that are still open.
 func openBlockers(blockers []Issue) []Issue {
 	var open []Issue
@@ -2318,19 +2334,19 @@ func holdOffReFireBound(action Action, revision string, interval time.Duration) 
 	return holdOff(fmt.Sprintf("%s re-fired at %s within the last %s: the re-fire is bounded to one per reconcile interval", action, revision, interval))
 }
 
-// holdOffForestReFireBound is the forest bound's hold-off: the tracker's
-// comment row — the gated `decompose` row a comment asks on the carrier
-// a run reports on — re-fires at one dispatch per forest per reconcile
-// interval, because a comment's arrival rate is not a fact about the
-// forest and every counted comment is by construction a new digest, so
-// the `(action, revision)` bound has nothing to space there. The root's
-// comment row is not this hold-off's: it keeps the per-comment pace it
-// shipped with. The reason names the forest, not a revision, because the
-// dispatch that spaced this one landed at a digest the thread has since
-// moved (§forgejo/decisions/loop-prevention, §forgejo/observability/the-decision-log,
-// s-git/maitred#147, s-git/maitred#280).
+// holdOffForestReFireBound is the forest bound's hold-off: a forest's
+// gated `decompose` row re-fires at one dispatch per forest per reconcile
+// interval, whichever of its two carriers asked it, because a comment's
+// arrival rate is not a fact about the forest and every counted comment
+// is by construction a new digest — so the `(action, revision)` bound
+// has nothing to space there, and neither has the verdict's re-fire,
+// which both carriers ask at one digest they cannot move. The reason
+// names the forest, not a revision, because the dispatch that spaced this
+// one landed at a digest the thread has since moved
+// (§forgejo/decisions/loop-prevention, §forgejo/observability/the-decision-log,
+// s-git/maitred#147, s-git/maitred#280, s-git/maitred#319).
 func holdOffForestReFireBound(a Action, g *ForestDigestGate, interval time.Duration) Decision {
-	return holdOff(fmt.Sprintf("%s: forest %s re-fired within the last %s: the forest's tracker comment row is bounded to one dispatch per reconcile interval",
+	return holdOff(fmt.Sprintf("%s: forest %s re-fired within the last %s: a forest's decompose row is bounded to one dispatch per reconcile interval",
 		a, forestRef(g.RootRepo, g.RootNumber), interval))
 }
 

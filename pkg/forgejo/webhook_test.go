@@ -6685,39 +6685,141 @@ func TestHandleEvent_TrackerCommentAsksTheGate(t *testing.T) {
 	}
 }
 
-// TestHandleEvent_RootCommentIgnoresTheForestBound: the forest's own bound
-// paces the tracker's comment row and no wider. A comment on an open
-// `ideation` root is the immediate channel that carrier shipped with, so
-// the stamp its own dispatch leaves on the forest's slot does not space the
-// root's next comment: two digest-moving comments on the root within one
-// reconcile interval buy two runs, the forest's slot notwithstanding
-// (§forgejo/decisions/loop-prevention, s-git/maitred#147, s-git/maitred#280).
-func TestHandleEvent_RootCommentIgnoresTheForestBound(t *testing.T) {
+// TestHandleEvent_TrackerCommentUnderAStandingRootAsksTheGate: the tracker
+// is a forest's carrier whatever the standing of the root that gates it, so
+// the operator's words on the object that carries the reports ask the same
+// gate the root's row asks rather than waiting one reconcile interval for
+// the sweep to notice them. The dispatch names the component of the forest's
+// actionable state that moved, and the log records no hold-off pointing at
+// the root's row (§forgejo/decisions/transition-table,
+// §forgejo/observability/the-decision-log, s-git/maitred#319).
+func TestHandleEvent_TrackerCommentUnderAStandingRootAsksTheGate(t *testing.T) {
 	eng, api, q, store := quietForest(t)
+	var log bytes.Buffer
+	eng.log = slog.New(slog.NewJSONHandler(&log, nil))
 
-	eng.HandleEvent(Event{Type: EventIssueCommented, Repo: "o/r", Kind: KindIssue, Number: 1, Sender: "alice"})
+	eng.HandleEvent(Event{Type: EventIssueCommented, Repo: "o/r", Kind: KindIssue, Number: 2, Sender: "alice"})
 	tasks := q.all()
 	if len(tasks) != 1 || !strings.Contains(tasks[0].Prompt, "action=decompose") {
-		t.Fatalf("got %+v, want the one decompose a comment on the standing root earns", tasks)
+		t.Fatalf("got %+v, want the one decompose a comment on a tracker under a standing root earns", tasks)
+	}
+	if reason := lastReasonFor(t, &log, "o/r/issue/2"); strings.Contains(reason, "its own row carries the curation") {
+		t.Errorf("decision reason %q, want no hold-off naming the root's row", reason)
 	}
 	slot, err := store.Load(ForestKey("o/r", 1))
 	if err != nil {
 		t.Fatalf("load forest slot: %v", err)
 	}
 	if slot == nil || slot.Digest == "" {
-		t.Fatalf("forest slot = %+v, want the observation the root's dispatch refreshed", slot)
+		t.Fatalf("forest slot = %+v, want the observation the dispatch refreshed", slot)
 	}
 
-	// The root's dispatch landed inside this very interval, so it left the
-	// forest's re-fire stamp unspent; the root's own row reads that stamp
-	// not, and the next comment, moving the digest, is cured at once.
+	// A later comment on the same carrier, the forest's bound spent, asks
+	// the gate again and names the component that moved: the standing root
+	// changed which sentence the row speaks, not what it reads.
+	eng.stampReFireAt(ForestKey("o/r", 1), ActionDecompose, "", "a-landed-digest", time.Now().Add(-2*eng.cfg.ReconcileInterval))
 	api.mu.Lock()
-	api.comments[1] = append(api.comments[1], Comment{Author: "bob", Body: "a second word on the root"})
+	api.comments[2] = append(api.comments[2], Comment{Author: "bob", Body: "and one more thing"})
 	api.mu.Unlock()
-	eng.HandleEvent(Event{Type: EventIssueCommented, Repo: "o/r", Kind: KindIssue, Number: 1, Sender: "bob"})
+	eng.HandleEvent(Event{Type: EventIssueCommented, Repo: "o/r", Kind: KindIssue, Number: 2, Sender: "bob"})
 	tasks = q.all()
 	if len(tasks) != 2 || !strings.Contains(tasks[1].Prompt, "action=decompose") {
-		t.Fatalf("got %+v, want the root's comment row to keep its own per-comment pace inside the forest's interval", tasks)
+		t.Fatalf("got %+v, want the tracker's comment row to ask again once the forest's interval is spent", tasks)
+	}
+	if reason := lastReasonFor(t, &log, "o/r/issue/2"); !strings.Contains(reason, "a comment authored outside the engine") {
+		t.Errorf("decision reason %q, want it to name the component of the forest's state that moved", reason)
+	}
+}
+
+// TestHandleEvent_ForestBoundPacesBothCarriers: one forest gets one answer,
+// which is also one forest getting one dispatch. The per-forest bound the
+// tracker's comment row keeps is the forest's, not that carrier's, so a
+// comment on either carrier inside one reconcile interval arrives at a stamp
+// the other carrier's run already left — whichever carrier landed first did
+// the curing (§forgejo/decisions/loop-prevention, s-git/maitred#319).
+func TestHandleEvent_ForestBoundPacesBothCarriers(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		first, next int
+	}{
+		{"a root's comment spaces its tracker's", 1, 2},
+		{"a tracker's comment spaces its root's", 2, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			eng, api, q, store := quietForest(t)
+
+			eng.HandleEvent(Event{Type: EventIssueCommented, Repo: "o/r", Kind: KindIssue, Number: tc.first, Sender: "alice"})
+			tasks := q.all()
+			if len(tasks) != 1 || !strings.Contains(tasks[0].Prompt, "action=decompose") {
+				t.Fatalf("got %+v, want the one decompose the first carrier's comment earns", tasks)
+			}
+			slot, err := store.Load(ForestKey("o/r", 1))
+			if err != nil {
+				t.Fatalf("load forest slot: %v", err)
+			}
+			if slot == nil || slot.Digest == "" {
+				t.Fatalf("forest slot = %+v, want the observation the dispatch refreshed", slot)
+			}
+
+			// The other carrier's comment moves the forest's digest, so the
+			// gate would dispatch it: the forest's own stamp is what spaces
+			// it, and the sweep is what collects the fact later.
+			api.mu.Lock()
+			api.comments[tc.next] = append(api.comments[tc.next], Comment{Author: "bob", Body: "a word on the other carrier"})
+			api.mu.Unlock()
+			eng.HandleEvent(Event{Type: EventIssueCommented, Repo: "o/r", Kind: KindIssue, Number: tc.next, Sender: "bob"})
+			if got := len(q.all()); got != 1 {
+				t.Fatalf("dispatched %d tasks for one forest inside one interval, want the carriers to share the bound", got)
+			}
+		})
+	}
+}
+
+// TestHandleEvent_VerdictReFireSharesTheForestBound: a rejected forest at
+// rest is re-curated once per interval, not once per row asking it. The
+// sweep's verdict leg dispatches at a digest the row cannot move, so the
+// (action, revision) bound spaces nothing there — a carrier comment's run,
+// landed at its own digest, leaves that pair unspent. The forest's own
+// stamp is what keeps the sweep's re-fire inside the interval the
+// comment's run already bought, and the sweep stays what recovers once
+// it's spent (§forgejo/decisions/loop-prevention,
+// §forgejo/reconciliation/rows-that-re-fire-at-a-digest-they-cannot-move,
+// s-git/maitred#302, s-git/maitred#319).
+func TestHandleEvent_VerdictReFireSharesTheForestBound(t *testing.T) {
+	eng, api, q, _ := quietForest(t)
+	var log bytes.Buffer
+	eng.log = slog.New(slog.NewJSONHandler(&log, nil))
+	api.mu.Lock()
+	api.issues[2].Labels = []string{LabelOutcome, LabelUnapprovedForest}
+	api.blocks[1] = []Issue{*api.issues[2], *api.issues[4]}
+	api.mu.Unlock()
+
+	// A carrier's comment lands a curation run and stamps the forest.
+	eng.HandleEvent(Event{Type: EventIssueCommented, Repo: "o/r", Kind: KindIssue, Number: 2, Sender: "alice"})
+	tasks := q.all()
+	if len(tasks) != 1 || !strings.Contains(tasks[0].Prompt, "action=decompose") {
+		t.Fatalf("got %+v, want the one decompose the carrier's comment earns", tasks)
+	}
+
+	// The next sweep's verdict re-fire asks the row at the digest the
+	// row cannot move: the forest's stamp, not the object's pair, is
+	// what spaces it — one forest, one run per interval.
+	eng.HandleEvent(Event{Type: EventReconcile, Repo: "o/r", Kind: KindIssue, Number: 1, Sender: "maitred"})
+	if got := len(q.all()); got != 1 {
+		t.Fatalf("dispatched %d tasks for one rejected forest inside one interval, want the verdict's re-fire spaced by the forest bound", got)
+	}
+	if reason := lastReasonFor(t, &log, "o/r/issue/1"); !strings.Contains(reason, "forest o/r#1 re-fired") {
+		t.Errorf("decision reason %q, want the hold-off to name the forest bound", reason)
+	}
+
+	// The forest's interval spent, the same verdict leg asks again: the
+	// bound is a rate, and a rejected forest stays curated every
+	// interval until the verdict clears.
+	eng.stampReFireAt(ForestKey("o/r", 1), ActionDecompose, "", "a-landed-digest", time.Now().Add(-2*eng.cfg.ReconcileInterval))
+	eng.HandleEvent(Event{Type: EventReconcile, Repo: "o/r", Kind: KindIssue, Number: 1, Sender: "maitred"})
+	tasks = q.all()
+	if len(tasks) != 2 || !strings.Contains(tasks[1].Prompt, "action=decompose") {
+		t.Fatalf("got %+v, want the verdict leg to ask again once the forest's interval is spent", tasks)
 	}
 }
 

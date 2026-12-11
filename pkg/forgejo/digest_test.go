@@ -628,15 +628,96 @@ func TestForestGate_ArmsOnTheCommentPath(t *testing.T) {
 		}
 	})
 
-	t.Run("a tracker whose root still stands asks no gate", func(t *testing.T) {
+	t.Run("a tracker whose root stands under an order asks no gate", func(t *testing.T) {
+		// The order stands above that root's row, so no gated decompose row
+		// is reachable beneath it and arming would read a forest no row
+		// consults (§forgejo/decisions/forest-teardown, s-git/maitred#319).
+		ordered := root
+		ordered.State = "open"
+		ordered.Labels = []string{LabelIdeation, LabelTeardownForest}
+		g, err := eng.forestGate(Event{Kind: KindIssue, Type: EventIssueCommented, Repo: "o/r", Number: tracker.Number, Sender: "alice"}, &tracker, []Issue{ordered})
+		if err != nil {
+			t.Fatalf("forestGate on a tracker under an ordered root: %v", err)
+		}
+		if g != nil {
+			t.Errorf("the gate armed for a forest being retired: %+v, want no observation read", g)
+		}
+	})
+
+	t.Run("a stale order label on a closed root does not disarm it", func(t *testing.T) {
+		// The order retires with its root: an order label that outlived
+		// the close is stale and no order, decomposeReady's hold-off
+		// fires only under a root that stands, and the tracker's row
+		// beneath a closed labelled root stays reachable — an unarmed
+		// gate there would leave that row failing closed on an
+		// observation it was never paid for, freezing the forest's
+		// curation on the real path while the decision layer stayed
+		// green (§forgejo/decisions/forest-teardown, s-git/maitred#319).
+		stale := root
+		stale.Labels = []string{LabelIdeation, LabelTeardownForest}
+		g, err := eng.forestGate(Event{Kind: KindIssue, Type: EventIssueCommented, Repo: "o/r", Number: tracker.Number, Sender: "alice"}, &tracker, []Issue{stale})
+		if err != nil {
+			t.Fatalf("forestGate on a tracker under a root carrying a stale order: %v", err)
+		}
+		if g == nil {
+			t.Fatal("the gate stayed off for a reachable tracker row under a stale order label")
+		}
+		if g.RootRepo != "o/r" || g.RootNumber != 1 {
+			t.Errorf("gate observed %s %d, want the forest's own root o/r 1", g.RootRepo, g.RootNumber)
+		}
+		if g.Current == "" {
+			t.Error("the gate armed with no observation of the forest")
+		}
+	})
+
+	t.Run("the order reads the same on either carrier", func(t *testing.T) {
+		// Arming asks standsUnderTeardownOrder of the root whichever carrier
+		// arrived. An open root carrying the order reaches no gated row —
+		// that root's row is the order's — and a closed one reaches no
+		// decompose row at all, so an order label that outlived its root
+		// arms nothing here and freezes nothing beneath it
+		// (§forgejo/decisions/forest-teardown, s-git/maitred#319).
+		ordered := root
+		ordered.State = "open"
+		ordered.Labels = []string{LabelIdeation, LabelTeardownForest}
+		g, err := eng.forestGate(Event{Kind: KindIssue, Type: EventIssueCommented, Repo: "o/r", Number: ordered.Number, Sender: "alice"}, &ordered, nil)
+		if err != nil {
+			t.Fatalf("forestGate on a root standing under an order: %v", err)
+		}
+		if g != nil {
+			t.Errorf("the gate armed for a root the order owns: %+v, want no observation read", g)
+		}
+
+		stale := ordered
+		stale.State = "closed"
+		g, err = eng.forestGate(Event{Kind: KindIssue, Type: EventIssueCommented, Repo: "o/r", Number: stale.Number, Sender: "alice"}, &stale, nil)
+		if err != nil {
+			t.Fatalf("forestGate on a root carrying a stale order: %v", err)
+		}
+		if g != nil {
+			t.Errorf("the gate armed for a closed root: %+v, want no observation read", g)
+		}
+	})
+
+	t.Run("a tracker whose root still stands asks the same gate", func(t *testing.T) {
+		// The row this gate answers is reachable whatever the standing of
+		// the root that gates it, so leaving the gate off here would hand
+		// that row an input it never paid for
+		// (§forgejo/reconciliation/the-state-is-the-watermark, s-git/maitred#319).
 		standing := root
 		standing.State = "open"
 		g, err := eng.forestGate(Event{Kind: KindIssue, Type: EventIssueCommented, Repo: "o/r", Number: tracker.Number, Sender: "alice"}, &tracker, []Issue{standing})
 		if err != nil {
 			t.Fatalf("forestGate on a tracker under a standing root: %v", err)
 		}
-		if g != nil {
-			t.Errorf("the gate armed where the root's own row carries the curation: %+v", g)
+		if g == nil {
+			t.Fatal("the gate stayed off for the tracker's own comment row while its root stood")
+		}
+		if g.RootRepo != "o/r" || g.RootNumber != 1 {
+			t.Errorf("gate observed %s %d, want the forest's own root o/r 1", g.RootRepo, g.RootNumber)
+		}
+		if g.Current == "" {
+			t.Error("the gate armed with no observation of the forest")
 		}
 	})
 }

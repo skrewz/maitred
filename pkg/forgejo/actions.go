@@ -1063,9 +1063,11 @@ func mergeOrWaitReady(e Event, s State) (Decision, readyAnswer) {
 // A teardown order stands above the root's row, so a root carrying
 // the order answers "not ready" — the teardown declaration's row
 // decides that forest (§forgejo/decisions/forest-teardown). The order
-// is asked of the root's labels because the root's row is the one that
-// tests it; the tracker's row asks no question of an order, which
-// §decisions/actions does not give it.
+// is asked of the root's labels: the root's row answers the order
+// itself, the tracker's row asks only standsUnderTeardownOrder of the
+// root that gates it. That row is the forest's own row under either
+// standing of that root: a carrier is a carrier, and only an order on
+// the root moves the question the row asks (s-git/maitred#319).
 func decomposeReady(e Event, s State) (Decision, readyAnswer) {
 	issue := s.Issue
 	if issue == nil {
@@ -1101,15 +1103,22 @@ func decomposeReady(e Event, s State) (Decision, readyAnswer) {
 		if gate == nil {
 			return holdOffUnsatisfied(ActionDecompose, fmt.Sprintf("issue %d is an open %s tracker blocked by %d open issue(s) and gated by no %s issue; state calls for no action", issue.Number, LabelOutcome, len(openBlockers(s.Blockers)), LabelIdeation), "blockers.states"), readyNo
 		}
-		if gate.State == "open" {
-			return holdOffUnsatisfied(ActionDecompose, fmt.Sprintf("issue %d is an open %s tracker whose %s root %d is still open; its own row carries the curation", issue.Number, LabelOutcome, LabelIdeation, gate.Number), "blockers.states"), readyNo
+		if standsUnderTeardownOrder(gate) {
+			// The order stands above that root's own row, so the forest is
+			// being retired and no carrier's row is curating it — the
+			// reading standsUnderTeardownOrder names, asked from the carrier
+			// the run reports on (§forgejo/decisions/forest-teardown,
+			// s-git/maitred#319).
+			return holdOffUnsatisfied(ActionDecompose, fmt.Sprintf("issue %d is an open %s tracker whose %s root %d carries %s: that root's row is the teardown order's, and the forest is being retired rather than re-curated", issue.Number, LabelOutcome, LabelIdeation, gate.Number, LabelTeardownForest), "blockers.states"), readyNo
 		}
-		// A commissioned tracker carries its forest's curation under the
-		// same gate as the root's row: one forest, one answer, whichever
-		// row asks. How many of the forest's members still stand is no
+		// A tracker carries its forest's curation under the same gate as
+		// the root's row, whether that root closed or still stands: one
+		// forest, one answer, whichever row asks. Neither the root's
+		// standing nor how many of the forest's members still stand is an
 		// input here — the tracker's own open state is what keeps the
-		// forest under curation (§forgejo/decisions/actions, s-git/maitred#279).
-		return digestGateAnswer(s.ForestGate, fmt.Sprintf("issue %d is an open %s tracker commissioned by %s %d", issue.Number, LabelOutcome, LabelIdeation, gate.Number),
+		// forest under curation (§forgejo/decisions/actions, s-git/maitred#279,
+		// s-git/maitred#319).
+		return digestGateAnswer(s.ForestGate, fmt.Sprintf("issue %d is an open %s tracker gated by %s %d", issue.Number, LabelOutcome, LabelIdeation, gate.Number),
 			holdOffUnproven(ActionDecompose, "forest digest gate", fmt.Sprintf("the re-fetch assembled no observation of issue %d's forest", issue.Number)), readyUnproven)
 	}
 	return holdOffUnsatisfied(ActionDecompose, fmt.Sprintf("issue %d is neither an open %s root nor an %s tracker: no row asks decompose of it", issue.Number, LabelIdeation, LabelOutcome), "issue.labels"), readyNo
@@ -1142,21 +1151,22 @@ func digestGateAnswer(g *ForestDigestGate, subject string, gateUnarmed Decision,
 		}
 		return gateUnarmed, unarmedAnswer
 	}
+	// The verdict leg is a suppression lifted, not one added: the
+	// reviewer's rejection moves no folded fact, so a forest at rest
+	// would hold off here but for this leg. Attaching it moves the digest
+	// of the tracker's own row, whose declaration names its labels, so
+	// that row dispatches at once; what the verdict leaves unmoved is the
+	// digest every re-fire asks of, a revision the row cannot move and so
+	// the re-fire bound's to pace: one curation run per forest per
+	// interval until the verdict changes. atTheVerdictReFire names that
+	// leg once, so the row asking it and the bound spacing it cannot
+	// disagree (§forgejo/reconciliation/rows-that-re-fire-at-a-digest-they-cannot-move,
+	// s-git/maitred#302, s-git/maitred#319).
+	if atTheVerdictReFire(g) {
+		return dispatch(ActionDecompose, fmt.Sprintf("%s: the forest's actionable-state digest is unchanged, but %s stands on its tracker: the reviewer found the forest wanting, a state no curation run can move; the state calls for decompose",
+			subject, LabelUnapprovedForest)), readyYes
+	}
 	if g.Current == g.Stored {
-		if g.Unapproved {
-			// The verdict leg is a suppression lifted, not one added: the
-			// reviewer's rejection moves no folded fact, so a forest at
-			// rest would hold off here but for this leg. Attaching it moves
-			// the digest of the tracker's own row, whose declaration names
-			// its labels, so that row dispatches at once; what the verdict
-			// leaves unmoved is the digest every re-fire asks of, a revision
-			// the row cannot move and so the re-fire bound's to pace: one
-			// curation run per forest per interval until the verdict changes
-			// (§forgejo/reconciliation/rows-that-re-fire-at-a-digest-they-cannot-move,
-			// s-git/maitred#302).
-			return dispatch(ActionDecompose, fmt.Sprintf("%s: the forest's actionable-state digest is unchanged, but %s stands on its tracker: the reviewer found the forest wanting, a state no curation run can move; the state calls for decompose",
-				subject, LabelUnapprovedForest)), readyYes
-		}
 		return holdOffUnsatisfied(ActionDecompose, fmt.Sprintf("%s: the forest's actionable-state digest is unchanged since it was last observed: nothing a decompose run could act on has moved", subject), "forest digest gate"), readyNo
 	}
 	if g.Stored == "" {
@@ -1171,6 +1181,17 @@ func digestGateAnswer(g *ForestDigestGate, subject string, gateUnarmed Decision,
 // (§forgejo/decisions/actionable-state-digest).
 func unarmedDigestGate(g *ForestDigestGate) bool {
 	return g == nil || g.Current == ""
+}
+
+// atTheVerdictReFire reports the forest-review verdict's leg of the
+// gated decompose row: a forest at rest whose tracker stands under the
+// reviewer's rejection, dispatching at a digest the row cannot move.
+// Both the row that asks that leg and the bound that spaces it call
+// this, so the two cannot disagree about which dispatch is the
+// verdict's (§forgejo/decisions/actionable-state-digest,
+// s-git/maitred#302, s-git/maitred#319).
+func atTheVerdictReFire(g *ForestDigestGate) bool {
+	return g.Current == g.Stored && g.Unapproved
 }
 
 // wrapUpReady is wrap-up's predicate: an open outcome tracker with no
