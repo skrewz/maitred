@@ -94,10 +94,11 @@ func checkStrokes(s Strokes) error {
 		{"root", s.Root},
 		{"tracker", s.Tracker},
 		{"member", s.Member},
+		{"human_blocking", s.HumanBlocking},
 		{"closed", s.Closed},
 	} {
 		if !isHex(stroke.hex) {
-			return fmt.Errorf("renderer: the %s stroke %q is not a #rrggbb read from a label", stroke.class, stroke.hex)
+			return fmt.Errorf("renderer: the %s stroke %q is not a #rrggbb travelling with the graph", stroke.class, stroke.hex)
 		}
 	}
 	return nil

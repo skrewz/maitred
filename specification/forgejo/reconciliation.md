@@ -252,9 +252,10 @@ a forest whose picture an event moved states that instant in both of them
 - **The strokes come from the forge's own labels.** `root` takes the colour of
   the `ideation` label on the root, `tracker` the colour of the `outcome` label
   on the tracker (§forgejo/renderer/classes-and-strokes). No label names the
-  `member` class or the `closed` dim, so those two travel with the engine as the
-  house hexes the drawing was converted from — `#6b7a8c` and `#3fb950` — which
-  is the only colouring the engine owns. Where a role label's colour cannot be
+  `member`, `human_blocking` or `closed` classes, so those three travel with
+  the engine — the house hexes the drawing was converted from, `#6b7a8c` and
+  `#3fb950`, and the orange border of a now-blocking human task — which is the
+  only colouring the engine owns. Where a role label's colour cannot be
   read, nothing is written rather than a chart drawn in invented hexes.
 - **A failure is one forest's own.** A read that fails, a graph the renderer
   refuses, a ceiling the source will not fit even collapsed

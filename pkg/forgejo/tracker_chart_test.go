@@ -522,7 +522,7 @@ func TestTrackerBlock_DrawsTheGraphItGathers(t *testing.T) {
 		"flowchart TD",
 		`i_out_1{{`,                       // the root is a hexagon
 		`i_out_2(["`,                      // the tracker is a stadium
-		"⚑",                               // the person's claim carries its prefix
+		"🧑",                               // the person's claim carries its prefix
 		"✅",                               // a closed member carries the mark
 		"closed 2026-10-05 12:00 UTC",     // and the forge's own close time
 		"(#3)",                            // the grouping issue names its members
@@ -531,6 +531,7 @@ func TestTrackerBlock_DrawsTheGraphItGathers(t *testing.T) {
 		`stroke:#5319e7,stroke-width:2px`, // the root's hex is its label's
 		`stroke:#1d76db,stroke-width:2px`, // the tracker's hex is its label's
 		`stroke:#6b7a8c`,                  // the member class is the engine's
+		`stroke:#f0883e`,                  // and so is the wait's border
 	}
 	for _, want := range wants {
 		if !strings.Contains(region, want) {
