@@ -37,10 +37,11 @@ const closedTimeLayout = "2006-01-02 15:04 MST"
 // (§forgejo/renderer/labels).
 const separator = " · "
 
-// classOrder is the order the classes are declared in and the order a node
-// takes one of them: root, tracker, member, closed
-// (§forgejo/renderer/classes-and-strokes).
-var classOrder = []string{"root", "tracker", "member", "closed"}
+// classOrder is the order the classes are declared in and named in: root,
+// tracker, member, human_blocking, closed. The order a node takes one is the
+// ladder in classOf, where a closed member keeps `closed` whatever its
+// now-blocking state (§forgejo/renderer/classes-and-strokes).
+var classOrder = []string{"root", "tracker", "member", "human_blocking", "closed"}
 
 // Role is what a forest row is (§forgejo/renderer/identifiers-and-shapes). The
 // root's role is never carried here: the root is the graph's Root field, and
@@ -57,9 +58,10 @@ const (
 	// RoleSync is a grouping issue: a rectangle whose label carries the numbers
 	// of the members that block it (§forgejo/renderer/labels).
 	RoleSync
-	// RoleHumanTask is a task for a fleshier agent: a rectangle prefixed ⚑,
-	// which is what carries its role — four classes are declared, and a human
-	// task is drawn in member (§forgejo/renderer/classes-and-strokes).
+	// RoleHumanTask is a task for a fleshier agent: a rectangle prefixed 🧑,
+	// which is what carries its role, and bordered in the human_blocking
+	// class while the task is now-blocking — open with every work-order
+	// blocker closed (§forgejo/renderer/classes-and-strokes).
 	RoleHumanTask
 )
 
@@ -104,15 +106,20 @@ type Edge struct {
 	From, To Ref
 }
 
-// Strokes carries the classes' hexes as the graph's own data. Each is read fresh
-// at each render from the colour of the label that names the role on a forest
-// issue; the renderer invents none and caches none
+// Strokes carries the classes' hexes as the graph's data. Each is read fresh
+// at each render — from the colour of the label that names the role on a
+// forest issue, or supplied by the caller where no role label names the class
+// — and the renderer invents none and caches none
 // (§forgejo/renderer/classes-and-strokes).
 type Strokes struct {
 	Root    string
 	Tracker string
 	Member  string
-	Closed  string
+	// HumanBlocking is the border of a now-blocking human task: the wait on
+	// the person, which no role label names
+	// (§forgejo/renderer/classes-and-strokes).
+	HumanBlocking string
+	Closed        string
 }
 
 // Graph is the forest: the ideation root, the rows the root reaches — trackers
@@ -155,6 +162,10 @@ type node struct {
 	summary     string
 	syncNumbers []int
 	fan         int
+	// nowBlocking marks the open human task every work-order blocker of
+	// which stands closed — the wait the forest now has
+	// (§forgejo/renderer/classes-and-strokes).
+	nowBlocking bool
 }
 
 // edge is one drawn edge between two nodes.
@@ -281,6 +292,27 @@ func prepare(g Graph) (*forest, error) {
 	reduced, err := reduceWork(work)
 	if err != nil {
 		return nil, err
+	}
+
+	// The now-blocking mark reads the unreduced work order, as the sync
+	// labels do: an edge the reduction drops still states a blocker, and
+	// only an open blocker holds the mark back
+	// (§forgejo/renderer/classes-and-strokes,
+	// §forgejo/observability/the-warnings-a-forest-carries).
+	// This is the forest's own work order, not the blocker listing
+	// humanTaskWarning reads: an open blocker outside the forest's rows
+	// holds that warning back while the border here still stands.
+	for _, n := range nodes {
+		if n.role != RoleHumanTask || n.closed {
+			continue
+		}
+		n.nowBlocking = true
+		for _, e := range work {
+			if e.to.id == n.id && !e.from.closed {
+				n.nowBlocking = false
+				break
+			}
+		}
 	}
 	position := positions(nodes)
 

@@ -47,15 +47,18 @@ const (
 	// configured location (§forgejo/config/tracker-chart). stampAt spells an
 	// instant in it.
 	stampLayout = "2006-01-02 15:04 MST"
-	// strokeMemberHex and strokeClosedHex colour the two classes no role
-	// label names: a work item carries no kind label whose colour could be
-	// read, and neither does "closed". They are the only colours the engine
-	// owns, and they are the hexes the drawing was converted from — the
-	// same pair the renderer's golden files pin
+	// strokeMemberHex, strokeClosedHex and strokeHumanBlockingHex colour the
+	// three classes no role label names: a work item carries no kind label
+	// whose colour could be read, neither does "closed", and neither does
+	// the wait on a person. They are the only colours the engine owns, the
+	// first two being the hexes the drawing was converted from — the same
+	// pair the renderer's golden files pin — and the third the orange
+	// border of a now-blocking human task
 	// (§forgejo/reconciliation/the-tracker-block,
 	// §forgejo/renderer/classes-and-strokes).
-	strokeMemberHex = "#6b7a8c"
-	strokeClosedHex = "#3fb950"
+	strokeMemberHex        = "#6b7a8c"
+	strokeClosedHex        = "#3fb950"
+	strokeHumanBlockingHex = "#f0883e"
 )
 
 // errFenceAmbiguous reports a description whose region belongs to the engine is
@@ -591,10 +594,11 @@ func (e *Engine) renderForestChart(forest Forest) (string, error) {
 		Members: chartNodes(rows),
 		Edges:   edges,
 		Strokes: renderer.Strokes{
-			Root:    rootHex,
-			Tracker: trackerHex,
-			Member:  strokeMemberHex,
-			Closed:  strokeClosedHex,
+			Root:          rootHex,
+			Tracker:       trackerHex,
+			Member:        strokeMemberHex,
+			HumanBlocking: strokeHumanBlockingHex,
+			Closed:        strokeClosedHex,
 		},
 	}
 	return renderer.Render(graph, renderer.Config{

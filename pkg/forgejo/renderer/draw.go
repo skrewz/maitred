@@ -41,13 +41,13 @@ func draw(f *forest, strokes Strokes, cfg Config, collapsed bool) string {
 }
 
 // drawNodes declares one line per issue, in node order, and files each under
-// the class its role and state put it in (§forgejo/renderer/identifiers-and-shapes,
+// the class its role, state and wait put it in (§forgejo/renderer/identifiers-and-shapes,
 // §forgejo/renderer/classes-and-strokes).
 func drawNodes(b *strings.Builder, f *forest, cfg Config, classes map[string][]string) {
 	for _, n := range f.nodes {
 		opening, closing := shapeOf(n.kind)
 		fmt.Fprintf(b, "  %s%s\"%s\"%s\n", n.id, opening, n.label(cfg), closing)
-		class := classOf(n.kind, n.closed)
+		class := classOf(n.kind, n.closed, n.nowBlocking)
 		classes[class] = append(classes[class], n.id)
 	}
 }
@@ -104,7 +104,7 @@ func drawCollapsed(b *strings.Builder, f *forest, classes map[string][]string) {
 			kind = 1
 		}
 		opening, closing := shapeOf(kind)
-		class := classOf(kind, repo.allClosed)
+		class := classOf(kind, repo.allClosed, false)
 		prefix := ""
 		if repo.allClosed {
 			prefix = "✅ "
@@ -162,12 +162,13 @@ func drawEdges(b *strings.Builder, f *forest) {
 	}
 }
 
-// drawClasses declares the four classes in order, then names each class's
+// drawClasses declares the five classes in order, then names each class's
 // members (§forgejo/renderer/classes-and-strokes).
 func drawClasses(b *strings.Builder, strokes Strokes, classes map[string][]string) {
 	fmt.Fprintf(b, "  classDef root stroke:%s,stroke-width:2px\n", strokes.Root)
 	fmt.Fprintf(b, "  classDef tracker stroke:%s,stroke-width:2px\n", strokes.Tracker)
 	fmt.Fprintf(b, "  classDef member stroke:%s\n", strokes.Member)
+	fmt.Fprintf(b, "  classDef human_blocking stroke:%s\n", strokes.HumanBlocking)
 	fmt.Fprintf(b, "  classDef closed stroke:%s,stroke-dasharray:4 3,fill:%s,fill-opacity:0.25\n",
 		strokes.Closed, strokes.Closed)
 	for _, class := range classOrder {
@@ -192,9 +193,10 @@ func shapeOf(kind int) (opening, closing string) {
 }
 
 // classOf is the ladder both views take a class from: the root's, a
-// tracker's, the dim of a closed member, and member for every other role
+// tracker's, the dim of a closed member, the border of a now-blocking human
+// task, and member for every other role
 // (§forgejo/renderer/classes-and-strokes).
-func classOf(kind int, closed bool) string {
+func classOf(kind int, closed, nowBlocking bool) string {
 	switch {
 	case kind == 0:
 		return "root"
@@ -202,6 +204,8 @@ func classOf(kind int, closed bool) string {
 		return "tracker"
 	case closed:
 		return "closed"
+	case nowBlocking:
+		return "human_blocking"
 	default:
 		return "member"
 	}
@@ -233,7 +237,7 @@ func (n *node) label(cfg Config) string {
 	}
 	prefix := ""
 	if n.role == RoleHumanTask {
-		prefix += "⚑ "
+		prefix += "🧑 "
 	}
 	if n.closed {
 		prefix += "✅ "

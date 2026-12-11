@@ -35,7 +35,7 @@ The source is, in this order:
    then the members — each group by repository name, then by number,
 4. the work-order edges, sorted by source, then target,
 5. the `classDef` declarations, in the order `root`, `tracker`, `member`,
-   `closed`,
+   `human_blocking`, `closed`,
 6. the `class` statements, in that same order, each naming its members in node
    order.
 
@@ -68,7 +68,7 @@ The shape carries the role:
 | an outcome tracker | stadium `(["…"])` |
 | a work item | rectangle `["…"]` |
 | a sync issue | rectangle `["…"]`, its label carrying its members' numbers |
-| a human task | rectangle `["…"]` prefixed `⚑` |
+| a human task | rectangle `["…"]` prefixed `🧑` |
 
 The role prefix sits outside the anchor, before the label text; where the node
 is also closed the `✅` mark follows the role prefix
@@ -149,29 +149,47 @@ once.
 
 ## Classes and strokes
 
-Four classes are declared, in the order `root`, `tracker`, `member`, `closed`:
+Five classes are declared, in the order `root`, `tracker`, `member`,
+`human_blocking`, `closed`:
 
 ```
 classDef root stroke:#<hex>,stroke-width:2px
 classDef tracker stroke:#<hex>,stroke-width:2px
 classDef member stroke:#<hex>
+classDef human_blocking stroke:#<hex>
 classDef closed stroke:#<hex>,stroke-dasharray:4 3,fill:#<hex>,fill-opacity:0.25
 ```
 
-Four classes, four hexes: the `closed` dim's `fill` carries the same hex as
-its own `stroke`, so no fifth hex — which no role label could have supplied
-— travels in with the graph.
+Five classes, five hexes: the `closed` dim's `fill` carries the same hex as
+its own `stroke`, so no sixth hex travels in with the graph.
 
 A node carries exactly one class: `root` for the root, `tracker` for a
-tracker, `member` for every other member — a human task included, whose role
-the `⚑` prefix carries — and `closed` for a closed member.
+tracker, `human_blocking` for a now-blocking human task, `member` for every
+other member — a human task that is not now-blocking included, whose role
+the `🧑` prefix carries — and `closed` for a closed member.
+
+A human task is **now-blocking** while it stands open and every work-order
+blocker the graph states for it is closed — a human task with no work-order
+blocker at all included. The wait the border states is this forest's own work
+order, which is not the listing the outcomes view reads: an open blocker that
+stands in no row of this forest holds `human_task_blocking` back there while
+the border still says the person is the wait
+(§forgejo/observability/the-warnings-a-forest-carries,
+§forgejo/reconciliation/the-tracker-block). A blocker here is a node with a
+work-order edge into the human task, read before the transitive
+reduction drops any edge (§forgejo/renderer/edge-classes). The class marks the
+wait with nothing but the border: a now-blocking human task's orange stroke is
+its only difference from `member`, and a closed human task keeps the `closed`
+class whatever the border would have said.
 
 No `stroke` hex is invented by the renderer: each is read **fresh at each
-render** from the colour of the label that names the role on a forest issue,
-and travels into the graph as the graph's own data. The renderer reads no forge
-and caches no hex, which is what makes a label recoloured in the forge show in
-the next chart. Beyond the `closed` dim no `fill` is set, no `color` is set and
-no `stroke-width` above `2px` is set.
+render** — from the colour of the label that names the role on a forest
+issue, or supplied by the caller where no role label names the class, as is
+the way with `member`, `closed` and `human_blocking` — and travels into the
+graph as the graph's own data. The renderer reads no forge and caches no
+hex, which is what makes a label recoloured in the forge show in the next
+chart. Beyond the `closed` dim no `fill` is set, no `color` is set and no
+`stroke-width` above `2px` is set.
 
 ## Closed members
 
@@ -216,7 +234,10 @@ drawn, edges between two repositories are drawn once apiece, and the collapse
 is named in a note line. A collapsed node carries the
 `✅` mark and the `closed` class when every issue it stands for is closed, and
 nothing of closedness otherwise: which of the issues it stands for is closed is
-the graph's, not the drawing's.
+the graph's, not the drawing's. No now-blocking border is drawn there either:
+the wait on a person is one issue's state, and a collapsed node stands for a
+repository, so its class follows the roles and closedness of the issues it
+stands for and no member's now-blocking state reaches it.
 
 Raising the ceiling is a config decision; inventing a second, shorter drawing
 for large forests is not — one graph has one drawing at a given ceiling.

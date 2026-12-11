@@ -19,10 +19,11 @@ func aedt() *time.Location { return time.FixedZone("AEDT", 11*3600) }
 
 func strokes() Strokes {
 	return Strokes{
-		Root:    "#5319e7",
-		Tracker: "#1d76db",
-		Member:  "#6b7a8c",
-		Closed:  "#3fb950",
+		Root:          "#5319e7",
+		Tracker:       "#1d76db",
+		Member:        "#6b7a8c",
+		HumanBlocking: "#f0883e",
+		Closed:        "#3fb950",
 	}
 }
 
@@ -97,10 +98,16 @@ func TestRenderGoldens(t *testing.T) {
 		Members: []Node{
 			{Ref: ref("example/outcomes", 30), Role: RoleTracker, Summary: "outcomes tracker", HTMLURL: "https://example.com/outcomes/issues/30"},
 			{Ref: ref("example/outcomes", 21), Summary: "later outcomes work", HTMLURL: "https://example.com/outcomes/issues/21"},
-			{Ref: ref("example/tasks", 12), Summary: "third tasks work", HTMLURL: "https://example.com/tasks/issues/12"},
+			{Ref: ref("example/tasks", 12), Role: RoleHumanTask, Summary: "third tasks work", HTMLURL: "https://example.com/tasks/issues/12"},
 			{Ref: ref("example/outcomes", 20), Summary: "first outcomes work", HTMLURL: "https://example.com/outcomes/issues/20"},
 			{Ref: ref("example/tasks", 10), Summary: "first tasks work", HTMLURL: "https://example.com/tasks/issues/10"},
-			{Ref: ref("example/tasks", 11), Summary: "second tasks work", HTMLURL: "https://example.com/tasks/issues/11"},
+			{
+				Ref:      ref("example/tasks", 11),
+				Summary:  "second tasks work",
+				HTMLURL:  "https://example.com/tasks/issues/11",
+				Closed:   true,
+				ClosedAt: time.Date(2026, 11, 14, 9, 30, 0, 0, time.UTC),
+			},
 		},
 		Edges: []Edge{
 			{From: ref("example/forest", 1), To: ref("example/outcomes", 30)},
@@ -110,6 +117,7 @@ func TestRenderGoldens(t *testing.T) {
 			{From: ref("example/forest", 1), To: ref("example/outcomes", 20)},
 			{From: ref("example/forest", 1), To: ref("example/outcomes", 21)},
 			{From: ref("example/tasks", 12), To: ref("example/outcomes", 20)},
+			{From: ref("example/tasks", 11), To: ref("example/tasks", 12)},
 		},
 		Strokes: strokes(),
 	}
@@ -258,8 +266,10 @@ func TestNodeID(t *testing.T) {
 	}
 }
 
-// TestShapeCarriesRole checks each role's shape, and the ⚑ prefix that carries
-// a human task's role where the class list leaves it out.
+// TestShapeCarriesRole checks each role's shape, and the 🧑 prefix that
+// carries a human task's role where the class list leaves it out — the
+// member class here because an open blocker still stands before the person
+// (§forgejo/renderer/classes-and-strokes).
 func TestShapeCarriesRole(t *testing.T) {
 	t.Parallel()
 	graph := Graph{
@@ -269,6 +279,9 @@ func TestShapeCarriesRole(t *testing.T) {
 			{Ref: ref("example/forest", 3), Role: RoleSync, HTMLURL: "https://example.com/forest/issues/3"},
 			{Ref: ref("example/forest", 4), Role: RoleHumanTask, HTMLURL: "https://example.com/forest/issues/4"},
 			{Ref: ref("example/forest", 5), HTMLURL: "https://example.com/forest/issues/5"},
+		},
+		Edges: []Edge{
+			{From: ref("example/forest", 5), To: ref("example/forest", 4)},
 		},
 		Strokes: strokes(),
 	}
@@ -280,13 +293,122 @@ func TestShapeCarriesRole(t *testing.T) {
 		`i_forest_1{{"`,
 		`i_forest_2(["`,
 		`i_forest_3["`,
-		`i_forest_4["⚑ <a `,
+		`i_forest_4["🧑 <a `,
 		`i_forest_5["<a `,
 		"  class i_forest_3,i_forest_4,i_forest_5 member\n",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("want %q in the source, got:\n%s", want, got)
 		}
+	}
+}
+
+// TestNowBlockingHumanTaskTakesTheBorder: an open human task whose
+// work-order blockers are all closed is the wait the forest now has, and
+// the human_blocking border says it — an open blocker holds the mark back,
+// the root's membership edge and a tracker's fan state no work order, and a
+// closed human task keeps the closed class (§forgejo/renderer/classes-and-strokes,
+// §forgejo/observability/the-warnings-a-forest-carries).
+func TestNowBlockingHumanTaskTakesTheBorder(t *testing.T) {
+	t.Parallel()
+	root := Node{Ref: ref("example/forest", 1), Summary: "ideation", HTMLURL: url("forest", 1)}
+	tracker := Node{Ref: ref("example/forest", 2), Role: RoleTracker, Summary: "tracker", HTMLURL: url("forest", 2)}
+	human := Node{Ref: ref("example/forest", 4), Role: RoleHumanTask, Summary: "revoke the keys", HTMLURL: url("forest", 4)}
+	open := Node{Ref: ref("example/forest", 5), Summary: "still running", HTMLURL: url("forest", 5)}
+	done := Node{
+		Ref:      ref("example/forest", 6),
+		Summary:  "wrapped up",
+		HTMLURL:  url("forest", 6),
+		Closed:   true,
+		ClosedAt: time.Date(2026, 11, 14, 1, 11, 0, 0, time.UTC),
+	}
+	closedHuman := human
+	closedHuman.Closed = true
+	closedHuman.ClosedAt = time.Date(2026, 11, 14, 2, 45, 0, 0, time.UTC)
+
+	forest := func(members []Node, work ...Edge) Graph {
+		edges := make([]Edge, 0, len(members)+len(work))
+		for _, m := range members {
+			edges = append(edges, Edge{From: root.Ref, To: m.Ref})
+		}
+		return Graph{Root: root, Members: members, Edges: append(edges, work...), Strokes: strokes()}
+	}
+
+	for _, tt := range []struct {
+		name      string
+		graph     Graph
+		target    string
+		wantClass bool
+	}{
+		{
+			name:      "every work-order blocker closed",
+			graph:     forest([]Node{human, done}, Edge{From: done.Ref, To: human.Ref}),
+			target:    "i_forest_4",
+			wantClass: true,
+		},
+		{
+			name:      "a blocker still open",
+			graph:     forest([]Node{human, open}, Edge{From: open.Ref, To: human.Ref}),
+			target:    "i_forest_4",
+			wantClass: false,
+		},
+		{
+			name:      "one blocker closed, one open",
+			graph:     forest([]Node{human, open, done}, Edge{From: done.Ref, To: human.Ref}, Edge{From: open.Ref, To: human.Ref}),
+			target:    "i_forest_4",
+			wantClass: false,
+		},
+		{
+			name: "a blocker the reduction drops still holds the mark back",
+			graph: forest([]Node{human, open, done},
+				Edge{From: done.Ref, To: human.Ref},
+				Edge{From: open.Ref, To: done.Ref},
+				Edge{From: open.Ref, To: human.Ref}),
+			target:    "i_forest_4",
+			wantClass: false,
+		},
+		{
+			name:      "no work-order blocker at all",
+			graph:     forest([]Node{human}),
+			target:    "i_forest_4",
+			wantClass: true,
+		},
+		{
+			name:      "a tracker's fan is no work order",
+			graph:     forest([]Node{human, tracker}, Edge{From: tracker.Ref, To: human.Ref}),
+			target:    "i_forest_4",
+			wantClass: true,
+		},
+		{
+			name:      "closed whatever the border would have said",
+			graph:     forest([]Node{closedHuman}),
+			target:    "i_forest_4",
+			wantClass: false,
+		},
+		{
+			name:      "a work item all around is no human task",
+			graph:     forest([]Node{open, done}, Edge{From: done.Ref, To: open.Ref}),
+			target:    "i_forest_5",
+			wantClass: false,
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			got, err := Render(tt.graph, wideCeiling())
+			if err != nil {
+				t.Fatalf("Render: %v", err)
+			}
+			if !strings.Contains(got, "  classDef human_blocking stroke:#f0883e\n") {
+				t.Errorf("the border class was never declared:\n%s", got)
+			}
+			statement := "class " + tt.target + " human_blocking\n"
+			if tt.wantClass && !strings.Contains(got, statement) {
+				t.Errorf("the now-blocking border did not reach %s:\n%s", tt.target, got)
+			}
+			if !tt.wantClass && strings.Contains(got, statement) {
+				t.Errorf("the border was drawn on %s where the graph states no wait on a person:\n%s", tt.target, got)
+			}
+		})
 	}
 }
 
@@ -707,7 +829,7 @@ func TestClosedMember(t *testing.T) {
 	}
 	for _, want := range []string{
 		`i_forest_2["✅ <a href='https://example.com/forest/issues/2' target='_blank' style='color:inherit;text-decoration:line-through'>forest#2 · wrapped up early</a><br/>closed 2026-11-14 12:11 AEDT"]`,
-		`i_forest_3["⚑ ✅ <a href='https://example.com/forest/issues/3' target='_blank' style='color:inherit;text-decoration:line-through'>forest#3 · awaiting a human</a><br/>closed 2026-11-14 13:45 AEDT"]`,
+		`i_forest_3["🧑 ✅ <a href='https://example.com/forest/issues/3' target='_blank' style='color:inherit;text-decoration:line-through'>forest#3 · awaiting a human</a><br/>closed 2026-11-14 13:45 AEDT"]`,
 		"  class i_forest_2,i_forest_3 closed\n",
 	} {
 		if !strings.Contains(got, want) {
@@ -828,14 +950,14 @@ func TestCollapseNamesItself(t *testing.T) {
 		t.Errorf("a source under the ceiling was collapsed:\n%s", full)
 	}
 
-	small, err := Render(graph, Config{MaxSourceCharacters: 500, Location: aedt()})
+	small, err := Render(graph, Config{MaxSourceCharacters: 600, Location: aedt()})
 	if err != nil {
 		t.Fatalf("Render under the ceiling: %v", err)
 	}
 	for _, want := range []string{
 		`i_forest{{"forest (2)"}}`,
 		`i_tasks["✅ tasks (2)"]`,
-		"%% collapsed to one node per repository: the source exceeds 500 characters",
+		"%% collapsed to one node per repository: the source exceeds 600 characters",
 		"  i_tasks ==> i_forest\n",
 		"  class i_tasks closed\n",
 	} {
@@ -1091,7 +1213,13 @@ func TestRenderErrors(t *testing.T) {
 		},
 		{
 			name:  "an invented colour",
-			graph: Graph{Root: one, Strokes: Strokes{Root: "#fff", Tracker: "#1d76db", Member: "#6b7a8c", Closed: "#3fb950"}},
+			graph: Graph{Root: one, Strokes: Strokes{Root: "#fff", Tracker: "#1d76db", Member: "#6b7a8c", HumanBlocking: "#f0883e", Closed: "#3fb950"}},
+			cfg:   cfg,
+			want:  "stroke",
+		},
+		{
+			name:  "no border hex",
+			graph: Graph{Root: one, Strokes: Strokes{Root: "#5319e7", Tracker: "#1d76db", Member: "#6b7a8c", Closed: "#3fb950"}},
 			cfg:   cfg,
 			want:  "stroke",
 		},
