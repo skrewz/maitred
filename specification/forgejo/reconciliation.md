@@ -471,10 +471,9 @@ can move, so it wakes the row at the unchanged digest, its reason naming
 the verdict label and the re-fire bound spacing the re-fires
 (§forgejo/decisions/actionable-state-digest,
 s-git/maitred#302). The fold is
-computed once per gated row, not once per forest: a quiet forest with an
-open root pays one digest computation per sweep, and one whose root has
-closed pays one per open tracker of a commissioned forest whose row the
-sweep reaches or on whose tracker a comment arrived;
+computed once per gated row, not once per forest: a quiet forest pays one
+digest computation per carrier row the sweep reaches, and one more for
+each comment that arrives on a carrier;
 moved, the row dispatches, naming the component that moved (a blocker's
 state, a member's, the root's, a human comment); never observed, the
 first run is commissioned and the observation is stored. The slot is
@@ -482,10 +481,11 @@ refreshed with the digest and its sub-digests once the dispatch lands, so
 the next sweep asks its question of current values; a dispatch that
 failed leaves the stale slot, and the following sweep retries. The gate is
 armed wherever a `decompose` row is reachable — the root's row on every
-path, the tracker's row on the sweep and on a comment — and an issue that
-reaches no such row pays no digest reads: a root under a teardown, a
-kind-conflicting issue and everything that is not a root or a commissioned
-tracker costs nothing extra. This trades recall for cost: a digest that
+path, the tracker's row on the sweep and on a comment whatever the
+standing of the root that gates it — and an issue that reaches no such
+row pays no digest reads: a root standing under a teardown order, a
+kind-conflicting issue and everything that is not a root or a tracker
+costs nothing extra. This trades recall for cost: a digest that
 misses something a run could have acted on is recovered only by a change
 to a folded fact or by a manually triggered sweep
 (§forgejo/observability/triggering-a-sweep). Where the gate is armed it
@@ -497,19 +497,20 @@ row under the same gate: a human comment is a folded fact and moves the
 digest, while a comment by the configured decomposer identity folds
 nowhere and holds off naming its authorship
 (§forgejo/decisions/loop-prevention, s-git/maitred#147). A comment on an
-open tracker of a commissioned forest takes the tracker's own row under
-that same gate, keyed to the same root: the tracker is where curation
-reports and where wrap-up and the operator's instructions land, so what
-is said there is considered on arrival rather than one interval later
-(s-git/maitred#280). Arrival-time attention is bounded, however:
-because every counted comment is by construction a new digest, the
-tracker's comment row re-fires at the re-fire bound's pace **per
-forest** — one gated dispatch per forest per interval, stamped on the
-forest's own re-fire slot whenever a gated run lands from any carrier or
-path, so a thread's arrival rate is not what commissions runs. The root's
-comment row keeps the per-comment immediacy it shipped with, a root's
-own dispatch leaving the stamp that spaces the tracker's next arrival
-(s-git/maitred#147, s-git/maitred#280), and the pace is a rate rather
+open tracker takes the tracker's own row under that same gate, keyed to
+the same root, whatever the standing of the root that gates it: the
+tracker is where curation reports and where wrap-up and the operator's
+instructions land, so what is said there is considered on arrival rather
+than one interval later (s-git/maitred#280, s-git/maitred#319).
+Arrival-time attention is bounded, however: because every counted comment
+is by construction a new digest, each carrier's comment row re-fires at
+the re-fire bound's pace **per forest** — one gated dispatch per forest
+per interval, stamped on the forest's own re-fire slot whenever a gated
+run lands from any carrier or path, so a thread's arrival rate is not
+what commissions runs. The stamp either carrier's dispatch leaves is the
+one the other's next arrival reads, so one forest gets one run per
+interval whichever carrier asked for it (s-git/maitred#147,
+s-git/maitred#280, s-git/maitred#319), and the pace is a rate rather
 than a lock: it is checked and stamped under the event's own object key,
 so two comments landing on one forest's two carriers at the same instant
 can each land a run, as the digest gate's comparison has always allowed
@@ -526,31 +527,35 @@ root the only trigger, curation would end the moment the human
 commissioned the work — while the work is exactly what reports the
 discoveries a forest must absorb (a blocker nobody listed, a member that
 turned out to need another, a landing set whose membership has moved). So
-every open tracker is decomposed too, **provided its forest is
-commissioned**: the `ideation` issue blocking it is closed. How many of
+every open tracker is decomposed too, whatever the standing of the
+`ideation` issue that gates it: the tracker is a carrier from the moment
+it exists, and the root's closure is what makes the root's own row fall
+silent, not what makes the tracker's row reachable. How many of
 the forest's members still stand is no input to that question — the last
 one to close ends the work, not the forest, whose lifetime is its
-tracker's (s-git/maitred#279). The invariant holds of this row, not of
+tracker's (s-git/maitred#279, s-git/maitred#319). The invariant holds of this row, not of
 every path: the **unblock cascade** dispatches `wrap-up` the moment a
 tracker's last blocker closes and consults no gate
 (§forgejo/decisions/unblock-cascade), so a forest whose leg landed ends
 there with no final look, and what this row backstops is the forest
-whose leg was lost. An open tracker blocked by an **open**
-`ideation` issue holds off instead, naming that root, because the root's
-own row is already dispatching the same curation and a forest is curated
-once per sweep. A tracker with no `ideation` blocker at all holds off
+whose leg was lost. A tracker whose `ideation` root still stands asks
+that row at once rather than waiting a sweep for the root's row to
+notice the forest; the one exception is a root standing under the
+`teardown-forest` order, whose row is the order's and whose forest is
+being retired rather than re-curated (§forgejo/decisions/forest-teardown,
+s-git/maitred#319). A tracker with no `ideation` blocker at all holds off
 naming that absence: a tracker not gated by a root is not a forest's
 tracker, and the engine does not guess which root it belongs to
 (§forgejo/decisions/transition-table). The test is one hop because the
 tracker's own blocker set is the forest, and the tracker is itself a
 member: it carries the membership edge from its root like every other
-member does. The engine reads that edge as the commissioning gate; it
+member does. The engine reads that edge as the forest's gate; it
 never walks a graph to find one.
 
 `decompose` and `wrap-up` are not symmetric, and not by oversight:
 `wrap-up` waits for the tracker's blockers to close, because wrapping up
-means collecting finished work; `decompose` on a root or a commissioned
-tracker consults no blockers, because a forest is under curation while
+means collecting finished work; `decompose` on either carrier consults
+no blockers, because a forest is under curation while
 its tracker is open. The tracker's row therefore asks `decompose` before
 it asks `wrap-up`, and where both are ready the rule an issue carrying
 both reserved labels already states holds: decompose wins. That costs a

@@ -1087,13 +1087,16 @@ func TestReconcile_DecomposeDigestGate_QuietForest(t *testing.T) {
 	if got := len(q.all()); got != 1 {
 		t.Fatalf("quiet forest dispatched %d tasks across two sweeps, want 1", got)
 	}
-	// Each sweep reads the root's blocks three times: the digest
-	// computation, the outcomes view's walk (recordForests) and the
-	// tracker block's graph each make one read
+	// Each sweep reads the root's blocks four times: one digest
+	// computation for each of the forest's two carrier rows, the outcomes
+	// view's walk (recordForests) and the tracker block's graph. The
+	// second digest computation is the price of the tracker's row asking
+	// the forest's gate whatever its root's standing, and the gate is what
+	// keeps that row quiet, so one forest still lands one dispatch
 	// (§forgejo/observability/the-outcomes-view,
-	// §forgejo/reconciliation/the-tracker-block).
-	if got := api.callCount("IssueBlocks:r/1"); got != readsAfterOne+3 {
-		t.Errorf("second sweep cost %d forest reads, want one digest computation, one outcomes walk and one chart graph (%d total)", got-readsAfterOne, readsAfterOne+3)
+	// §forgejo/reconciliation/the-tracker-block, s-git/maitred#319).
+	if got := api.callCount("IssueBlocks:r/1"); got != readsAfterOne+4 {
+		t.Errorf("second sweep cost %d forest reads, want one digest computation per carrier row, one outcomes walk and one chart graph (%d total)", got-readsAfterOne, readsAfterOne+4)
 	}
 }
 
