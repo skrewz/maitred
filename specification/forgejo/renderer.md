@@ -82,9 +82,13 @@ A label is the issue's reference and a summary of it:
 
 `<repo>` is the repository's name — the bare last element of its `owner/repo`, not
 `owner/repo` — and `<summary>` is the summary the graph carries for the node,
-cut to its first five words and collapsed to single spaces, so a caller that
-passes a whole title still gets a bounded label. A sync issue carries the
-numbers of the members that block it after the summary, in ascending order, as
+whole and collapsed to single spaces: a caller that passes a whole title has
+every word of it drawn, since a title cut short costs the reader more than a
+tall node does. No word count bounds a label — the wrap stated below keeps a
+long one readable, and the only length that changes the drawing is the source
+ceiling that collapses a forest to one node per repository
+(§forgejo/renderer/collapsing). A sync issue carries the numbers of the members
+that block it after the summary, in ascending order, as
 ` (#<m1> #<m2> …)` — every member with a work-order edge into it, including one
 the transitive reduction drops from the drawing. A tracker is not among them: a
 tracker's blocking edges are counted into its fan and drawn nowhere
