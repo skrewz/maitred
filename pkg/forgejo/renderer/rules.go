@@ -154,14 +154,11 @@ func escapeText(text string) string {
 	return strings.ReplaceAll(text, `"`, "&quot;")
 }
 
-// sanitizeSummary cuts the label's free text to five words of single-spaced,
-// escaped prose (§forgejo/renderer/labels).
+// sanitizeSummary keeps the label's free text whole as single-spaced, escaped
+// prose: every word a caller hands over is drawn, and only the whitespace and
+// the markup are touched (§forgejo/renderer/labels).
 func sanitizeSummary(summary string) string {
-	words := strings.Fields(summary)
-	if len(words) > summaryWordCap {
-		words = words[:summaryWordCap]
-	}
-	return escapeText(strings.Join(words, " "))
+	return escapeText(strings.Join(strings.Fields(summary), " "))
 }
 
 // wrapLabel breaks a label's text past about 30 characters: the first break

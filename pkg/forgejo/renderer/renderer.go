@@ -23,11 +23,6 @@ import (
 // <br/> breaks it (§forgejo/renderer/labels).
 const labelWrapBudget = 30
 
-// summaryWordCap is the "five words or fewer" a label's summary is cut to, so
-// a caller that hands over a whole title still gets a bounded label
-// (§forgejo/renderer/labels).
-const summaryWordCap = 5
-
 // closedTimeLayout renders the date and time half of a close stamp; the zone
 // abbreviation follows from the configured location
 // (§forgejo/renderer/closed-members).
@@ -88,8 +83,8 @@ func (r Ref) key() string {
 }
 
 // Node is one issue in the forest. Summary is the label's free text — the only
-// text in the source an agent's hand touches, so it is cut to five words and
-// escaped (§forgejo/renderer/labels). ClosedAt is read only where Closed stands,
+// text in the source an agent's hand touches, so it is drawn whole but escaped
+// (§forgejo/renderer/labels). ClosedAt is read only where Closed stands,
 // and rendered in the configured zone (§forgejo/renderer/closed-members).
 type Node struct {
 	Ref

@@ -412,9 +412,11 @@ func TestNowBlockingHumanTaskTakesTheBorder(t *testing.T) {
 	}
 }
 
-// TestSummaryIsCutToFiveWords keeps a caller that hands over a whole title
-// inside the label the contract states (§forgejo/renderer/labels).
-func TestSummaryIsCutToFiveWords(t *testing.T) {
+// TestSummaryIsDrawnWhole keeps every word a caller hands over — a whole title,
+// never its first five — inside the label the contract states, collapsed to
+// single spaces and still wrapped so no line runs past the budget
+// (§forgejo/renderer/labels, s-git/maitred#323).
+func TestSummaryIsDrawnWhole(t *testing.T) {
 	t.Parallel()
 	graph := Graph{
 		Root: Node{
@@ -428,7 +430,7 @@ func TestSummaryIsCutToFiveWords(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Render: %v", err)
 	}
-	want := ">forest#1 ·<br/>one two three four five</a>"
+	want := ">forest#1 ·<br/>one two three four five six<br/>seven</a>"
 	if !strings.Contains(got, want) {
 		t.Errorf("want %q, got:\n%s", want, got)
 	}

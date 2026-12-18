@@ -726,7 +726,7 @@ func drawnEdges(peers []Issue, from Issue, blocked []Issue) []renderer.Edge {
 }
 
 // chartNode is an issue as the renderer draws it. The whole title travels as the
-// summary on purpose: the renderer cuts it to the five words a label carries
+// summary: the label carries every word of it, wrapped rather than cut
 // (§forgejo/renderer/labels). A closed row carries the forge's own close time —
 // never its `updated_at`, whose last edit is not the moment of the close
 // (§forgejo/renderer/closed-members).
