@@ -80,13 +80,14 @@ actions:
     identity: implementer
     timeout: 1h
   decompose:
-    # The spec holds this template to naming the fan-out cap and
-    # requiring the agent to cite it when refusing
+    # The spec holds this template to naming the fan-out cap — 20 by
+    # default, at most 50 where an ideation or tracker issue raises it —
+    # and to citing the cap applied when refusing
     # (§forgejo/config/canned-prompts). Pi splits an invocation's
     # arguments on whitespace, so the text rides quoted — unquoted it
     # arrives as a dozen positional arguments a template reading only
     # $1 never renders.
-    prompt: '/issue-decomposer {{.IssueURL}} "the fan-out cap is 20 tickets per forest — cite this cap when refusing"'
+    prompt: '/issue-decomposer {{.IssueURL}} "the fan-out cap is 20 members per forest; an ideation or tracker issue may raise that forest to at most 50 members when the operator asks — cite the cap you applied when refusing"'
     identity: decomposer
     timeout: 1h
   wrap-up:

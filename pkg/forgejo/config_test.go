@@ -889,22 +889,20 @@ func TestShippedSampleConfigPromptsInvokeCannedPrompts(t *testing.T) {
 		}
 	}
 
-	// The decompose template is held to naming the fan-out cap
-	// (§forgejo/config/canned-prompts): the agent must be told the
-	// number and told to cite it when refusing — told, that is, in text
-	// that survives the argument tokenisation.
+	// The decompose template is held to naming the fan-out cap — the 20
+	// default and the 50 an ideation or tracker issue may raise a forest
+	// to at the operator's request — and to citing the cap applied when
+	// refusing, in text that survives the argument tokenisation
+	// (§forgejo/config/canned-prompts).
 	decompose := cfg.Actions[string(ActionDecompose)].Prompt
-	if !strings.Contains(decompose, "20") || !strings.Contains(strings.ToLower(decompose), "cap") {
-		t.Errorf("decompose prompt %q does not name the fan-out cap", decompose)
-	}
 	quoted := false
 	for _, span := range quotedSpan.FindAllString(decompose, -1) {
-		if strings.Contains(span, "20") && strings.Contains(strings.ToLower(span), "cap") {
+		if strings.Contains(span, "20") && strings.Contains(span, "50") && strings.Contains(strings.ToLower(span), "cap") {
 			quoted = true
 		}
 	}
 	if !quoted {
-		t.Errorf("decompose prompt %q states the fan-out cap outside quotes, where Pi's argument splitting can drop it", decompose)
+		t.Errorf("decompose prompt %q does not state the fan-out cap default of 20 and its override to a maximum of 50 inside quotes, where Pi's argument splitting can drop them", decompose)
 	}
 }
 
