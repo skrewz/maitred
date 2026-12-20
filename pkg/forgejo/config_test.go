@@ -778,6 +778,14 @@ var cannedPromptInvocation = regexp.MustCompile(`^/[a-z0-9-]+ \{\{\.(?:IssueURL|
 // has to sit inside a pair of them (§forgejo/config/canned-prompts).
 var quotedSpan = regexp.MustCompile(`"[^"]*"`)
 
+// fanOutCapContract is the fan-out cap contract
+// §forgejo/config/canned-prompts holds the decompose prompt to, in the
+// order the spec states it: the default, the ceiling, whose ask raises a
+// forest to it and where that ask is read, and citing the cap on a
+// refusal. Order matters here because the numbers must not be able to
+// trade places.
+var fanOutCapContract = regexp.MustCompile(`(?i)cap is 20 .*at most 50 .*operator .*root .*cite .*refus`)
+
 // TestShippedSampleConfigPromptsInvokeCannedPrompts pins the shape the
 // canned prompts must keep: Pi expands a prompt template only when the
 // dispatched message starts with "/<template-name>" (pi's prompt-template
@@ -889,20 +897,19 @@ func TestShippedSampleConfigPromptsInvokeCannedPrompts(t *testing.T) {
 		}
 	}
 
-	// The decompose template is held to naming the fan-out cap — the 20
-	// default and the 50 an ideation or tracker issue may raise a forest
-	// to at the operator's request — and to citing the cap applied when
-	// refusing, in text that survives the argument tokenisation
-	// (§forgejo/config/canned-prompts).
+	// The decompose template is held to the fan-out cap contract
+	// (§forgejo/config/canned-prompts), which fanOutCapContract states and
+	// which is matched within one quoted argument so it survives Pi's
+	// argument tokenisation.
 	decompose := cfg.Actions[string(ActionDecompose)].Prompt
 	quoted := false
 	for _, span := range quotedSpan.FindAllString(decompose, -1) {
-		if strings.Contains(span, "20") && strings.Contains(span, "50") && strings.Contains(strings.ToLower(span), "cap") {
+		if fanOutCapContract.MatchString(span) {
 			quoted = true
 		}
 	}
 	if !quoted {
-		t.Errorf("decompose prompt %q does not state the fan-out cap default of 20 and its override to a maximum of 50 inside quotes, where Pi's argument splitting can drop them", decompose)
+		t.Errorf("decompose prompt %q does not state the fan-out cap contract inside quotes, where Pi's argument splitting can drop it", decompose)
 	}
 }
 

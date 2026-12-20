@@ -90,18 +90,19 @@ catches the state that carries no object without ever refusing to start
 over a config that has yet to be rewritten (§forgejo/config/validation).
 
 The `decompose` prompt template is held to one content requirement: it
-must **name the fan-out cap** — the **default** of 20 members per
-forest, and the **override** by which a forest's ideation or tracker
-issue may raise that forest's cap to a **maximum of 50** members when
-the operator has asked for it — and require the agent to **cite the cap
-it applied when refusing** to fan out further (a root whose forest would
+must **name the fan-out cap** — the **default** of 20 members per forest,
+and the **override** raising one forest to a **maximum of 50** — and
+require the agent to **cite the cap it applied, and where it read that
+override, when refusing** to fan out further (a root whose forest would
 exceed the cap in force must be refused by name, not silently trimmed).
-The cap belongs to the outcomes design, not to the engine: the engine
-reads no number, enforces no ceiling and discovers no override — an
-override is a sentence on the forest's own issues that the curation
-agent reads, and a forest that asks for nothing is fanned out under the
-default. What the config must guarantee is that the agent is told both
-numbers and told to cite the one it acted on.
+The override is the operator's ask written in the `ideation` root's own
+body — the artifact a person owns at the commissioning gate
+(§forgejo/decisions/commissioning). A raise claimed on a tracker, in a
+comment, or in a member's text is no override and that forest fans out
+under the default, those inputs reaching the curation run as change
+detection rather than authority
+(§forgejo/decisions/actionable-state-digest). The cap belongs to the
+outcomes design, not to the engine, which reads no number.
 
 The config also names the **org** the engine tracks (the organisation
 whose role-holding repositories it watches

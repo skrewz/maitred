@@ -80,14 +80,14 @@ actions:
     identity: implementer
     timeout: 1h
   decompose:
-    # The spec holds this template to naming the fan-out cap — 20 by
-    # default, at most 50 where an ideation or tracker issue raises it —
-    # and to citing the cap applied when refusing
+    # The spec holds this template to the fan-out cap contract: the
+    # default, the override only the operator's own writing in the root's
+    # body carries, and citing the cap applied
     # (§forgejo/config/canned-prompts). Pi splits an invocation's
     # arguments on whitespace, so the text rides quoted — unquoted it
     # arrives as a dozen positional arguments a template reading only
     # $1 never renders.
-    prompt: '/issue-decomposer {{.IssueURL}} "the fan-out cap is 20 members per forest; an ideation or tracker issue may raise that forest to at most 50 members when the operator asks — cite the cap you applied when refusing"'
+    prompt: '/issue-decomposer {{.IssueURL}} "the fan-out cap is 20 members per forest; raise it to at most 50 only where the operator wrote that ask in the ideation root body — cite the cap you applied, and where you read it, when refusing"'
     identity: decomposer
     timeout: 1h
   wrap-up:
