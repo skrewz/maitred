@@ -98,19 +98,24 @@ to fan out further** (a root whose forest would exceed the cap in force
 must be refused by name, not silently trimmed; a refusal under the
 default says the forest carried no ask). The override is the ask the
 operator recorded in a comment on the forest's `ideation` or tracker
-issue, decided by authorship. Comments are where the forge records who
-wrote each claim (§forgejo/client/operations); which login is the
-operator's is the site vocabulary's declaration, delivered by
-s-git/s-puppet#395, and this section names no login — so words of that
-author instruct and words of any other author, a dispatched run
-included, are context, and a deployment carrying no such declaration
-raises no forest. A body attests only to who opened it, an edit
+issue, decided by authorship (§forgejo/client/operations): which login
+is the operator's is the site vocabulary's declaration, and a
+deployment carrying no such declaration raises no forest. Words of that
+author instruct, words of any other author, a dispatched run included,
+are context — and a comment by a person the declaration does not name
+is context here too, where the question is the cap; the same phrase in
+§forgejo/decisions/actionable-state-digest settles when curation wakes,
+never what the cap is. A body attests only to who opened it, an edit
 leaving that record untouched (§forgejo/client/operations), so no
 body carries an ask — neither an operator's words parked in one nor
 the tracker's machine-written current-state block
-(§forgejo/reconciliation/the-tracker-block). The cap belongs to the
-outcomes design, not to the engine, which reads no number and applies
-no cap of its own.
+(§forgejo/reconciliation/the-tracker-block). A comment is attributed to
+whoever wrote it, and that record moves no further: an edit leaves the
+author of record where the first write put them, so the run is shown
+who filed a comment and never whose hand last changed it
+(§forgejo/client/operations). The cap belongs to the outcomes design,
+not to the engine, which reads no number and applies no cap of its
+own.
 
 The config also names the **org** the engine tracks (the organisation
 whose role-holding repositories it watches
