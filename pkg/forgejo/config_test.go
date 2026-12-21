@@ -795,7 +795,7 @@ var quotedSpan = regexp.MustCompile(`"[^"]*"`)
 // numbers must not be able to trade places. A locus added beside the
 // named ones cannot be excluded — RE2 has no lookahead — so the spec
 // paragraph, not the pattern, holds the locus closed.
-var fanOutCapContract = regexp.MustCompile(`(?i)cap is 20 .*at most 50 .*operator .*declar.*raise nothing.*in a comment on the ideation or tracker issue .*body.*current-state block.*carry no ask.*instruct.*any other author.*context.*most recent.*settles the cap.*filed.*lowers an earlier raise within that span.*withdraws.*being the ask in force.*governing ask sets the cap.*from 20 to 50.*raises and names no number raises to 50.*lowers or withdraws and names no number raises nothing.*below 20 or above 50 raises nothing.*cite .*no ask.*above the default .*refus`)
+var fanOutCapContract = regexp.MustCompile(`(?i)cap is 20 .*at most 50 .*operator .*login.*declar.*raise nothing.*in a comment on the ideation or tracker issue .*body.*current-state block.*carry no ask.*instruct.*any other author.*context.*same operator.*most recent.*settles the cap.*filed.*lowers an earlier raise within that span.*withdraws.*being the ask in force.*governing ask sets the cap.*from 20 to 50.*raises and names no number raises to 50.*lowers or withdraws and names no number raises nothing.*below 20 or above 50 raises nothing.*cite .*no ask.*above the default .*refus`)
 
 // TestShippedSampleConfigPromptsInvokeCannedPrompts pins the shape the
 // canned prompts must keep: Pi expands a prompt template only when the
@@ -917,9 +917,7 @@ func TestShippedSampleConfigPromptsInvokeCannedPrompts(t *testing.T) {
 	spans := quotedSpan.FindAllString(decompose, -1)
 	if len(spans) != 1 {
 		t.Errorf("decompose prompt %q carries %d quoted arguments, want exactly one — the contract rides in a single quoted span, and a second would reach the run beside it (§forgejo/config/canned-prompts)", decompose, len(spans))
-	}
-	quoted := len(spans) == 1 && fanOutCapContract.MatchString(spans[0])
-	if !quoted {
+	} else if !fanOutCapContract.MatchString(spans[0]) {
 		t.Errorf("decompose prompt %q does not state the fan-out cap contract inside quotes, where Pi's argument splitting can drop it", decompose)
 	}
 }
