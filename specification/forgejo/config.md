@@ -109,11 +109,15 @@ declaration raises no forest. Words of that author instruct, words of any
 other author, a dispatched run included, are context; the phrase *the
 operator's comment* in §forgejo/decisions/actionable-state-digest settles
 when curation wakes, never what the cap is. Where that author left more
-than one ask, the most recent on either carrier settles the cap: a
-revised ask is therefore a new comment, and one that lowers or withdraws
-an earlier raise is the ask in force. A body attests only to who opened
-it, so no body carries an ask — neither an operator's words parked in one
-nor the tracker's machine-written current-state block
+than one ask, the most recent on either carrier settles the cap,
+measured by when a comment was filed — an edit revises a comment in
+place, not in time — so a revised ask is a new comment, and one that
+lowers or withdraws an earlier raise is the ask in force. The governing
+ask sets the cap to the number it names, between the default and the
+ceiling: an ask naming no number raises to the ceiling, one naming a
+number above it is no ask. A body attests only to who opened it, so
+no body carries an ask — neither an operator's words parked in one nor
+the tracker's machine-written current-state block
 (§forgejo/reconciliation/the-tracker-block). The cap belongs to the
 outcomes design, not to the engine, which reads no number and applies no
 cap of its own.
