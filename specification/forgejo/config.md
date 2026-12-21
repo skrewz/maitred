@@ -90,24 +90,18 @@ catches the state that carries no object without ever refusing to start
 over a config that has yet to be rewritten (§forgejo/config/validation).
 
 The `decompose` prompt template is held to one content requirement: it
-must **name the fan-out cap** — the **default** of 20 members per forest,
-and the **override** raising one forest to a **maximum of 50** — and
-require the agent to **cite the cap it applied, and where it read that
-override, whenever it fans out above the default and when refusing to
-fan out further** (a root whose forest would exceed the cap in force
+must **name the fan-out cap** — the **default** of 20 members per
+forest, and the **override** raising one forest to a **maximum of 50** —
+and require the agent to **cite the cap it applied, and where it read
+that override, whenever it fans out above the default and when refusing
+to fan out further** (a root whose forest would exceed the cap in force
 must be refused by name, not silently trimmed; a refusal under the
-default says the root's body carried no ask). The override is the
-operator's ask written in the `ideation` root's own body — the artifact
-a person owns at the commissioning gate
-(§forgejo/decisions/commissioning) — and a curation run reads that body
-whenever it curates the forest the root gates, whether the root still
-stands open or has been commissioned. An `ideation` root's body is
-written by human identities, never by a dispatched run. A raise claimed
-on a tracker, in
-a comment, or in a member's text is no override and that forest fans
-out under the default
-(§forgejo/decisions/actionable-state-digest). The cap belongs to the
-outcomes design, not to the engine, which reads no number.
+default says the forest carried no ask). The override is the ask the
+operator recorded on the forest's `ideation` or tracker issue, decided
+by authorship: the fold carries who wrote every body and comment
+(§forgejo/decisions/actionable-state-digest), so the operator's words
+instruct and a dispatched run's words are context. The cap belongs to
+the outcomes design, not to the engine, which reads no number.
 
 The config also names the **org** the engine tracks (the organisation
 whose role-holding repositories it watches

@@ -780,15 +780,18 @@ var quotedSpan = regexp.MustCompile(`"[^"]*"`)
 
 // fanOutCapContract is the fan-out cap contract
 // §forgejo/config/canned-prompts holds the decompose prompt to, in the
-// order the spec states it: the default, the ceiling, whose ask raises a
-// forest to it and where that ask is read, and citing the cap on a
-// widening and on a refusal. Order matters here because the numbers must
-// not be able to trade places; exclusivity of the locus — the root's
-// body alone — is asserted beside the pattern as the absence of the
-// other loci the spec carves out, since RE2 has no lookahead and the
-// member-text half cannot be excluded at all (the span validly says
-// "members per forest").
-var fanOutCapContract = regexp.MustCompile(`(?i)cap is 20 .*at most 50 .*operator .*root .*cite .*no ask.*above the default .*refus`)
+// order the spec states it: the default, the ceiling, the operator's
+// recorded ask on the ideation or tracker issue, the authorship test
+// that makes words of the operator instruct and words of a dispatched
+// run context, and citing the cap on a widening and on a refusal.
+// Order matters here because the numbers must not be able to trade
+// places, and `operator` and `instruct` are pinned between the ceiling
+// and the citation so a prompt that drops the gate or the authorship
+// test goes red. A locus
+// added beside the named ones — `or a member body` — cannot be
+// excluded, since RE2 has no lookahead; the pin holds the words, and
+// the fold beside them carries the authorship they rest on.
+var fanOutCapContract = regexp.MustCompile(`(?i)cap is 20 .*at most 50 .*operator .*ideation or tracker issue .*instruct.*context.*cite .*no ask.*above the default .*refus`)
 
 // TestShippedSampleConfigPromptsInvokeCannedPrompts pins the shape the
 // canned prompts must keep: Pi expands a prompt template only when the
@@ -903,17 +906,18 @@ func TestShippedSampleConfigPromptsInvokeCannedPrompts(t *testing.T) {
 
 	// The decompose template is held to the fan-out cap contract
 	// (§forgejo/config/canned-prompts), matched within one quoted argument
-	// so it survives Pi's argument tokenisation.
+	// so it survives Pi's argument tokenisation — and asserted to carry
+	// exactly one quoted argument, so no text can be parked in a second
+	// one beside the span the pattern reads.
 	decompose := cfg.Actions[string(ActionDecompose)].Prompt
+	spans := quotedSpan.FindAllString(decompose, -1)
+	if len(spans) != 1 {
+		t.Errorf("decompose prompt %q carries %d quoted arguments, want exactly one — the contract rides in a single quoted span, and a second would reach the run beside it (§forgejo/config/canned-prompts)", decompose, len(spans))
+	}
 	quoted := false
-	for _, span := range quotedSpan.FindAllString(decompose, -1) {
-		if !fanOutCapContract.MatchString(span) {
-			continue
-		}
-		quoted = true
-		lower := strings.ToLower(span)
-		if strings.Contains(lower, "tracker") || strings.Contains(lower, "comment") {
-			t.Errorf("decompose prompt %q names the tracker or a comment as a locus for the fan-out override — only the gating root's body carries the operator's ask (§forgejo/config/canned-prompts)", decompose)
+	for _, span := range spans {
+		if fanOutCapContract.MatchString(span) {
+			quoted = true
 		}
 	}
 	if !quoted {
