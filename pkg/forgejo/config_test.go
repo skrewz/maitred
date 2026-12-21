@@ -780,20 +780,15 @@ var quotedSpan = regexp.MustCompile(`"[^"]*"`)
 
 // fanOutCapContract is the fan-out cap contract
 // §forgejo/config/canned-prompts holds the decompose prompt to, in the
-// order the spec states it: the default, the ceiling, the operator's
-// recorded ask on the ideation or tracker issue, the authorship test
-// that makes words of the operator instruct and words of any other
-// author context, and citing the cap on a widening and on a refusal.
-// Order matters here because the numbers must not be able to trade
-// places, and `operator` and `instruct` are pinned between the ceiling
-// and the citation so a prompt that drops the gate or the authorship
-// test goes red; so does a split that classifies only dispatched
-// runs, leaving every other author unclassified, since `any other
-// author` is pinned too. A locus added beside the named ones — `or a
-// member body` — cannot be excluded, since RE2 has no lookahead; the
-// pin holds the words, and the spec's channel sentence holds the
-// records the authorship test reads.
-var fanOutCapContract = regexp.MustCompile(`(?i)cap is 20 .*at most 50 .*operator .*ideation or tracker issue .*instruct.*any other author.*context.*cite .*no ask.*above the default .*refus`)
+// order the spec states it: the default, the ceiling, the ask as the
+// operator's comment on the ideation or tracker issue, the rule that a
+// body and the tracker's machine-written current-state block carry no
+// ask, the authorship split, and the citation on a widening and on a
+// refusal. Order matters because the numbers must not be able to trade
+// places. A locus added beside the named ones cannot be excluded — RE2
+// has no lookahead — so the spec paragraph, not the pattern, holds the
+// locus closed.
+var fanOutCapContract = regexp.MustCompile(`(?i)cap is 20 .*at most 50 .*operator .*in a comment on the ideation or tracker issue .*body.*current-state block.*carry no ask.*instruct.*any other author.*context.*cite .*no ask.*above the default .*refus`)
 
 // TestShippedSampleConfigPromptsInvokeCannedPrompts pins the shape the
 // canned prompts must keep: Pi expands a prompt template only when the
