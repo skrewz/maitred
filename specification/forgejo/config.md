@@ -101,9 +101,9 @@ operator's ask written in the `ideation` root's own body — the artifact
 a person owns at the commissioning gate
 (§forgejo/decisions/commissioning) — and a curation run reads that body
 whenever it curates the forest the root gates, whether the root still
-stands open or has been commissioned. Writing an `ideation` root's body
-is confined to human identities: no dispatched run edits one, and what
-a run records it records as a comment. A raise claimed on a tracker, in
+stands open or has been commissioned. An `ideation` root's body is
+written by human identities, never by a dispatched run. A raise claimed
+on a tracker, in
 a comment, or in a member's text is no override and that forest fans
 out under the default
 (§forgejo/decisions/actionable-state-digest). The cap belongs to the

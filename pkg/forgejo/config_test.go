@@ -782,11 +782,13 @@ var quotedSpan = regexp.MustCompile(`"[^"]*"`)
 // §forgejo/config/canned-prompts holds the decompose prompt to, in the
 // order the spec states it: the default, the ceiling, whose ask raises a
 // forest to it and where that ask is read, and citing the cap on a
-// refusal and on a widening. Order matters here because the numbers must
+// widening and on a refusal. Order matters here because the numbers must
 // not be able to trade places; exclusivity of the locus — the root's
-// body alone — is asserted beside the pattern, since RE2 has no
-// lookahead.
-var fanOutCapContract = regexp.MustCompile(`(?i)cap is 20 .*at most 50 .*operator .*root .*cite .*refus`)
+// body alone — is asserted beside the pattern as the absence of the
+// other loci the spec carves out, since RE2 has no lookahead and the
+// member-text half cannot be excluded at all (the span validly says
+// "members per forest").
+var fanOutCapContract = regexp.MustCompile(`(?i)cap is 20 .*at most 50 .*operator .*root .*cite .*no ask.*above the default .*refus`)
 
 // TestShippedSampleConfigPromptsInvokeCannedPrompts pins the shape the
 // canned prompts must keep: Pi expands a prompt template only when the
@@ -900,17 +902,18 @@ func TestShippedSampleConfigPromptsInvokeCannedPrompts(t *testing.T) {
 	}
 
 	// The decompose template is held to the fan-out cap contract
-	// (§forgejo/config/canned-prompts), which fanOutCapContract states and
-	// which is matched within one quoted argument so it survives Pi's
-	// argument tokenisation. The locus is exclusive — the root's body and
-	// nothing else — so the quoted argument must also not name the tracker:
-	// a prompt re-widening the locus to tracker text matches the pattern
-	// with every token intact, so its absence is what carries the rule.
+	// (§forgejo/config/canned-prompts), matched within one quoted argument
+	// so it survives Pi's argument tokenisation.
 	decompose := cfg.Actions[string(ActionDecompose)].Prompt
 	quoted := false
 	for _, span := range quotedSpan.FindAllString(decompose, -1) {
-		if fanOutCapContract.MatchString(span) && !strings.Contains(strings.ToLower(span), "tracker") {
-			quoted = true
+		if !fanOutCapContract.MatchString(span) {
+			continue
+		}
+		quoted = true
+		lower := strings.ToLower(span)
+		if strings.Contains(lower, "tracker") || strings.Contains(lower, "comment") {
+			t.Errorf("decompose prompt %q names the tracker or a comment as a locus for the fan-out override — only the gating root's body carries the operator's ask (§forgejo/config/canned-prompts)", decompose)
 		}
 	}
 	if !quoted {
