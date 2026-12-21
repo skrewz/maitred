@@ -780,21 +780,21 @@ var quotedSpan = regexp.MustCompile(`"[^"]*"`)
 
 // fanOutCapContract is the fan-out cap contract
 // §forgejo/config/canned-prompts holds the decompose prompt to, in the
-// order the spec states it: the default, the ceiling, the operator as
-// the login the deployment declares as the operator and never a login
-// that deployment names as any of its identities, its engine account
-// included, the raise nothing that follows no such declaration, the ask
-// as that author's comment on the ideation or tracker issue, the rule
-// that a body and the tracker's machine-written current-state block
-// carry no ask, the authorship split, the newest ask by filing settling
-// the cap where that author left several — a later lowering within the
-// span, or a withdrawal, being the ask in force — the number the
-// governing ask names between the default and the
-// ceiling, the ceiling an ask that raises and names no number reaches,
-// the raise nothing an ask that lowers or withdraws and names no number
-// leaves, the off-span number that is no ask at either end leaving the
-// default standing rather than an earlier raise, and the citation on a
-// widening and on a refusal. Order matters because the
+// order the quoted argument states it: the default, the ceiling, the
+// operator as the login the deployment declares as the operator and
+// never a login that deployment names as any of its identities, its
+// engine account included, the raise nothing that follows no such
+// declaration, the ask as that author's comment on the ideation or
+// tracker issue, the rule that a body and the tracker's machine-written
+// current-state block carry no ask, the authorship split, the newest
+// ask by filing settling the cap where that author left several — a
+// later lowering within the span, or a withdrawal, being the ask in
+// force — the number the governing ask names between the default and
+// the ceiling, the ceiling an ask that raises and names no number
+// reaches, the raise nothing an ask that lowers or withdraws and names
+// no number leaves, the off-span number that is no ask at either end
+// leaving the default standing rather than an earlier raise, and the
+// citation on a widening and on a refusal. Order matters because the
 // numbers must not be able to trade places. A locus added beside the
 // named ones cannot be excluded — RE2 has no lookahead — so the spec
 // paragraph, not the pattern, holds the locus closed.
