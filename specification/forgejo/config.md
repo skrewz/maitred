@@ -103,9 +103,10 @@ issue, decided by the comment's **author of record**
 write put it — [Forgejo's comment-edit path rewrites the text of the row
 it loaded, not its poster](https://codeberg.org/forgejo/forgejo/src/commit/a6161221d8ee540e12e947f9ce8deca6acde2404/routers/api/v1/repo/issue_comment.go#L596)
 — so the forge shows a run who filed a comment and never whose hand last
-changed its text. Which login is the operator's is the site vocabulary's
-declaration (s-git/s-puppet), and a deployment carrying no such
-declaration raises no forest. Words of that author instruct, words of any
+changed its text. The operator is the single login the site vocabulary the
+`decompose` dispatch renders declares — that vocabulary is the deployment's own
+configuration, never this specification — and a deployment declaring none
+raises no forest at all. Words of that author instruct, words of any
 other author, a dispatched run included, are context; the phrase *the
 operator's comment* in §forgejo/decisions/actionable-state-digest settles
 when curation wakes, never what the cap is. Where that author left more
