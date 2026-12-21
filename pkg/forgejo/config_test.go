@@ -916,12 +916,7 @@ func TestShippedSampleConfigPromptsInvokeCannedPrompts(t *testing.T) {
 	if len(spans) != 1 {
 		t.Errorf("decompose prompt %q carries %d quoted arguments, want exactly one — the contract rides in a single quoted span, and a second would reach the run beside it (§forgejo/config/canned-prompts)", decompose, len(spans))
 	}
-	quoted := false
-	for _, span := range spans {
-		if fanOutCapContract.MatchString(span) {
-			quoted = true
-		}
-	}
+	quoted := len(spans) == 1 && fanOutCapContract.MatchString(spans[0])
 	if !quoted {
 		t.Errorf("decompose prompt %q does not state the fan-out cap contract inside quotes, where Pi's argument splitting can drop it", decompose)
 	}
