@@ -784,12 +784,13 @@ var quotedSpan = regexp.MustCompile(`"[^"]*"`)
 // the login the deployment declares and the raise nothing that follows
 // no declaration, the ask as that author's comment on the ideation or
 // tracker issue, the rule that a body and the tracker's machine-written
-// current-state block carry no ask, the authorship split, and the
-// citation on a widening and on a refusal. Order matters because the
-// numbers must not be able to trade places. A locus added beside the
-// named ones cannot be excluded — RE2 has no lookahead — so the spec
-// paragraph, not the pattern, holds the locus closed.
-var fanOutCapContract = regexp.MustCompile(`(?i)cap is 20 .*at most 50 .*operator .*declar.*raise nothing.*in a comment on the ideation or tracker issue .*body.*current-state block.*carry no ask.*instruct.*any other author.*context.*cite .*no ask.*above the default .*refus`)
+// current-state block carry no ask, the authorship split, the newest ask
+// settling the cap where that author left several, and the citation on a
+// widening and on a refusal. Order matters because the numbers must not
+// be able to trade places. A locus added beside the named ones cannot be
+// excluded — RE2 has no lookahead — so the spec paragraph, not the
+// pattern, holds the locus closed.
+var fanOutCapContract = regexp.MustCompile(`(?i)cap is 20 .*at most 50 .*operator .*declar.*raise nothing.*in a comment on the ideation or tracker issue .*body.*current-state block.*carry no ask.*instruct.*any other author.*context.*most recent.*settles the cap.*cite .*no ask.*above the default .*refus`)
 
 // TestShippedSampleConfigPromptsInvokeCannedPrompts pins the shape the
 // canned prompts must keep: Pi expands a prompt template only when the
