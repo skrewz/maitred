@@ -782,8 +782,10 @@ var quotedSpan = regexp.MustCompile(`"[^"]*"`)
 // §forgejo/config/canned-prompts holds the decompose prompt to, in the
 // order the spec states it: the default, the ceiling, whose ask raises a
 // forest to it and where that ask is read, and citing the cap on a
-// refusal. Order matters here because the numbers must not be able to
-// trade places.
+// refusal and on a widening. Order matters here because the numbers must
+// not be able to trade places; exclusivity of the locus — the root's
+// body alone — is asserted beside the pattern, since RE2 has no
+// lookahead.
 var fanOutCapContract = regexp.MustCompile(`(?i)cap is 20 .*at most 50 .*operator .*root .*cite .*refus`)
 
 // TestShippedSampleConfigPromptsInvokeCannedPrompts pins the shape the
@@ -900,11 +902,14 @@ func TestShippedSampleConfigPromptsInvokeCannedPrompts(t *testing.T) {
 	// The decompose template is held to the fan-out cap contract
 	// (§forgejo/config/canned-prompts), which fanOutCapContract states and
 	// which is matched within one quoted argument so it survives Pi's
-	// argument tokenisation.
+	// argument tokenisation. The locus is exclusive — the root's body and
+	// nothing else — so the quoted argument must also not name the tracker:
+	// a prompt re-widening the locus to tracker text matches the pattern
+	// with every token intact, so its absence is what carries the rule.
 	decompose := cfg.Actions[string(ActionDecompose)].Prompt
 	quoted := false
 	for _, span := range quotedSpan.FindAllString(decompose, -1) {
-		if fanOutCapContract.MatchString(span) {
+		if fanOutCapContract.MatchString(span) && !strings.Contains(strings.ToLower(span), "tracker") {
 			quoted = true
 		}
 	}

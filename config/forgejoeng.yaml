@@ -87,7 +87,7 @@ actions:
     # arguments on whitespace, so the text rides quoted — unquoted it
     # arrives as a dozen positional arguments a template reading only
     # $1 never renders.
-    prompt: '/issue-decomposer {{.IssueURL}} "the fan-out cap is 20 members per forest; raise it to at most 50 only where the operator wrote that ask in the ideation root body — cite the cap you applied, and where you read it, when refusing"'
+    prompt: '/issue-decomposer {{.IssueURL}} "the fan-out cap is 20 members per forest; raise it to at most 50 only where the operator wrote that ask in the ideation root body, open or closed — cite the cap you applied, and where you read it or that the root body carried no ask, whenever you fan out above the default and when refusing"'
     identity: decomposer
     timeout: 1h
   wrap-up:

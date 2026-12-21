@@ -93,14 +93,19 @@ The `decompose` prompt template is held to one content requirement: it
 must **name the fan-out cap** — the **default** of 20 members per forest,
 and the **override** raising one forest to a **maximum of 50** — and
 require the agent to **cite the cap it applied, and where it read that
-override, when refusing** to fan out further (a root whose forest would
-exceed the cap in force must be refused by name, not silently trimmed).
-The override is the operator's ask written in the `ideation` root's own
-body — the artifact a person owns at the commissioning gate
-(§forgejo/decisions/commissioning). A raise claimed on a tracker, in a
-comment, or in a member's text is no override and that forest fans out
-under the default, those inputs reaching the curation run as change
-detection rather than authority
+override, whenever it fans out above the default and when refusing to
+fan out further** (a root whose forest would exceed the cap in force
+must be refused by name, not silently trimmed; a refusal under the
+default says the root's body carried no ask). The override is the
+operator's ask written in the `ideation` root's own body — the artifact
+a person owns at the commissioning gate
+(§forgejo/decisions/commissioning) — and a curation run reads that body
+whenever it curates the forest the root gates, whether the root still
+stands open or has been commissioned. Writing an `ideation` root's body
+is confined to human identities: no dispatched run edits one, and what
+a run records it records as a comment. A raise claimed on a tracker, in
+a comment, or in a member's text is no override and that forest fans
+out under the default
 (§forgejo/decisions/actionable-state-digest). The cap belongs to the
 outcomes design, not to the engine, which reads no number.
 
