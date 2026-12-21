@@ -105,8 +105,7 @@ never whose hand last changed its text. Which login is the operator's
 is the site vocabulary's declaration (s-git/s-puppet), and a
 deployment carrying no such declaration raises no forest. Words of
 that author instruct, words of any other author, a dispatched run
-included, are context; the phrase
-*the operator's comment* in
+included, are context; the phrase *the operator's comment* in
 §forgejo/decisions/actionable-state-digest settles when curation
 wakes, never what the cap is. A body attests only to who opened it, so
 no body carries an ask — neither an operator's words parked in one nor
