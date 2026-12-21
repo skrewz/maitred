@@ -114,9 +114,10 @@ measured by when a comment was filed, so a revised ask is a new comment,
 and one that lowers or withdraws an earlier raise is the ask in force.
 The governing ask sets the cap to the number it names, between the
 default and the ceiling: an ask naming no number raises to the ceiling,
-one naming a number above it is no ask. A body attests only to who
-opened it, so no body carries an ask — neither an operator's words
-parked in one nor the tracker's machine-written current-state block
+one naming a number above it is no ask, leaving the default standing
+rather than reviving an earlier ask. A body attests only to who opened
+it, so no body carries an ask — neither an operator's words parked in
+one nor the tracker's machine-written current-state block
 (§forgejo/reconciliation/the-tracker-block). The cap belongs to the
 outcomes design, not to the engine, which reads no number and applies no
 cap of its own.
