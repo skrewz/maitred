@@ -104,10 +104,10 @@ write put it — [Forgejo's comment-edit path rewrites the text of the row
 it loaded, not its poster](https://codeberg.org/forgejo/forgejo/src/commit/a6161221d8ee540e12e947f9ce8deca6acde2404/routers/api/v1/repo/issue_comment.go#L596)
 — so the forge shows a run who filed a comment and never whose hand last
 changed its text. The operator is the single login the site vocabulary
-the `decompose` dispatch renders — the config s-git/s-puppet deploys,
+the `decompose` dispatch renders — the deployment's own configuration,
 never this specification — declares **as the operator**; a login that
-config names as any of its identities, `engine_account` included, is
-never that login, so no run resolves the phrase to itself. No key
+configuration names as any of its identities, `engine_account` included,
+is never that login, so no run resolves the phrase to itself. No key
 declares the operator — an undeclared key is a load failure
 (§forgejo/config/validation) — so what a run reads is the text its own
 dispatch renders, and where that text declares no login as the operator,
