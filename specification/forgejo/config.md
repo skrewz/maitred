@@ -105,16 +105,15 @@ it loaded, not its poster](https://codeberg.org/forgejo/forgejo/src/commit/a6161
 — so the forge shows a run who filed a comment and never whose hand last
 changed its text. Which login is the operator's is the site vocabulary's
 declaration (s-git/s-puppet), and a deployment carrying no such
-declaration raises no forest. Words of
-that author instruct, words of any other author, a dispatched run
-included, are context; the phrase *the operator's comment* in
-§forgejo/decisions/actionable-state-digest settles when curation
-wakes, never what the cap is. A body attests only to who opened it, so
-no body carries an ask — neither an operator's words parked in one nor
-the tracker's machine-written current-state block
+declaration raises no forest. Words of that author instruct, words of any
+other author, a dispatched run included, are context; the phrase *the
+operator's comment* in §forgejo/decisions/actionable-state-digest settles
+when curation wakes, never what the cap is. A body attests only to who
+opened it, so no body carries an ask — neither an operator's words parked
+in one nor the tracker's machine-written current-state block
 (§forgejo/reconciliation/the-tracker-block). The cap belongs to the
-outcomes design, not to the engine, which reads no number and applies
-no cap of its own.
+outcomes design, not to the engine, which reads no number and applies no
+cap of its own.
 
 The config also names the **org** the engine tracks (the organisation
 whose role-holding repositories it watches
