@@ -111,11 +111,13 @@ operator's comment* in §forgejo/decisions/actionable-state-digest settles
 when curation wakes, never what the cap is. Where that author left more
 than one ask, the most recent on either carrier settles the cap,
 measured by when a comment was filed, so a revised ask is a new comment,
-and one that lowers or withdraws an earlier raise is the ask in force.
-The governing ask sets the cap to the number it names, between the
-default and the ceiling: an ask naming no number raises to the ceiling,
-one naming a number outside that span is no ask, leaving the default
-standing rather than reviving an earlier ask. A body attests only to who opened
+and a later one that lowers an earlier raise within that span, or
+withdraws it, is the ask in force. The governing ask sets the cap to the
+number it names, between the default and the ceiling: an ask that raises
+and names no number raises to the ceiling, one that lowers or withdraws
+and names no number raises nothing, and one naming a number outside that
+span is no ask, leaving the default standing rather than reviving an
+earlier ask. A body attests only to who opened
 it, so no body carries an ask — neither an operator's words parked in
 one nor the tracker's machine-written current-state block
 (§forgejo/reconciliation/the-tracker-block). The cap belongs to the

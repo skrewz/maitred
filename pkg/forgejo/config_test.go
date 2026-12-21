@@ -785,14 +785,17 @@ var quotedSpan = regexp.MustCompile(`"[^"]*"`)
 // no declaration, the ask as that author's comment on the ideation or
 // tracker issue, the rule that a body and the tracker's machine-written
 // current-state block carry no ask, the authorship split, the newest ask
-// by filing settling the cap where that author left several, the number
-// the governing ask names between the default and the ceiling, the
-// off-span number that is no ask at either end, and the citation on a
-// widening and on a refusal. Order matters because the
+// by filing settling the cap where that author left several — a later
+// lowering within the span, or a withdrawal, being the ask in force —
+// the number the governing ask names between the default and the
+// ceiling, the ceiling an ask that raises and names no number reaches,
+// the raise nothing an ask that lowers or withdraws and names no number
+// leaves, the off-span number that is no ask at either end, and the
+// citation on a widening and on a refusal. Order matters because the
 // numbers must not be able to trade places. A locus added beside the
 // named ones cannot be excluded — RE2 has no lookahead — so the spec
 // paragraph, not the pattern, holds the locus closed.
-var fanOutCapContract = regexp.MustCompile(`(?i)cap is 20 .*at most 50 .*operator .*declar.*raise nothing.*in a comment on the ideation or tracker issue .*body.*current-state block.*carry no ask.*instruct.*any other author.*context.*most recent.*settles the cap.*filed.*governing ask sets the cap.*from 20 to 50.*no number raises to 50.*below 20 or above 50 raises nothing.*cite .*no ask.*above the default .*refus`)
+var fanOutCapContract = regexp.MustCompile(`(?i)cap is 20 .*at most 50 .*operator .*declar.*raise nothing.*in a comment on the ideation or tracker issue .*body.*current-state block.*carry no ask.*instruct.*any other author.*context.*most recent.*settles the cap.*filed.*lowers an earlier raise within that span.*being the ask in force.*governing ask sets the cap.*from 20 to 50.*raises and names no number raises to 50.*lowers or withdraws and names no number raises nothing.*below 20 or above 50 raises nothing.*cite .*no ask.*above the default .*refus`)
 
 // TestShippedSampleConfigPromptsInvokeCannedPrompts pins the shape the
 // canned prompts must keep: Pi expands a prompt template only when the
