@@ -81,8 +81,8 @@ actions:
     timeout: 1h
   decompose:
     # The spec holds this template to the fan-out cap contract: the
-    # default, the override the operator's own recorded ask carries,
-    # and citing the cap applied
+    # default, the override and its authorship gate, and citing the
+    # cap applied
     # (§forgejo/config/canned-prompts). Pi splits an invocation's
     # arguments on whitespace, so the text rides quoted — unquoted it
     # arrives as a dozen positional arguments a template reading only
