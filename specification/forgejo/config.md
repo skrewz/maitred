@@ -98,10 +98,12 @@ to fan out further** (a root whose forest would exceed the cap in force
 must be refused by name, not silently trimmed; a refusal under the
 default says the forest carried no ask). The override is the ask the
 operator recorded on the forest's `ideation` or tracker issue, decided
-by authorship: the fold carries who wrote every body and comment
-(§forgejo/decisions/actionable-state-digest), so the operator's words
-instruct and a dispatched run's words are context. The cap belongs to
-the outcomes design, not to the engine, which reads no number.
+by authorship: the forge records who wrote every comment and who
+opened every issue (§forgejo/client/operations) — so the operator's
+words instruct and words of any other author, a dispatched run
+included, are context; the tracker's machine-written current-state
+block carries no ask. The cap belongs to the outcomes design, not to
+the engine, which reads no number and gates nothing on authorship.
 
 The config also names the **org** the engine tracks (the organisation
 whose role-holding repositories it watches
