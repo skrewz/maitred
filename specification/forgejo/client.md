@@ -65,11 +65,10 @@ and the comment's **body**: nothing else about a comment — its timestamps,
 reactions, or the object it hangs off — is mapped, because the digest that
 reads them counts a comment as its author and text alone
 (§forgejo/decisions/actionable-state-digest). A response without a `user`
-object yields an empty author. No edit record is mapped either, and the
-client edits no comment — its one mutation is the body write
-(§forgejo/client/the-one-mutation) — so an edit leaves only the login and
-the replaced text: who filed the comment, never whose hand last changed it
-(§forgejo/config/canned-prompts).
+object yields an empty author. No edit record is mapped and the client
+writes no comment (its one mutation is the body write,
+§forgejo/client/the-one-mutation), so a run sees a comment's login and its
+current text with no way to see a later hand.
 
 Issue responses also report the issue's **body** (`body`). Two seats read
 it: the landing set's revision digests the grouping issue's body, the

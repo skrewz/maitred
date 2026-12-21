@@ -99,11 +99,13 @@ must be refused by name, not silently trimmed; a refusal under the
 default says the forest carried no ask). The override is the ask the
 operator recorded in a comment on the forest's `ideation` or tracker
 issue, decided by the comment's **author of record**
-(§forgejo/client/operations): an edit leaves that record where the
-first write put it, so the forge shows a run who filed a comment and
-never whose hand last changed its text. Which login is the operator's
-is the site vocabulary's declaration (s-git/s-puppet), and a
-deployment carrying no such declaration raises no forest. Words of
+(§forgejo/client/operations): an edit leaves that record where the first
+write put it — [Forgejo's comment-edit path rewrites the text of the row
+it loaded, not its poster](https://codeberg.org/forgejo/forgejo/src/commit/a6161221d8ee540e12e947f9ce8deca6acde2404/routers/api/v1/repo/issue_comment.go#L596)
+— so the forge shows a run who filed a comment and never whose hand last
+changed its text. Which login is the operator's is the site vocabulary's
+declaration (s-git/s-puppet), and a deployment carrying no such
+declaration raises no forest. Words of
 that author instruct, words of any other author, a dispatched run
 included, are context; the phrase *the operator's comment* in
 §forgejo/decisions/actionable-state-digest settles when curation
