@@ -108,27 +108,26 @@ the `decompose` dispatch renders — the deployment's own configuration,
 never this specification — declares **as the operator**; a login that
 configuration names as any of its identities, `engine_account` included,
 is never that login, so no run resolves the phrase to itself. No key
-declares the operator — a deployed file naming one would name a key the
-binary does not declare, refused at load (§forgejo/config/validation) —
-so what a run reads is the text its own dispatch renders, and where that
-text declares no login as the operator, no forest is raised at all.
-Words of that author instruct, words of any other author, a dispatched
-run included, are context; the phrase *the operator's comment* in
-§forgejo/decisions/actionable-state-digest settles when curation wakes,
-never what the cap is. Where that author left more than one ask, the
-most recent on either carrier settles the cap, measured by when a
-comment was filed, so a revised ask is a new comment, and a later one
-that lowers an earlier raise within that span, or withdraws it, is the
-ask in force. The governing ask sets the cap to the number it names,
-between the default and the ceiling: an ask that raises and names no
-number raises to the ceiling, one that lowers or withdraws and names no
-number raises nothing, and one naming a number outside that span is no
-ask, leaving the default standing rather than reviving an earlier ask. A
-body attests only to who opened it, so no body carries an ask — neither
-an operator's words parked in one nor the tracker's machine-written
-current-state block (§forgejo/reconciliation/the-tracker-block). The cap
-belongs to the outcomes design, not to the engine, which reads no number
-and applies no cap of its own.
+declares the operator, so what a run reads is the text its own dispatch
+renders, and where that text declares no login as the operator, no
+forest is raised at all. Words of that author instruct, words of any
+other author, a dispatched run included, are context; the phrase *the
+operator's comment* in §forgejo/decisions/actionable-state-digest
+settles when curation wakes, never what the cap is. Where that author
+left more than one ask, the most recent on either carrier settles the
+cap, measured by when a comment was filed, so a revised ask is a new
+comment, and a later one that lowers an earlier raise within that span,
+or withdraws it, is the ask in force. The governing ask sets the cap to
+the number it names, between the default and the ceiling: an ask that
+raises and names no number raises to the ceiling, one that lowers or
+withdraws and names no number raises nothing, and one naming a number
+outside that span is no ask, leaving the default standing rather than
+reviving an earlier ask. A body attests only to who opened it, so no
+body carries an ask — neither an operator's words parked in one nor the
+tracker's machine-written current-state block
+(§forgejo/reconciliation/the-tracker-block). The cap belongs to the
+outcomes design, not to the engine, which reads no number and applies no
+cap of its own.
 
 The config also names the **org** the engine tracks (the organisation
 whose role-holding repositories it watches
