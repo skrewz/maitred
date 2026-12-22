@@ -778,6 +778,11 @@ var cannedPromptInvocation = regexp.MustCompile(`^/[a-z0-9-]+ \{\{\.(?:IssueURL|
 // has to sit inside a pair of them (§forgejo/config/canned-prompts).
 var quotedSpan = regexp.MustCompile(`"[^"]*"`)
 
+// fanOutCapNumbers is either half of the fan-out cap — the default and the
+// ceiling. A quoted span beside the contract carrying one of them restates
+// the cap there, which the spec bars (§forgejo/config/canned-prompts).
+var fanOutCapNumbers = regexp.MustCompile(`\b(?:20|50)\b`)
+
 // fanOutCapContract is the fan-out cap contract
 // §forgejo/config/canned-prompts holds the decompose prompt to, in the
 // order the quoted argument states it: the default and the ceiling joined by
@@ -916,16 +921,24 @@ func TestShippedSampleConfigPromptsInvokeCannedPrompts(t *testing.T) {
 	}
 
 	// The decompose template is held to the fan-out cap contract
-	// (§forgejo/config/canned-prompts), matched within one quoted argument
-	// so it survives Pi's argument tokenisation — and asserted to carry
-	// exactly one quoted argument, which is that span: no part of the
-	// contract may be parked in a second one the pattern never reads.
+	// (§forgejo/config/canned-prompts), matched within one quoted argument so
+	// it survives Pi's argument tokenisation. A deployment may carry quoted
+	// arguments of its own beside the contract, so the count is of the spans
+	// carrying the contract — exactly one — not of spans in total, and the
+	// cap's numbers ride in no other span: the contract is their one home.
 	decompose := cfg.Actions[string(ActionDecompose)].Prompt
-	spans := quotedSpan.FindAllString(decompose, -1)
-	if len(spans) != 1 {
-		t.Errorf("decompose prompt %q carries %d quoted arguments, want exactly one — the contract rides whole in a single quoted span, and a part of it parked in a second would never be read by the pattern (§forgejo/config/canned-prompts)", decompose, len(spans))
-	} else if !fanOutCapContract.MatchString(spans[0]) {
-		t.Errorf("decompose prompt %q does not state the fan-out cap contract inside quotes, where Pi's argument splitting can drop it", decompose)
+	carriers := 0
+	for _, span := range quotedSpan.FindAllString(decompose, -1) {
+		if fanOutCapContract.MatchString(span) {
+			carriers++
+			continue
+		}
+		if fanOutCapNumbers.MatchString(span) {
+			t.Errorf("decompose prompt names the cap in the quoted argument %s beside the contract — the contract is those numbers' one home (§forgejo/config/canned-prompts)", span)
+		}
+	}
+	if carriers != 1 {
+		t.Errorf("decompose prompt %q carries the whole fan-out cap contract in %d quoted arguments, want exactly one — split across two spans the pattern reads neither half, and parked outside quotes Pi's argument splitting can drop it (§forgejo/config/canned-prompts)", decompose, carriers)
 	}
 }
 
