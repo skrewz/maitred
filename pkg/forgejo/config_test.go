@@ -780,13 +780,14 @@ var quotedSpan = regexp.MustCompile(`"[^"]*"`)
 
 // fanOutCapContract is the fan-out cap contract
 // §forgejo/config/canned-prompts holds the decompose prompt to, in the
-// order the quoted argument states it: the default, the ceiling, the
-// operator as the login the deployment declares as the operator and
-// never a login that deployment names as any of its identities, its
-// engine account included, the raise nothing a deployment that declares
-// no such login is told to obey, the ask as that author's comment on
-// the ideation or tracker issue, the rule that a body and the tracker's
-// machine-written current-state block carry no ask, the authorship split,
+// order the quoted argument states it: the default, the ceiling joined by
+// *only where* to the operator whose ask alone opens it, that operator as
+// the login the deployment declares as the operator and never a login
+// that deployment names as any of its identities, its engine account
+// included, the raise nothing a deployment that declares no such login is
+// told to obey, the ask as that author's comment on the ideation or
+// tracker issue, and one phrase barring an ask from a body and from the
+// tracker's machine-written current-state block, the authorship split,
 // the newest ask on either carrier, by filing, settling the cap where
 // that author left several — a later lowering within the span, or a
 // withdrawal, being the ask in force — the number the governing ask names
@@ -799,7 +800,7 @@ var quotedSpan = regexp.MustCompile(`"[^"]*"`)
 // trade places. A locus added beside the named ones cannot be excluded —
 // RE2 has no lookahead — so the spec paragraph, not the pattern, holds the
 // locus closed.
-var fanOutCapContract = regexp.MustCompile(`(?i)cap is 20 .*at most 50 .*operator .*login.*declares as the operator.*never a login.*identities.*engine account included.*where no login is declared as the operator, raise nothing.*in a comment on the ideation or tracker issue .*body.*current-state block.*carry no ask.*instruct.*any other author.*context.*same operator.*most recent on either carrier.*settles the cap.*filed.*lowers an earlier raise within that span.*withdraws.*being the ask in force.*governing ask sets the cap to the number it names.*from 20 to 50.*raises and names no number raises to 50.*lowers or withdraws and names no number raises nothing.*below 20 or above 50 raises nothing.*leaving the default standing.*cite the cap you applied, and where you read it.*no ask.*above the default .*refus`)
+var fanOutCapContract = regexp.MustCompile(`(?i)cap is 20 .*at most 50 only where the operator .*login.*declares as the operator.*never a login.*identities.*engine account included.*where no login is declared as the operator, raise nothing.*in a comment on the ideation or tracker issue .*a body, and the machine-written current-state block of a tracker, carry no ask.*instruct.*any other author.*context.*same operator.*most recent on either carrier.*settles the cap.*filed.*lowers an earlier raise within that span.*withdraws.*being the ask in force.*governing ask sets the cap to the number it names.*from 20 to 50.*raises and names no number raises to 50.*lowers or withdraws and names no number raises nothing.*below 20 or above 50 raises nothing.*leaving the default standing.*cite the cap you applied, and where you read it.*no ask.*above the default .*refus`)
 
 // TestShippedSampleConfigPromptsInvokeCannedPrompts pins the shape the
 // canned prompts must keep: Pi expands a prompt template only when the
