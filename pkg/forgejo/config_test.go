@@ -916,12 +916,12 @@ func TestShippedSampleConfigPromptsInvokeCannedPrompts(t *testing.T) {
 	// The decompose template is held to the fan-out cap contract
 	// (§forgejo/config/canned-prompts), matched within one quoted argument
 	// so it survives Pi's argument tokenisation — and asserted to carry
-	// exactly one quoted argument, so no text can be parked in a second
-	// one beside the span the pattern reads.
+	// exactly one quoted argument, which is that span: no part of the
+	// contract may be parked in a second one the pattern never reads.
 	decompose := cfg.Actions[string(ActionDecompose)].Prompt
 	spans := quotedSpan.FindAllString(decompose, -1)
 	if len(spans) != 1 {
-		t.Errorf("decompose prompt %q carries %d quoted arguments, want exactly one — the contract rides in a single quoted span, and a second would reach the run beside it (§forgejo/config/canned-prompts)", decompose, len(spans))
+		t.Errorf("decompose prompt %q carries %d quoted arguments, want exactly one — the contract rides whole in a single quoted span, and a part of it parked in a second would never be read by the pattern (§forgejo/config/canned-prompts)", decompose, len(spans))
 	} else if !fanOutCapContract.MatchString(spans[0]) {
 		t.Errorf("decompose prompt %q does not state the fan-out cap contract inside quotes, where Pi's argument splitting can drop it", decompose)
 	}

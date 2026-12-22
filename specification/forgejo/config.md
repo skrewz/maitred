@@ -39,9 +39,13 @@ only, and a template body renders just the placeholders it names, so
 unquoted text arrives as a scatter of positional arguments a template
 that reads `$1` for the URL never renders — the extra text would vanish
 as quietly as a missing slash does. One pair of double quotes makes the
-sentence one argument, and the fan-out cap contract below rides in
-exactly one such argument: a deployment adds no quoted argument beside
-it, so the text a run reads is the contract and nothing else.
+sentence one argument, and the fan-out cap contract below rides in exactly
+one such argument: no part of it may ride in a second quoted argument beside
+the one holding it, since a run reads the spans it is handed, not which of
+them carries the contract. A deployment may carry quoted arguments of its own
+beside the contract — the site vocabulary declaring *the operator* reaches a
+run that way (§forgejo/config/loading) — and the contract stays whole in one
+span.
 
 The template name is part of the contract. The identity's Pi prompt
 directory must hold a template of that name, because Pi falls back to
