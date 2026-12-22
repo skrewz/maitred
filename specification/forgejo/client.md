@@ -60,12 +60,13 @@ of the graph: a dependency row so marked is dropped wherever the engine reads
 what blocks an issue, and a blocking-edge row so marked connects nothing
 (§forgejo/webhook/re-fetch).
 
-Comment responses report only **who wrote the comment** (`user.login`)
+Comment responses report only **who filed the comment** (`user.login`)
 and the comment's **body**: nothing else about a comment — its timestamps,
 reactions, or the object it hangs off — is mapped, because the digest that
 reads them counts a comment as its author and text alone
 (§forgejo/decisions/actionable-state-digest). A response without a `user`
-object yields an empty author.
+object yields an empty author. The client writes no comment (the one
+mutation, §forgejo/client/the-one-mutation).
 
 Issue responses also report the issue's **body** (`body`). Two seats read
 it: the landing set's revision digests the grouping issue's body, the

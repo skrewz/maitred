@@ -177,7 +177,7 @@ type Review struct {
 // timestamps, reactions, or the object it hangs off — is mapped
 // (§forgejo/decisions/actionable-state-digest).
 type Comment struct {
-	// Author is the login of the user who wrote the comment; a
+	// Author is the login of the user who filed the comment; a
 	// response without a user object yields an empty author.
 	Author string
 	// Body is the comment's text.

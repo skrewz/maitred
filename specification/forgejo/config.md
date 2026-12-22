@@ -39,7 +39,15 @@ only, and a template body renders just the placeholders it names, so
 unquoted text arrives as a scatter of positional arguments a template
 that reads `$1` for the URL never renders — the extra text would vanish
 as quietly as a missing slash does. One pair of double quotes makes the
-sentence one argument.
+sentence one argument, and the fan-out cap contract below rides whole in
+exactly one such argument, since a run reads the spans it is handed and
+not which of them carries the contract. A deployment may carry quoted
+arguments of its own beside the contract — the site vocabulary declaring
+*the operator* reaches a run that way (§forgejo/config/loading) — but a
+span beside the contract may restate no part of the cap: the contract is
+those numbers' one home, so a deployment whose site vocabulary states
+them moves them into the contract beside the declaration it carries
+there.
 
 The template name is part of the contract. The identity's Pi prompt
 directory must hold a template of that name, because Pi falls back to
@@ -90,12 +98,44 @@ catches the state that carries no object without ever refusing to start
 over a config that has yet to be rewritten (§forgejo/config/validation).
 
 The `decompose` prompt template is held to one content requirement: it
-must **name the fan-out cap** — at most 20 tickets per forest — and
-require the agent to **cite the cap when refusing** to fan out further
-(a root whose forest would exceed it must be refused by name, not
-silently trimmed). The cap itself belongs to the outcomes design, not
-to the engine; what the config must guarantee is that the agent is
-told the number and is told to cite it.
+must **name the fan-out cap** — the **default** of 20 members per
+forest, and the **override** raising one forest to a **maximum of 50** —
+and require the agent to **cite the cap it applied, and where it read
+that override, whenever it fans out above the default and when refusing
+to fan out further** (a root whose forest would exceed the cap in force
+must be refused by name, not silently trimmed; a refusal under the
+default says the forest carried no ask). The override is the ask the
+operator recorded in a comment on the forest's `ideation` or tracker
+issue, decided by the comment's **author of record**
+(§forgejo/client/operations): an edit leaves that record where the first
+write put it — [Forgejo's comment-edit path rewrites the text of the row
+it loaded, not its poster](https://codeberg.org/forgejo/forgejo/src/commit/a6161221d8ee540e12e947f9ce8deca6acde2404/routers/api/v1/repo/issue_comment.go#L596)
+— so the forge shows a run who filed a comment and never whose hand last
+changed its text. The operator is the single login the site vocabulary
+the `decompose` dispatch renders — the deployment's own configuration,
+never this specification — declares **as the operator**; a login that
+configuration names as any of its identities, `engine_account` included,
+is never that login, so no run resolves the phrase to itself. No key
+declares the operator, so what a run reads is the text its own dispatch
+renders, and where that text declares no login as the operator, no
+forest is raised at all. Words of that author instruct, words of any
+other author, a dispatched run included, are context; the phrase *the
+operator's comment* in §forgejo/decisions/actionable-state-digest
+settles when curation wakes, never what the cap is. Where that author
+left more than one ask, the most recent on either carrier settles the
+cap, measured by when a comment was filed, so a revised ask is a new
+comment, and a later one that lowers an earlier raise within that span,
+or withdraws it, is the ask in force. The governing ask sets the cap to
+the number it names, between the default and the ceiling: an ask that
+raises and names no number raises to the ceiling, one that lowers or
+withdraws and names no number raises nothing, and one naming a number
+outside that span is no ask, leaving the default standing rather than
+reviving an earlier ask. A body attests only to who opened it, so no
+body carries an ask — neither an operator's words parked in one nor the
+tracker's machine-written current-state block
+(§forgejo/reconciliation/the-tracker-block). The cap belongs to the
+outcomes design, not to the engine, which reads no number and applies no
+cap of its own.
 
 The config also names the **org** the engine tracks (the organisation
 whose role-holding repositories it watches

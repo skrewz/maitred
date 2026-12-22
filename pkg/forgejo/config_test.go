@@ -778,6 +778,37 @@ var cannedPromptInvocation = regexp.MustCompile(`^/[a-z0-9-]+ \{\{\.(?:IssueURL|
 // has to sit inside a pair of them (§forgejo/config/canned-prompts).
 var quotedSpan = regexp.MustCompile(`"[^"]*"`)
 
+// fanOutCapNumbers is either half of the fan-out cap — the default and the
+// ceiling. A quoted span beside the contract carrying one of them restates
+// the cap there, which the spec bars (§forgejo/config/canned-prompts).
+var fanOutCapNumbers = regexp.MustCompile(`\b(?:20|50)\b`)
+
+// fanOutCapContract is the fan-out cap contract
+// §forgejo/config/canned-prompts holds the decompose prompt to, in the
+// order the quoted argument states it: the default and the ceiling joined by
+// *only where* in one literal, so a copy that raises the cap whether or not
+// an ask was recorded cannot land ahead of the gate; that operator as the
+// login the deployment declares as the operator and never a login that
+// deployment names as any of its identities, its engine account included,
+// the raise nothing a deployment that declares no such login is told to
+// obey, the ask as that author's comment on the ideation or tracker issue,
+// tracker issue, and one phrase barring an ask from a body and from the
+// tracker's machine-written current-state block, the authorship split,
+// the newest ask on either carrier, by filing, settling the cap where
+// that author left several — a later lowering within the span, or a
+// withdrawal, being the ask in force — the number the governing ask names
+// between the default and the ceiling, the ceiling an ask that raises and
+// names no number reaches, the raise nothing an ask that lowers or
+// withdraws and names no number leaves, the off-span number that is no ask
+// at either end leaving the default standing rather than an earlier raise,
+// and the citation on a widening and on a refusal — the cap applied and
+// where it was read. Order matters because the numbers must not be able to
+// trade places. A locus added beside the named ones cannot be excluded —
+// RE2 has no lookahead — so the spec paragraph, not the pattern, holds the
+// locus closed. The default and the gate form one literal, so rewording that
+// clause asks for the pattern in the same commit.
+var fanOutCapContract = regexp.MustCompile(`(?i)cap is 20 members per forest; raise it to at most 50 only where the operator .*login.*declares as the operator.*never a login.*identities.*engine account included.*where no login is declared as the operator, raise nothing.*in a comment on the ideation or tracker issue .*a body, and the machine-written current-state block of a tracker, carry no ask.*instruct.*any other author.*context.*same operator.*most recent on either carrier.*settles the cap.*filed.*lowers an earlier raise within that span.*withdraws.*being the ask in force.*governing ask sets the cap to the number it names.*from 20 to 50.*raises and names no number raises to 50.*lowers or withdraws and names no number raises nothing.*below 20 or above 50 raises nothing.*leaving the default standing.*cite the cap you applied, and where you read it.*no ask.*above the default .*refus`)
+
 // TestShippedSampleConfigPromptsInvokeCannedPrompts pins the shape the
 // canned prompts must keep: Pi expands a prompt template only when the
 // dispatched message starts with "/<template-name>" (pi's prompt-template
@@ -889,22 +920,25 @@ func TestShippedSampleConfigPromptsInvokeCannedPrompts(t *testing.T) {
 		}
 	}
 
-	// The decompose template is held to naming the fan-out cap
-	// (§forgejo/config/canned-prompts): the agent must be told the
-	// number and told to cite it when refusing — told, that is, in text
-	// that survives the argument tokenisation.
+	// The decompose template is held to the fan-out cap contract
+	// (§forgejo/config/canned-prompts), matched within one quoted argument so
+	// it survives Pi's argument tokenisation. A deployment may carry quoted
+	// arguments of its own beside the contract, so the count is of the spans
+	// carrying the contract — exactly one — not of spans in total, and the
+	// cap's numbers ride in no other span: the contract is their one home.
 	decompose := cfg.Actions[string(ActionDecompose)].Prompt
-	if !strings.Contains(decompose, "20") || !strings.Contains(strings.ToLower(decompose), "cap") {
-		t.Errorf("decompose prompt %q does not name the fan-out cap", decompose)
-	}
-	quoted := false
+	carriers := 0
 	for _, span := range quotedSpan.FindAllString(decompose, -1) {
-		if strings.Contains(span, "20") && strings.Contains(strings.ToLower(span), "cap") {
-			quoted = true
+		if fanOutCapContract.MatchString(span) {
+			carriers++
+			continue
+		}
+		if fanOutCapNumbers.MatchString(span) {
+			t.Errorf("decompose prompt names the cap in the quoted argument %s beside the contract — the contract is those numbers' one home (§forgejo/config/canned-prompts)", span)
 		}
 	}
-	if !quoted {
-		t.Errorf("decompose prompt %q states the fan-out cap outside quotes, where Pi's argument splitting can drop it", decompose)
+	if carriers != 1 {
+		t.Errorf("decompose prompt %q carries the whole fan-out cap contract in %d quoted arguments, want exactly one — split across two spans the pattern reads neither half, and parked outside quotes Pi's argument splitting can drop it (§forgejo/config/canned-prompts)", decompose, carriers)
 	}
 }
 
