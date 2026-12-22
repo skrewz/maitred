@@ -783,11 +783,10 @@ var quotedSpan = regexp.MustCompile(`"[^"]*"`)
 // order the quoted argument states it: the default and the ceiling joined by
 // *only where* in one literal, so a copy that raises the cap whether or not
 // an ask was recorded cannot land ahead of the gate; that operator as the
-// login the deployment declares as the operator and never a login
-// the login the deployment declares as the operator and never a login
-// that deployment names as any of its identities, its engine account
-// included, the raise nothing a deployment that declares no such login is
-// told to obey, the ask as that author's comment on the ideation or
+// login the deployment declares as the operator and never a login that
+// deployment names as any of its identities, its engine account included,
+// the raise nothing a deployment that declares no such login is told to
+// obey, the ask as that author's comment on the ideation or tracker issue,
 // tracker issue, and one phrase barring an ask from a body and from the
 // tracker's machine-written current-state block, the authorship split,
 // the newest ask on either carrier, by filing, settling the cap where
