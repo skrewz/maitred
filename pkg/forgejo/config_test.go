@@ -780,8 +780,10 @@ var quotedSpan = regexp.MustCompile(`"[^"]*"`)
 
 // fanOutCapContract is the fan-out cap contract
 // §forgejo/config/canned-prompts holds the decompose prompt to, in the
-// order the quoted argument states it: the default, the ceiling joined by
-// *only where* to the operator whose ask alone opens it, that operator as
+// order the quoted argument states it: the default and the ceiling joined by
+// *only where* in one literal, so a copy that raises the cap whether or not
+// an ask was recorded cannot land ahead of the gate; that operator as the
+// login the deployment declares as the operator and never a login
 // the login the deployment declares as the operator and never a login
 // that deployment names as any of its identities, its engine account
 // included, the raise nothing a deployment that declares no such login is
@@ -799,8 +801,9 @@ var quotedSpan = regexp.MustCompile(`"[^"]*"`)
 // where it was read. Order matters because the numbers must not be able to
 // trade places. A locus added beside the named ones cannot be excluded —
 // RE2 has no lookahead — so the spec paragraph, not the pattern, holds the
-// locus closed.
-var fanOutCapContract = regexp.MustCompile(`(?i)cap is 20 .*at most 50 only where the operator .*login.*declares as the operator.*never a login.*identities.*engine account included.*where no login is declared as the operator, raise nothing.*in a comment on the ideation or tracker issue .*a body, and the machine-written current-state block of a tracker, carry no ask.*instruct.*any other author.*context.*same operator.*most recent on either carrier.*settles the cap.*filed.*lowers an earlier raise within that span.*withdraws.*being the ask in force.*governing ask sets the cap to the number it names.*from 20 to 50.*raises and names no number raises to 50.*lowers or withdraws and names no number raises nothing.*below 20 or above 50 raises nothing.*leaving the default standing.*cite the cap you applied, and where you read it.*no ask.*above the default .*refus`)
+// locus closed. The default and the gate form one literal, so rewording that
+// clause asks for the pattern in the same commit.
+var fanOutCapContract = regexp.MustCompile(`(?i)cap is 20 members per forest; raise it to at most 50 only where the operator .*login.*declares as the operator.*never a login.*identities.*engine account included.*where no login is declared as the operator, raise nothing.*in a comment on the ideation or tracker issue .*a body, and the machine-written current-state block of a tracker, carry no ask.*instruct.*any other author.*context.*same operator.*most recent on either carrier.*settles the cap.*filed.*lowers an earlier raise within that span.*withdraws.*being the ask in force.*governing ask sets the cap to the number it names.*from 20 to 50.*raises and names no number raises to 50.*lowers or withdraws and names no number raises nothing.*below 20 or above 50 raises nothing.*leaving the default standing.*cite the cap you applied, and where you read it.*no ask.*above the default .*refus`)
 
 // TestShippedSampleConfigPromptsInvokeCannedPrompts pins the shape the
 // canned prompts must keep: Pi expands a prompt template only when the
