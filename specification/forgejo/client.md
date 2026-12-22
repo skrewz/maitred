@@ -66,7 +66,11 @@ reactions, or the object it hangs off — is mapped, because the digest that
 reads them counts a comment as its author and text alone
 (§forgejo/decisions/actionable-state-digest). A response without a `user`
 object yields an empty author. The client writes no comment (the one
-mutation, §forgejo/client/the-one-mutation).
+mutation, §forgejo/client/the-one-mutation). Where a need beyond that
+author-and-body reading falls to the agent a canned prompt dispatches — a
+fan-out clause asking whether a comment was edited since filing
+(§forgejo/config/canned-prompts) — the agent reads the forge's own comment
+representation for itself; no engine call grows a field to serve it.
 
 Issue responses also report the issue's **body** (`body`). Two seats read
 it: the landing set's revision digests the grouping issue's body, the
