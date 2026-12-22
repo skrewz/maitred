@@ -39,7 +39,9 @@ only, and a template body renders just the placeholders it names, so
 unquoted text arrives as a scatter of positional arguments a template
 that reads `$1` for the URL never renders — the extra text would vanish
 as quietly as a missing slash does. One pair of double quotes makes the
-sentence one argument.
+sentence one argument, and the fan-out cap contract below rides in
+exactly one such argument: a deployment adds no quoted argument beside
+it, so the text a run reads is the contract and nothing else.
 
 The template name is part of the contract. The identity's Pi prompt
 directory must hold a template of that name, because Pi falls back to
