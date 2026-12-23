@@ -294,10 +294,23 @@ re-trigger the forest (§forgejo/decisions/loop-prevention,
 maitred#147, maitred#280). The guard compares the delivery's `sender.login`
 against the declared key by **exact, case-sensitive equality** — the
 same rule the `fix-feedback` ownership gate applies to
-`implementer_identity` below. A declaration that does not match the
-account that actually posts (a stale key, a renamed account) leaves
-the guard silently fail-open, so it is the operator's responsibility
-to keep the declared login current; the dispatch reason on the root's
+`implementer_identity` below. What the loader keeps is the pair inside
+this repository: where the key is set, it and the `decompose` entry's
+`identity` name **one account**, and a config that spells them apart is
+refused at load, naming both logins (§forgejo/config/validation,
+maitred#330) — an unset key is no divergence, and declaring it stays
+optional. The two must agree because the run that fans a forest out files
+its refusal report — the record naming the ask it would not read as
+standing — on the forest's tracker under the login its dispatch runs as,
+while the digest that gates the forest counts every author this key does
+not exclude: spell the pair apart and each refusal moves the digest that
+gates the forest the refusal refused, waking it and re-firing the filing
+run each interval (§forgejo/config/canned-prompts,
+§forgejo/decisions/actionable-state-digest). What stays the operator's is
+the pair's **currency** against the account on the forge: a declaration
+that does not match the account that actually posts (a stale key, a
+renamed account) leaves the guard silently fail-open, because no loader
+here can ask a forge what its logins are; the dispatch reason on the root's
 comment row names the comment's author, so such a mis-declaration is
 legible in the decision log. Unset, the guard excludes nothing and
 the fold counts the decomposition's own words as facts; on the root's
@@ -310,6 +323,10 @@ other decision compares it — what gates a forest member is still the
 `forest-seeding` hold-off, and issue authorship gates nothing
 (maitred#135). In a directory merge, files that set the key
 must agree, exactly as with the org; a conflict is a load error.
+Whether the same comparison should reach `implementer_identity`,
+`forest_reviewer_identity`, or the pair
+§forgejo/config/forest-reviewer-identity names is **left open** here:
+neither required nor foreclosed.
 
 Why a config key and not a repository topic: topics mark *repositories*
 (the discovery vocabulary, exactly as `maitred-enabled` works), not users.
@@ -378,11 +395,12 @@ key is what the decision names in its reason, the entry's identity the
 persona the task runs as (§forgejo/config/identity-collapse) — and a
 deployment that wired them to different logins would log a dispatch
 under a name that did not perform it, so the two spellings are the
-operator's to keep identical, exactly as `decomposer_identity` and the
-`decompose` entry's identity already are (maitred#147). Like
-`engine_account` the login is refused at load if it equals the engine's
-own account, and it joins the enumerated set of actor logins a review
-lens may not share (§forgejo/config/engine-account,
+operator's to keep identical, where the composer's pair —
+`decomposer_identity` and the `decompose` entry's identity — is refused at
+load instead (§forgejo/config/decomposer-identity, maitred#147,
+maitred#330). Like `engine_account` the login is refused at load
+if it equals the engine's own account, and it joins the enumerated set of
+actor logins a review lens may not share (§forgejo/config/engine-account,
 §forgejo/config/review-lenses, §forgejo/config/identity-collapse).
 
 ## Engine account
@@ -501,6 +519,11 @@ Loading **fails at load time** — mirroring the trigger `Validate()` — when:
 - the engine's own account (`engine_account`) is missing: the digest
   gate cannot exclude the engine's own comments without it
   (§forgejo/config/engine-account),
+- `decomposer_identity` is set and names a login the `decompose` entry
+  does not dispatch under: the composer's report must be authored by a
+  login the forest's digest excludes, so a deployment whose two spellings
+  of that account differ is a load error naming both logins
+  (§forgejo/config/decomposer-identity, maitred#330),
 - `engine_account` names a login the config declares elsewhere: the guards
   that read a delivery's sender would hold that account's own work off unread
   (§forgejo/config/engine-account),
