@@ -301,12 +301,13 @@ refused at load, naming both logins (§forgejo/config/validation,
 maitred#330) — an unset key is no divergence, and declaring it stays
 optional. The two must agree because the run that fans a forest out files
 its refusal report — the record naming the ask it would not read as
-standing — on the forest's tracker under the login its dispatch runs as,
-while the digest that gates the forest counts every author this key does
-not exclude: spell the pair apart and each refusal moves the digest that
-gates the forest the refusal refused, waking it and re-firing the filing
-run each interval (§forgejo/config/canned-prompts,
-§forgejo/decisions/actionable-state-digest). What stays the operator's is
+standing — on the forest's tracker, the carrier a decomposition reports on
+under the login its dispatch runs as (§forgejo/config/canned-prompts,
+§forgejo/decisions/transition-table), while the digest that gates the
+forest counts every author this key does not exclude: spell the pair apart
+and each refusal moves the digest that gates the forest the refusal
+refused, waking it and re-firing the filing run each interval
+(§forgejo/decisions/actionable-state-digest). What stays the operator's is
 the pair's **currency** against the account on the forge: a declaration
 that does not match the account that actually posts (a stale key, a
 renamed account) leaves the guard silently fail-open, because no loader

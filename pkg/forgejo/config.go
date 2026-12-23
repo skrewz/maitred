@@ -110,10 +110,17 @@ type Config struct {
 	// DecomposerIdentity names the Forgejo identity that performs
 	// decomposition — the author of forest members
 	// (§forgejo/config/decomposer-identity). Optional: retained as the
-	// operator's declaration of who composes forests; read by nothing in
-	// the engine beyond load and merge, never as a decision gate — the
-	// forest-seeding label gates a member, not its author
-	// (maitred#135). Unset is never a load error.
+	// operator's declaration of who composes forests; unset is never a load
+	// error. The engine reads it as an author, not as a gate over a member:
+	// the author guard on a comment at a forest's carrier
+	// (§forgejo/decisions/loop-prevention, maitred#147) and the
+	// digest's exclusion of the composer's own report
+	// (§forgejo/decisions/actionable-state-digest). What gates a member is
+	// still the forest-seeding label, and issue authorship gates nothing
+	// (maitred#135). Where it is set it must name the login the
+	// decompose entry dispatches under, or that report is filed under an
+	// author the digest counts (§forgejo/config/decomposer-identity,
+	// maitred#330).
 	DecomposerIdentity string `yaml:"decomposer_identity"`
 	// ImplementerIdentity names the Forgejo identity that implements
 	// work and fixes review feedback (§forgejo/config/implementer-identity).
@@ -328,9 +335,12 @@ func (c *Config) Validate() error {
 // run each interval. Two keys held equal by convention alone are a fact
 // about the deployment rather than the schema, so the comparison is
 // load-time or it is nothing
-// (§forgejo/config/decomposer-identity, §forgejo/config/canned-prompts,
+// (§forgejo/config/decomposer-identity, §forgejo/decisions/transition-table,
 // §forgejo/decisions/actionable-state-digest). An unset key declares no
-// composer for its dispatch to contradict, so the key stays optional.
+// composer for its dispatch to contradict, so the key stays optional. The
+// comparison is exact and case-sensitive, the rule the digest's own
+// exclusion applies: a pair differing only in case is a divergence
+// (§forgejo/config/decomposer-identity).
 func (c *Config) validateDecomposerIdentity() error {
 	if c.DecomposerIdentity == "" {
 		return nil
@@ -404,8 +414,14 @@ func (c *Config) validateEngineAccount() error {
 }
 
 // actorIdentities is the set of logins the config declares as actors:
-// the two scalar identities and every entry's declared login
-// (§forgejo/config/identity-collapse).
+// the three scalar identities and every entry's declared login
+// (§forgejo/config/identity-collapse, §forgejo/config/review-lenses).
+// The composer's key is the pair's declaration side: no config that loads
+// has it name a login the `decompose` entry's identity does not also name
+// (validateDecomposerIdentity refuses that), so the limb's work is which
+// refusal is reported first — validateEngineAccount reads this set before
+// that comparison — and it stays because §forgejo/config/review-lenses
+// enumerates the key among the actor logins.
 func (c *Config) actorIdentities() map[string]bool {
 	actors := map[string]bool{}
 	if c.DecomposerIdentity != "" {

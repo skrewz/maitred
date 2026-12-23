@@ -238,7 +238,7 @@ func TestLoadConfigDecomposerIdentityAbsent(t *testing.T) {
 // engine's own account and this key, so a deployment spelling the pair
 // apart files every refusal under an author the digest counts, waking the
 // forest the refusal refused and re-firing the filing run each sweep
-// (§forgejo/config/decomposer-identity, §forgejo/config/canned-prompts,
+// (§forgejo/config/decomposer-identity, §forgejo/decisions/transition-table,
 // §forgejo/decisions/actionable-state-digest, maitred#330).
 func TestDecomposerIdentityMatchesDispatchLogin(t *testing.T) {
 	// withDispatchLogin rewrites the pair's dispatch side — the identity the
@@ -281,6 +281,16 @@ func TestDecomposerIdentityMatchesDispatchLogin(t *testing.T) {
 	t.Run("the key moved", func(t *testing.T) {
 		_, err := LoadConfig(validateFixturePath(t, withComposerKey(validConfigYAML, "other-composer")))
 		wantBothLogins(t, err, "other-composer", "decomposer")
+	})
+	t.Run("the two sides differ only in case", func(t *testing.T) {
+		// Case is no distinction the engine reads: the digest excludes an
+		// author by exact, case-sensitive equality
+		// (§forgejo/config/decomposer-identity), so a key of "Decomposer"
+		// over an entry of "decomposer" files the report under an author
+		// the digest counts just as any other divergence does. The
+		// decision layer pins the same rule with a differently cased login.
+		_, err := LoadConfig(validateFixturePath(t, withComposerKey(validConfigYAML, "Decomposer")))
+		wantBothLogins(t, err, "Decomposer", "decomposer")
 	})
 	t.Run("both sides name one login", func(t *testing.T) {
 		cfg, err := LoadConfig(validateFixturePath(t, bothSides("solo-composer")))
@@ -1095,10 +1105,13 @@ func TestReviewLensIdentityIsNoActorLogin(t *testing.T) {
 		{"implementer_identity declares it", func(y string) string {
 			return withoutReviews(rename(y, "implementer_identity", "implementer")) + lensNaming("solo-actor")
 		}},
-		{"decomposer_identity declares it", func(y string) string {
-			// Named directly, since the fixture's composer login must be
-			// spelled the same on both sides of the pair
-			// (§forgejo/config/decomposer-identity).
+		{"the composer login declares it", func(y string) string {
+			// Named on the entries' side, since the pair must be spelled
+			// together: under that equality the key can name no login the
+			// decompose entry does not too, so the entries carry this login
+			// and the key's limb in actorIdentities only chooses which
+			// refusal is reported first (§forgejo/config/decomposer-identity,
+			// §forgejo/config/review-lenses).
 			return withoutReviews(y) + lensNaming("decomposer")
 		}},
 		{"forest_reviewer_identity declares it", func(y string) string {
