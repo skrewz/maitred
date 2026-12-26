@@ -36,6 +36,14 @@ type forestObservation struct {
 	digest     string
 	parts      map[string]string
 	unapproved bool
+	// approved states that an open tracker of the forest stands under
+	// the approval, outranking a rejection standing beside it; members
+	// lists the forest's member rows as this fold read them. Together
+	// they are what a landed `forest-review` stamps into the slot's
+	// coverage record: the members the read covered, stated only while
+	// an approval stands (§forgejo/state/forest-digest, s-git/maitred#332).
+	approved bool
+	members  []string
 }
 
 // observeForest folds one forest and reports what the fold knows: its
@@ -106,7 +114,13 @@ func (e *Engine) observeForest(root *Issue, engineAccount, decomposerIdentity st
 	if err != nil {
 		return nil, err
 	}
-	return &forestObservation{digest: f.sum(), parts: f.componentSums(), unapproved: f.unapproved()}, nil
+	return &forestObservation{
+		digest:     f.sum(),
+		parts:      f.componentSums(),
+		unapproved: f.unapproved(),
+		approved:   f.verdictApproved,
+		members:    f.memberRefs(),
+	}, nil
 }
 
 // forestFold reads the forest and folds its actionable facts.
@@ -161,6 +175,12 @@ func (e *Engine) forestFold(root *Issue, engineAccount, decomposerIdentity strin
 		tracker := isTracker(&b)
 		if tracker {
 			kind = "tracker"
+		} else {
+			// A member row is recorded for the coverage record beside
+			// its facts: which issues the forest holds, as this read of
+			// the graph saw them (§forgejo/state/forest-digest,
+			// s-git/maitred#332).
+			f.member(ref)
 		}
 		// Every forest row contributes its state: a closed tracker ends
 		// the forest and a closed member is done, either of which is
@@ -299,12 +319,42 @@ func forestRef(repo string, number int) string {
 // summed per component without a second read.
 type fold struct {
 	facts []foldedFact
+	// members collects the references of the forest rows that are
+	// neither the root nor a tracker — the forest's members as this
+	// fold read them, for the coverage record a landed read stamps
+	// (§forgejo/state/forest-digest, s-git/maitred#332).
+	members map[string]bool
 	// Which of the two verdict labels stands on an open tracker of the
 	// forest. Neither folds; both are read, because one settles the
 	// other (§forgejo/decisions/actionable-state-digest,
 	// s-git/maitred#302).
 	verdictApproved bool
 	verdictRejected bool
+}
+
+// member records one forest row as a member of the forest this fold
+// read, in a set so a listing that names a row twice stamps one
+// coverage entry for it (§forgejo/state/forest-digest, s-git/maitred#332).
+func (f *fold) member(ref string) {
+	if f.members == nil {
+		f.members = map[string]bool{}
+	}
+	f.members[ref] = true
+}
+
+// memberRefs returns the collected member references in sorted order,
+// so the coverage record a read stamps says the same set however the
+// listing arrived (§forgejo/state/forest-digest, s-git/maitred#332).
+func (f *fold) memberRefs() []string {
+	if len(f.members) == 0 {
+		return nil
+	}
+	refs := make([]string, 0, len(f.members))
+	for ref := range f.members {
+		refs = append(refs, ref)
+	}
+	sort.Strings(refs)
+	return refs
 }
 
 // unapproved is the verdict the fold reports: an open tracker of the

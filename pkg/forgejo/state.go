@@ -129,6 +129,20 @@ type Watermark struct {
 	// alone; issue and PR watermarks never carry it, and omitempty
 	// keeps their on-disk files byte-identical to before.
 	DigestParts map[string]string `json:"digest_parts,omitempty"`
+	// ApprovedMembers is the coverage record of the forest's standing
+	// approval: the references of the members the last read of the
+	// tracker's verdict covered — the forest as it stood when a
+	// `forest-review` landed under `approved-forest` standing — stored
+	// beside the digest it was folded with (§forgejo/state/forest-digest,
+	// s-git/maitred#332). It is the durable answer to a question the
+	// digest cannot ask: not whether the graph moved since the read, but
+	// which members the read covered. A member the forest gained since
+	// that read is absent here, and presence or absence — never a clock
+	// — is what decides whether its implementation work may start. Nil
+	// when no approval has ever stood at a landed read; issue and PR
+	// watermarks never carry it, and omitempty keeps their on-disk files
+	// byte-identical to before.
+	ApprovedMembers []string `json:"approved_members,omitempty"`
 }
 
 // subjectSlot returns the slot recorded for subject, if any.

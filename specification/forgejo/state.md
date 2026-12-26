@@ -151,7 +151,19 @@ last observed actionable-state digest and whose **digest_parts** field
 carries the same fold's sub-digest per component — root, member, tracker,
 blocker and comment — so the gate that finds a moved digest can name
 which component moved (§forgejo/decisions/actionable-state-digest,
-s-git/maitred#209). `action` and `revision` are unused
+s-git/maitred#209). Beside them the slot carries the **approval coverage
+record** — **approved_members** — the references of the members the last
+read of the tracker's verdict covered: a `forest-review` that lands while
+the fold observes `approved-forest` standing stamps into the slot the
+members its own fold read, and every other write carries the stored
+record forward untouched, so the coverage survives the digest moving
+under it, a curation run clearing a verdict, and a restart
+(§forgejo/decisions/actionable-state-digest, s-git/maitred#332). It is
+the durable answer to the question the digest cannot ask — not whether a
+component moved since the last observation, but which members stood in
+the forest when an approval was read — and the `implement` row consults
+it, never a clock, when it asks whether a member's implementation work
+may start (§forgejo/decisions/actions, s-git/maitred#332). `action` and `revision` are unused
 there, and the forest kind keeps the slot's file distinct from the root
 issue's own watermark. Like watermarks, forest slots are written
 **atomically**, serialised through the same **per-key lock**, and
@@ -169,7 +181,12 @@ next comparison see a digest that moved, and the cost is one redundant
 absent — written by a build predating them, say — reads as a forest
 whose digest moved but whose components cannot be localised, so the
 gate dispatches with its reason naming no component beyond the digest
-itself.
+itself. A slot carrying no coverage record reads as a forest no
+approval has ever stood over: under no verdict its members are
+dispatched as before the gate, and under a standing approval they wait
+for the fresh read the `forest-review` row owes, which lands the record
+again — the loss costs a read, not a person hunting for a label
+(s-git/maitred#332).
 
 ## Lossiness
 

@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strconv"
 	"sync"
 	"testing"
@@ -531,6 +532,45 @@ func TestForestKey(t *testing.T) {
 	}
 	if got, want := forest.String(), "acme/maitred/forest/49"; got != want {
 		t.Errorf("String() = %q, want %q", got, want)
+	}
+}
+
+// TestStore_ForestApprovalRecord_RoundTrip: the members a standing
+// approval covers are read back from the same durable store the forest
+// digest already lives in — a restart buys no newcomer a dispatch it
+// did not have before (§forgejo/state/forest-digest,
+// §forgejo/state/persistence, s-git/maitred#332).
+func TestStore_ForestApprovalRecord_RoundTrip(t *testing.T) {
+	dir := t.TempDir()
+	s, err := NewStore(dir)
+	if err != nil {
+		t.Fatalf("NewStore: %v", err)
+	}
+	k := ForestKey("acme/maitred", 49)
+	digest := "2c26b46b68ffc68ff99b453c1d30413413422d706483bfa0f98a5e886266e7ae"
+	members := []string{"acme/maitred#10", "acme/other#2"}
+	if err := s.Save(k, Watermark{Digest: digest, ApprovedMembers: members}); err != nil {
+		t.Fatalf("Save: %v", err)
+	}
+	// A store reopened on the directory is the restart the rule names.
+	reopened, err := NewStore(dir)
+	if err != nil {
+		t.Fatalf("reopen: %v", err)
+	}
+	got, err := reopened.Load(k)
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if got == nil || !slices.Equal(got.ApprovedMembers, members) || got.Digest != digest {
+		t.Fatalf("loaded = %+v, want the coverage record and its digest beside it", got)
+	}
+	// A slot no approval has ever stamped carries no record — the same
+	// store reads it as a forest no approval has stood over.
+	if err := s.Save(ForestKey("acme/maitred", 50), Watermark{Digest: digest}); err != nil {
+		t.Fatalf("Save: %v", err)
+	}
+	if got, err := s.Load(ForestKey("acme/maitred", 50)); err != nil || got.ApprovedMembers != nil {
+		t.Errorf("record = %v, %v, want an unstamped slot to read as no approval ever stood", got, err)
 	}
 }
 

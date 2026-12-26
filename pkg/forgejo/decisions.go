@@ -284,6 +284,59 @@ type State struct {
 	// armed, the forest's digest answers the row on every path, so all
 	// paths give the same answer for this action.
 	ForestGate *ForestDigestGate
+	// ForestApproval is what the re-fetch observed of the forest
+	// claiming the issue under consideration, assembled exactly where
+	// an `implement` row can reach an issue a forest claims: the
+	// standing of its tracker's verdict and whether the standing
+	// approval's coverage record covers this issue
+	// (§forgejo/decisions/actions, §forgejo/state/forest-digest,
+	// s-git/maitred#332). Nil exactly when no forest claims the issue
+	// for this row: no `ideation` root among its blockers, the issue is
+	// no work item (a kind label, `human-task`, `forest-seeding` or a
+	// teardown order answers the row before the gate), the gating root
+	// stands under the teardown order, the root blocks no open tracker
+	// for a verdict to stand on, or the path never asks the `implement`
+	// row. While armed, the verdict and the record answer on every path
+	// that dispatches `implement`, so no path starts work the others
+	// hold off (s-git/maitred#332).
+	ForestApproval *ForestApprovalGate
+}
+
+// ForestApprovalGate is what the re-fetch observed of the forest
+// claiming one work item: the verdict standing on the forest's open
+// tracker, and whether the standing approval's coverage record — the
+// members the last read of that verdict covered, read back from the
+// forest's slot beside its digest — includes the issue under
+// consideration (§forgejo/decisions/actions, §forgejo/state/forest-digest,
+// s-git/maitred#332). Whether a standing approval covers a member is a
+// fact about the graph and never about clocks: no field of this gate is
+// a timestamp, and no rule reading one compares when an issue was
+// touched with when a label was written. The reads belong to the
+// pipeline, the answer to the predicate, keeping Decide pure.
+type ForestApprovalGate struct {
+	// TrackerRepo and TrackerNumber name the forest's open outcome
+	// tracker — the object the verdict stands on, and the name the
+	// hold-off gives when the gate holds implementation work off.
+	TrackerRepo   string
+	TrackerNumber int
+	// Approved and Unapproved state which verdict label stands on that
+	// open tracker, the approval outranking a rejection standing beside
+	// it — the precedence the fold states (§forgejo/decisions/transition-table,
+	// s-git/maitred#302).
+	Approved   bool
+	Unapproved bool
+	// Covered states that the coverage record includes the issue under
+	// consideration: the last read that landed under an approval
+	// standing saw this member among the forest's rows.
+	Covered bool
+	// EverApproved states that an approval has stood over this forest
+	// at a landed read at all, which is what it means for the record
+	// to exist. A member outside a record is a member the forest gained
+	// since an approval; with no record there has been no approval to
+	// gain since, and a forest never yet approved is dispatched for its
+	// members exactly as before, a review being no prerequisite for
+	// work to start (s-git/maitred#332).
+	EverApproved bool
 }
 
 // ForestDigestGate is what the re-fetch observed of one forest's
@@ -322,6 +375,21 @@ type ForestDigestGate struct {
 	// consults (§forgejo/webhook/repository-roles,
 	// §forgejo/decisions/actionable-state-digest, s-git/maitred#261).
 	Declined string
+	// Approved states that an open tracker of the forest stands under
+	// the approval, as this fold read it. It is what decides whether a
+	// landed `forest-review` stamps the coverage record: a read covers
+	// members only under an approval standing, never under a rejection
+	// or under no verdict at all (§forgejo/state/forest-digest,
+	// s-git/maitred#332).
+	Approved bool
+	// Members are the forest's member rows as this fold read them, by
+	// reference; ApprovedMembers is the coverage record the slot holds —
+	// the members the last approval-reading covered. The members a
+	// standing approval does not cover are what the `forest-review` row
+	// is owed a fresh read for (§forgejo/decisions/transition-table,
+	// §forgejo/state/forest-digest, s-git/maitred#332).
+	Members         []string
+	ApprovedMembers []string
 }
 
 // movedComponents names the components of the forest's actionable
@@ -1713,8 +1781,12 @@ func trackerStillBlocked(issue *Issue, blockers []IssueNode) (CascadeHoldOff, bo
 // emission is covered by the reserved-label insurance: a tracker is
 // never an implement candidate, the cascade included, and a newborn
 // forest member carries its transient gate into the walk, which
-// holds off there too (§forgejo/decisions/unblock-cascade,
-// s-git/maitred#125). A wrap-up emission demands the issue still be an
+// holds off there too; the forest approval gate stands beside those
+// checks here, asked through the one seat that words its hold-offs, so
+// a member the standing approval does not cover is held off naming the
+// tracker whichever path the closure arrives by
+// (§forgejo/decisions/unblock-cascade, §forgejo/decisions/actions,
+// §forgejo/state/forest-digest, s-git/maitred#125, s-git/maitred#332). A wrap-up emission demands the issue still be an
 // outcome tracker without ideation **and** that neither a
 // `forest-review` the declaration reads — gate and all, per
 // forestReviewReady — nor the verdict that review defers for stands
@@ -1756,6 +1828,17 @@ func cascadeActionFitsState(action Action, s State) (Decision, bool) {
 	}
 	if label := transientHoldOffLabel(issue.Labels); label != "" {
 		return holdOffForestSeeding(action, issue.Number, label), false
+	}
+	// The forest approval gate is the one standing the opened row and
+	// the sweep consult before this action starts work, so the leg asks
+	// it too — through the one seat that words its hold-offs — and no
+	// path dispatches a member the others hold off
+	// (§forgejo/decisions/actions, §forgejo/state/forest-digest,
+	// s-git/maitred#332).
+	if g := s.ForestApproval; g != nil {
+		if d, held := forestApprovalHoldOff(action, issue.Number, g, s.ForestReviewerIdentity); held {
+			return d, false
+		}
 	}
 	return Decision{}, true
 }
