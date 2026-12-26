@@ -40,7 +40,11 @@ messages, PR titles/bodies, and — secondarily — code, config and docs:
   as `repo#N` (e.g. `maitred#334`), never as `org/repo#N`, and address
   owners and teams by bare login handles rather than `@org/...` paths. The
   guard test in `pkg/hygiene` fails `make test` if such a reference figures
-  in the tree (maitred#334).
+  in the tree (maitred#334). That guard sees files, not git history: a commit
+  message carrying the word passes `make test` and reaches the mirror as
+  permanent history, so treat commit messages the way the merge-trailer
+  limitation below is treated — a channel only the pre-mirror rewrite (#57)
+  closes.
 - **No internal identities.** Do not put internal identities (`@skrewz.net`
   email addresses, personal names) in commit metadata or messages.
 - **No personal asides.** Keep commit and PR bodies free of personal asides.
