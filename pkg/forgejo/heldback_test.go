@@ -304,7 +304,7 @@ func holdBackTickets(api *fakeAPI) {
 // it reaches and records it onto the snapshot — so the page says what
 // the next tick would say as soon as the close arrives
 // (§forgejo/webhook/the-pipeline, §forgejo/observability/the-held-back-view,
-// s-git/maitred#293).
+// maitred#293).
 func TestHeldBack_EventUpdatesTheRowsItDraws(t *testing.T) {
 	eng, api, _, _ := newTestEngine(t)
 	human, _, _ := heldBackForest(t, api)
@@ -371,7 +371,7 @@ func TestHeldBack_EventUpdatesTheRowsItDraws(t *testing.T) {
 // row stands as the tick recorded it, the log names the forest, and
 // the sweep stays the backstop, the discipline the drawing's failed
 // read already keeps (§forgejo/webhook/the-pipeline,
-// s-git/maitred#293).
+// maitred#293).
 func TestHeldBack_EventWalkFailureKeepsTheTickedRows(t *testing.T) {
 	var log bytes.Buffer
 	api := newFakeAPI()
@@ -414,7 +414,7 @@ func TestHeldBack_EventWalkFailureKeepsTheTickedRows(t *testing.T) {
 // budget is one more walk that cannot be established — the row keeps
 // the tick's record, the log names the member the budget broke on,
 // and the sweep is the backstop (§forgejo/webhook/the-pipeline,
-// s-git/maitred#295 review).
+// maitred#295 review).
 func TestHeldBack_EventWalkBudgetSpentLeavesRowsToTheTick(t *testing.T) {
 	var log bytes.Buffer
 	api := newFakeAPI()
@@ -454,7 +454,7 @@ func TestHeldBack_EventWalkBudgetSpentLeavesRowsToTheTick(t *testing.T) {
 // TestHeldBack_PastForestPaysNoEventWalk: a finished forest contributes
 // no walked warnings and so nothing to refresh — the event path walks
 // nothing for it, the way the tick walks nothing
-// (§forgejo/observability/the-held-back-view, s-git/maitred#293).
+// (§forgejo/observability/the-held-back-view, maitred#293).
 func TestHeldBack_PastForestPaysNoEventWalk(t *testing.T) {
 	eng, api, _, _ := newTestEngine(t)
 	human, _, _ := heldBackForest(t, api)
@@ -488,7 +488,7 @@ func TestHeldBack_PastForestPaysNoEventWalk(t *testing.T) {
 // reopened between the tick and the event), the walk runs for the live
 // forest but records nothing onto the row the set reads as past, which
 // keeps its honest unwalked empty (§forgejo/observability/the-warnings-a-forest-carries,
-// s-git/maitred#295 review).
+// maitred#295 review).
 func TestHeldBack_EventWalkRecordsNothingOnPastRows(t *testing.T) {
 	eng, api, _, _ := newTestEngine(t)
 	human, _, _ := heldBackForest(t, api)
@@ -535,7 +535,7 @@ func TestHeldBack_EventWalkRecordsNothingOnPastRows(t *testing.T) {
 // walk started earlier than that is an older observation of the graph —
 // it lands on nothing, where a newer one takes the row
 // (§forgejo/observability/the-warnings-a-forest-carries,
-// s-git/maitred#295 review).
+// maitred#295 review).
 func TestHeldBack_OlderWalkRecordsNothingOnNewerRow(t *testing.T) {
 	eng, api, _, _ := newTestEngine(t)
 	heldBackForest(t, api)
@@ -571,7 +571,7 @@ func TestHeldBack_OlderWalkRecordsNothingOnNewerRow(t *testing.T) {
 // walk for the forests its membership and cascade roads name and costs
 // an untouched forest no read, exactly as the drawing step already
 // draws only what it reaches (§forgejo/webhook/the-pipeline,
-// s-git/maitred#293).
+// maitred#293).
 func TestHeldBack_EventWalksOnlyTheForestsItReaches(t *testing.T) {
 	eng, api, _, _ := newTestEngine(t)
 	human, _, _ := heldBackForest(t, api)

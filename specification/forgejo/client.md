@@ -20,8 +20,8 @@ authenticated with a bearer token:
 | list open pull requests in a repo | event filtering, reconciliation enumeration, and the landing set's delivering-PR lookup (§forgejo/decisions/sync-set) |
 | get a single issue (state, labels, author, `updated_at`, `html_url`) | authoritative issue state |
 | get a single pull request (state, merged, head sha, `mergeable`, author, body, `html_url`) | authoritative PR state |
-| list the issues an issue **blocks** (`issue-blocks`) | the unblock cascade, including cross-repo blockers — a row resolving to a pull request is dropped here too, the cascade's graph being read from both ends of every edge (§forgejo/webhook/re-fetch, s-git/maitred#212) |
-| list the issues that block an issue (`issue-dependencies`) | the unblock cascade, including cross-repo blockers, and every read of what blocks an issue — a row that resolves to a pull request is dropped as it enters the engine (§forgejo/webhook/re-fetch, s-git/maitred#211) |
+| list the issues an issue **blocks** (`issue-blocks`) | the unblock cascade, including cross-repo blockers — a row resolving to a pull request is dropped here too, the cascade's graph being read from both ends of every edge (§forgejo/webhook/re-fetch, maitred#212) |
+| list the issues that block an issue (`issue-dependencies`) | the unblock cascade, including cross-repo blockers, and every read of what blocks an issue — a row that resolves to a pull request is dropped as it enters the engine (§forgejo/webhook/re-fetch, maitred#211) |
 | list a pull request's reviews (event + author + commit) | the review transitions |
 | list an issue's comments (author + body) | the forest's actionable-state digest, which folds comments by anyone other than the engine's own account or the configured decomposer identity (§forgejo/decisions/actionable-state-digest) |
 | edit an issue's body (`body` only) | the one mutation: a tracker's current-state block (§forgejo/reconciliation/the-tracker-block) |
@@ -42,7 +42,7 @@ Issue responses also report **who opened the issue** (`user.login`): the
 author is carried on the issue model and read by nothing in the engine
 — no decision compares it against any identity, since the authorship
 guard was retired in favour of the `forest-seeding` hold-off
-(§forgejo/decisions/transition-table, s-git/maitred#135). A response
+(§forgejo/decisions/transition-table, maitred#135). A response
 without a `user` object yields an empty author.
 
 Pull request responses likewise report **who opened the pull request**
@@ -50,7 +50,7 @@ Pull request responses likewise report **who opened the pull request**
 `fix-feedback` ownership gate, which dispatches the action only when
 the PR's author is the configured implementer identity
 (§forgejo/config/implementer-identity, §forgejo/decisions/loop-prevention,
-s-git/maitred#143). A response without a `user` object yields an empty
+maitred#143). A response without a `user` object yields an empty
 author, which with an identity configured reads as not owned.
 
 Issue responses also report **whether the issue is a pull request** —
@@ -91,10 +91,10 @@ member's delivering PR through the auto-close reference the PR body
 carries — the pull-request-side relation the forge honours by closing
 the member when the delivery merges, where no blocking edge between
 the member and its delivery exists to be read
-(§forgejo/decisions/sync-set, s-git/maitred#171) — and the merge
+(§forgejo/decisions/sync-set, maitred#171) — and the merge
 opt-in's issue seat is the issue that same closing grammar names in
 the body, so the body also gates every path that can dispatch
-`merge-or-wait` (§forgejo/decisions/merge-gate, s-git/maitred#196).
+`merge-or-wait` (§forgejo/decisions/merge-gate, maitred#196).
 
 The repository listing also reports **whether the repository has the
 pull requests unit** (`has_pull_requests`). A repository with the unit

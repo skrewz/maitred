@@ -103,7 +103,7 @@
         .sweep-title { font-weight: 600; font-size: 0.9rem; }
         /* The route is the forest's picture, and the picture wants the room
            the reader's screen offers rather than the dashboard's centred
-           reading column (s-git/maitred#249). Only the cap is dropped: the
+           reading column (maitred#249). Only the cap is dropped: the
            container's padding and the rows' own sizing stay as they are, so a
            narrow viewport lays out exactly as it did. */
         #outcomes-view { max-width: none; }
@@ -113,17 +113,17 @@
         .outcomes-repo { font-size: 1rem; }
         /* The heading is sized slightly larger than the plain
            repository line it replaces here (§forgejo/observability/
-           the-outcomes-view, s-git/maitred#289); .outcomes-repo
+           the-outcomes-view, maitred#289); .outcomes-repo
            survives as the held-back row's heading line, where it
            states a forest's name (§forgejo/observability/
-           the-held-back-view, s-git/maitred#294). margin-block-start
+           the-held-back-view, maitred#294). margin-block-start
            keeps the h3's default top margin off the row's first line. */
         .outcomes-title { font-size: 1.25rem; margin-block-start: 0; }
         .outcomes-row a { color: #38bdf8; text-decoration: none; }
         .outcomes-row a:hover { text-decoration: underline; }
         .outcomes-warning { margin-top: 0.75rem; font-size: 0.8rem; color: #fde68a; }
         /* The liveness badge an open forest row wears beside its state
-           (§forgejo/observability/the-outcomes-view, s-git/maitred#312):
+           (§forgejo/observability/the-outcomes-view, maitred#312):
            green text while the row's last activity is under the stale
            bound, an orange chip once it reaches it. On a row dimmed as
            uncommissioned the colour goes with the row — an ancestor's
@@ -141,8 +141,8 @@
            as a forest, dimmed enough to hold the muting apart from a
            stalled forest's ⚠️ entries and from the commissioned rows
            beside it (§forgejo/decisions/commissioning,
-           §forgejo/observability/the-outcomes-view, s-git/maitred#285,
-           s-git/maitred#304). */
+           §forgejo/observability/the-outcomes-view, maitred#285,
+           maitred#304). */
         .outcomes-row.uncommissioned > :not(.outcomes-title) { filter: saturate(0) opacity(0.75); }
         .outcomes-chart { margin-top: 1rem; cursor: zoom-in; }
         .outcomes-chart svg { max-width: 100%; height: auto; }
@@ -924,7 +924,7 @@
         // title — one re-read on every poll — to go quadratic over:
         // the sweep is one scan of it. A title the strip leaves empty
         // falls back to the repository rather than an empty heading
-        // (§forgejo/observability/the-outcomes-view, s-git/maitred#289).
+        // (§forgejo/observability/the-outcomes-view, maitred#289).
         function forestHeading(f) {
             const title = forestName((f.tracker ?? f.root)?.title);
             const own = [f.root, f.tracker]
@@ -969,7 +969,7 @@
 
         // livenessHtml stamps one open forest row with the age of its
         // last activity (§forgejo/observability/the-outcomes-view,
-        // s-git/maitred#312): ⏳ with green text while an attention-less
+        // maitred#312): ⏳ with green text while an attention-less
         // stretch shorter than the bound below is all the row has seen,
         // ⏲ on an orange background once the stretch reaches that
         // bound. The age is the row's own
@@ -1194,7 +1194,7 @@
         // its tracker with their states, drawing the forest's picture
         // underneath those links and the region's stamp beneath it.
         // The row opens with a heading naming its forest — forestHeading
-        // (§forgejo/observability/the-outcomes-view, s-git/maitred#289).
+        // (§forgejo/observability/the-outcomes-view, maitred#289).
         // A row whose root is open is uncommissioned — commissioning
         // being the root's closure — and wears the dim the CSS hangs on
         // `.uncommissioned` (§forgejo/decisions/commissioning,

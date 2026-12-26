@@ -14,7 +14,7 @@ import (
 // the tracker's standing approval covers it — a fact about the graph,
 // the coverage record read back from the forest's slot beside its
 // digest, and never a clock (§forgejo/decisions/actions,
-// §forgejo/state/forest-digest, s-git/maitred#332).
+// §forgejo/state/forest-digest, maitred#332).
 //
 // The fixture forest: root #51 (o/r, ideation, closed — commissioned)
 // gates tracker #71 (o/out, outcome, open) and members #80, #81 and #82
@@ -67,7 +67,7 @@ func approvalForest(t *testing.T, api *fakeAPI) (newcomer, standing Issue) {
 
 // approvalRecord writes the coverage record the last approval-reading
 // landed: the members named, beside the digest given, into the forest's
-// slot (§forgejo/state/forest-digest, s-git/maitred#332).
+// slot (§forgejo/state/forest-digest, maitred#332).
 func approvalRecord(t *testing.T, store *Store, members []string, digest string) {
 	t.Helper()
 	if err := store.Save(ForestKey("o/r", approvalRoot), Watermark{
@@ -83,7 +83,7 @@ func approvalRecord(t *testing.T, store *Store, members []string, digest string)
 // record, in the shape the slot holds it, carrying that member exactly
 // when covered says it does, and no record at all when everApproved
 // says no approval ever stood (§forgejo/state/forest-digest,
-// s-git/maitred#332).
+// maitred#332).
 func approvalGate(approved, unapproved, covered, everApproved bool) *ForestApprovalGate {
 	g := &ForestApprovalGate{
 		TrackerRepo:   "o/out",
@@ -105,7 +105,7 @@ func approvalGate(approved, unapproved, covered, everApproved bool) *ForestAppro
 // will not parse, which is what a torn write or a hand-edited store
 // leaves — so a test can ask what the engine does when the coverage
 // record cannot be read at all (§forgejo/state/lossiness,
-// s-git/maitred#332).
+// maitred#332).
 func corruptForestSlot(t *testing.T, store *Store, repo string, rootNumber int) {
 	t.Helper()
 	if err := os.WriteFile(store.slotFile(ForestKey(repo, rootNumber)), []byte("{ not the slot's json"), 0o600); err != nil {
@@ -132,7 +132,7 @@ func approvalMemberState(issue *Issue) State {
 // waits for the one the engine owes, and a forest no approval has ever
 // stood over — and an issue no forest claims at all — is dispatched
 // exactly as before, a review being no prerequisite for work to start
-// (s-git/maitred#332).
+// (maitred#332).
 func TestDecide_ForestApprovalGate_ImplementRows(t *testing.T) {
 	member := approvalIssue("o/r", 7, "open", LabelAgenticAutoMerge)
 	cases := []struct {
@@ -231,7 +231,7 @@ func TestDecide_ForestApprovalGate_ImplementRows(t *testing.T) {
 // is dispatched for the read that would cover it, naming the member and
 // the identity; a forest whose every member is covered stays as quiet
 // as the stable state always kept it (§forgejo/decisions/transition-table,
-// s-git/maitred#332).
+// maitred#332).
 func TestDecide_ForestReview_OwesAFreshReadForAnUncoveredMember(t *testing.T) {
 	coveredGate := func(members, covered []string) *ForestDigestGate {
 		g := digestGateObservation()
@@ -288,7 +288,7 @@ func TestDecide_ForestReview_OwesAFreshReadForAnUncoveredMember(t *testing.T) {
 // gate off the fixture graph the way every implement path assembles it:
 // the verdict from the open tracker, the coverage from the forest's
 // slot, and no read at all — no verdict, no tracker, no forest — on
-// the boundaries the gate shares with the digest (s-git/maitred#332).
+// the boundaries the gate shares with the digest (maitred#332).
 func TestForestApprovalGate_AssemblesTheStandingFromTheGraph(t *testing.T) {
 	t.Run("a covered member under an approved tracker", func(t *testing.T) {
 		eng, api, _, store := newTestEngine(t)
@@ -401,7 +401,7 @@ func TestForestApprovalGate_AssemblesTheStandingFromTheGraph(t *testing.T) {
 		// beside the digest, and this gate, which pays no fold. A stale
 		// rejection read as standing here would hold the whole forest off
 		// while the fold that moved curation called the forest approved
-		// (§forgejo/decisions/actionable-state-digest, s-git/maitred#332).
+		// (§forgejo/decisions/actionable-state-digest, maitred#332).
 		eng, api, _, store := newTestEngine(t)
 		newcomer, _ := approvalForest(t, api)
 		api.blocks[approvalRoot][0].Labels = []string{LabelOutcome, LabelApprovedForest, LabelUnapprovedForest}
@@ -443,7 +443,7 @@ func TestForestApprovalGate_AssemblesTheStandingFromTheGraph(t *testing.T) {
 		// number: built from the empty field alone, the member would be
 		// "#82", which no record can contain, and the hold-off would name
 		// a read the engine had decided it did not owe
-		// (§forgejo/webhook/re-fetch, s-git/maitred#332).
+		// (§forgejo/webhook/re-fetch, maitred#332).
 		eng, api, _, store := newTestEngine(t)
 		newcomer, _ := approvalForest(t, api)
 		approvalRecord(t, store, []string{"o/r#80", "o/r#81", "o/r#82"}, "d")
@@ -473,7 +473,7 @@ func TestForestApprovalGate_AssemblesTheStandingFromTheGraph(t *testing.T) {
 // TestForestFold_ReportsTheMembersAndTheApproval: the fold a read makes
 // states which rows it saw as members and whether an approval stood —
 // the two facts a landed `forest-review` stamps into the coverage
-// record (§forgejo/state/forest-digest, s-git/maitred#332).
+// record (§forgejo/state/forest-digest, maitred#332).
 func TestForestFold_ReportsTheMembersAndTheApproval(t *testing.T) {
 	_, api, _, _ := newTestEngine(t)
 	approvalForest(t, api)
@@ -502,7 +502,7 @@ func TestForestFold_ReportsTheMembersAndTheApproval(t *testing.T) {
 	// A pull-request edge into the root is a delivery, not a member, the
 	// way every other reading of a forest's members holds pull requests
 	// out; naming one would owe the forest a read for it
-	// (§forgejo/state/forest-digest, s-git/maitred#332).
+	// (§forgejo/state/forest-digest, maitred#332).
 	pull := approvalIssue("o/r", 95, "open")
 	pull.IsPull = true
 	api.blocks[approvalRoot] = append(api.blocks[approvalRoot], pull)
@@ -517,7 +517,7 @@ func TestForestFold_ReportsTheMembersAndTheApproval(t *testing.T) {
 	// other reading of a forest's members holds closed rows out: it waits
 	// for no implementation work, so naming it would owe the forest a
 	// fresh read for nothing and would leave it covered unread were it
-	// reopened later (§forgejo/state/forest-digest, s-git/maitred#332).
+	// reopened later (§forgejo/state/forest-digest, maitred#332).
 	api.blocks[approvalRoot] = append(api.blocks[approvalRoot],
 		approvalIssue("o/r", 96, "closed", LabelAgenticAutoMerge))
 	obs, err = digestFold(t, api, api.issues[approvalRoot])
@@ -534,7 +534,7 @@ func TestForestFold_ReportsTheMembersAndTheApproval(t *testing.T) {
 // stamps the members that read covered, beside the digest it folded;
 // every other landing — and a read that landed under no approval —
 // carries the stored record forward untouched (§forgejo/state/forest-digest,
-// s-git/maitred#332).
+// maitred#332).
 func TestRefreshForestDigest_StampsTheReadThatLanded(t *testing.T) {
 	// stampedGate is the state a refresh is asked with: the fold's own
 	// observation; the refresh loads the slot itself, under the key's
@@ -605,7 +605,7 @@ func TestRefreshForestDigest_StampsTheReadThatLanded(t *testing.T) {
 		// stamp needs no read of the slot — the members it writes are this
 		// read's own — so the fault holds nothing back from a landing that
 		// stamps; what does land while the fault lasts is the end-to-end
-		// test's (§forgejo/state/forest-digest, s-git/maitred#332).
+		// test's (§forgejo/state/forest-digest, maitred#332).
 		eng, _, _, store := newTestEngine(t)
 		approvalRecord(t, store, []string{"o/r#80", "o/r#81"}, "stored-digest")
 		corruptForestSlot(t, store, "o/r", approvalRoot)
@@ -631,7 +631,7 @@ func TestRefreshForestDigest_StampsTheReadThatLanded(t *testing.T) {
 // standing approval does not cover holds off naming the tracker, the
 // fresh read the forest owes lands its coverage, and the sweep then
 // dispatches the member exactly as it dispatches a covered one
-// (s-git/maitred#332).
+// (maitred#332).
 func TestEvent_ForestMemberApprovalGate(t *testing.T) {
 	eng, api, q, store := newTestEngine(t)
 	eng.cfg.ForestReviewerIdentity = "forest-reviewer"
@@ -686,7 +686,7 @@ func TestEvent_ForestMemberApprovalGate(t *testing.T) {
 // cascade's leg to the same standing as the opened row and the sweep:
 // the closure that unblocks an uncovered member dispatches nothing and
 // names the tracker; the same closure over a covered member lands as
-// it always did (§forgejo/decisions/actions, s-git/maitred#332).
+// it always did (§forgejo/decisions/actions, maitred#332).
 func TestDispatchCascade_ForestMemberOutsideTheApproval(t *testing.T) {
 	run := func(t *testing.T, record []string) {
 		t.Helper()
@@ -731,7 +731,7 @@ func TestDispatchCascade_ForestMemberOutsideTheApproval(t *testing.T) {
 // dispatched by nothing until the slot can be read again — the
 // hold-off names the input that went unread, and the sweep asks
 // again (§forgejo/state/lossiness, §forgejo/webhook/the-pipeline,
-// s-git/maitred#332).
+// maitred#332).
 func TestEvent_ForestApproval_UnreadableRecordHoldsTheMember(t *testing.T) {
 	eng, api, q, store := newTestEngine(t)
 	eng.cfg.ForestReviewerIdentity = "forest-reviewer"
@@ -760,7 +760,7 @@ func TestEvent_ForestApproval_UnreadableRecordHoldsTheMember(t *testing.T) {
 // sweep. What that costs the member the record would have cleared is
 // TestEvent_ForestApproval_UnreadableRecordHoldsTheMember's
 // (§forgejo/state/lossiness, §forgejo/state/forest-digest,
-// s-git/maitred#332).
+// maitred#332).
 func TestEvent_ForestApproval_UnreadableSlotSurvivesALandedRefresh(t *testing.T) {
 	eng, api, q, store := newTestEngine(t)
 	eng.cfg.ForestReviewerIdentity = "forest-reviewer"

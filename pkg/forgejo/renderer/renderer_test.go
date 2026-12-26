@@ -415,7 +415,7 @@ func TestNowBlockingHumanTaskTakesTheBorder(t *testing.T) {
 // TestSummaryIsDrawnWhole keeps every word a caller hands over — a whole title,
 // never its first five — inside the label the contract states, collapsed to
 // single spaces and still wrapped so no line runs past the budget
-// (§forgejo/renderer/labels, s-git/maitred#323).
+// (§forgejo/renderer/labels, maitred#323).
 func TestSummaryIsDrawnWhole(t *testing.T) {
 	t.Parallel()
 	graph := Graph{

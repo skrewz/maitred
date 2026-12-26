@@ -531,7 +531,7 @@ func TestServerStartStop(t *testing.T) {
 // The paired forest's two issues each carry their own last activity in
 // this fixture, restated beside the test that reads them back so the
 // wire name the liveness badge stamps from is pinned at the seam
-// (§forgejo/observability/the-outcomes-view, s-git/maitred#312).
+// (§forgejo/observability/the-outcomes-view, maitred#312).
 var (
 	stubRootUpdatedAt    = time.Date(2026, 12, 8, 6, 0, 0, 0, time.UTC)
 	stubTrackerUpdatedAt = time.Date(2026, 12, 9, 6, 0, 0, 0, time.UTC)
@@ -727,7 +727,7 @@ func TestForgejoOutcomesEndpoint(t *testing.T) {
 	}
 	// Each row states the moment the forge last saw activity on its own
 	// issue, under the wire name the outcomes page's liveness badge
-	// reads (§forgejo/observability/the-outcomes-view, s-git/maitred#312).
+	// reads (§forgejo/observability/the-outcomes-view, maitred#312).
 	if !paired.Root.UpdatedAt.Equal(stubRootUpdatedAt) {
 		t.Errorf("root updated_at = %v, want the root's own last update %v", paired.Root.UpdatedAt, stubRootUpdatedAt)
 	}
@@ -1073,7 +1073,7 @@ const vendoredMermaidSHA256 = "336df803d87a38b70a01e736e666c8f7601d2ce42f5e47c8f
 
 // TestVendoredMermaidRuntimeIsServed: the page's vendored runtime is
 // served as JavaScript, and it is the artifact the specification names
-// (§forgejo/observability/the-outcomes-view, s-git/maitred#191). The
+// (§forgejo/observability/the-outcomes-view, maitred#191). The
 // serve half earns its keep because the SPA fallback answers any
 // unknown path with index.html at 200: this is the browser-free signal
 // that the runtime never landed in the embed, where every chart would

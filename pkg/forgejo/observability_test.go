@@ -84,7 +84,7 @@ func TestHandleEvent_StructuredDecisionLog(t *testing.T) {
 	}
 	// A dispatch logs the digest its watermark records — the digest of
 	// the action's declared input set, not the issue's timestamp
-	// (§forgejo/state/watermark, s-git/maitred#259).
+	// (§forgejo/state/watermark, maitred#259).
 	if got, want := e["revision"], digestFor(ActionImplement, Event{}, State{Issue: api.issues[7]}); got != want {
 		t.Errorf("revision = %v, want the dispatched action's declared digest %v", got, want)
 	}
@@ -148,7 +148,7 @@ func TestTracked_AfterDispatch(t *testing.T) {
 	}
 	// The dispatch's row names the digest it dispatched at, which is
 	// what its watermark records: one value for the line and the file
-	// (§forgejo/state/watermark, s-git/maitred#259).
+	// (§forgejo/state/watermark, maitred#259).
 	if want := digestFor(ActionImplement, Event{}, State{Issue: api.issues[7]}); e.Revision != want {
 		t.Errorf("revision = %q, want the declared digest %q", e.Revision, want)
 	}

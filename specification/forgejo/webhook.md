@@ -84,7 +84,7 @@ On each `POST`:
    **could not be proven**, which is a different sentence from the
    remit's, and the sweep is named as what asks again
    (§forgejo/webhook/the-scope-cache, §forgejo/decisions/inputs,
-   s-git/maitred#261). A delivery that passes the scope
+   maitred#261). A delivery that passes the scope
    test may still be denied by **admissibility** further down the
    pipeline: an action fires for an object only if the repository holding
    the object under consideration carries the role that admits it
@@ -113,7 +113,7 @@ On each `POST`:
    identity §forgejo/decisions/review-lenses), and the revision the action
    was dispatched at — always the digest its declaration derives, the
    fold of the inputs that declaration names (§forgejo/decisions/actions,
-   s-git/maitred#260) — so a queue system with de-duplication (hotelier's
+   maitred#260) — so a queue system with de-duplication (hotelier's
    `dedup_key`) squelches a re-dispatch of the same `(action, subject,
    revision)` while the first task is still pending. The subject is what
    keeps one lens's review task from squelching another's at the same
@@ -167,20 +167,20 @@ On each `POST`:
    not carried by the decision: the map's close entry, read at this step,
    is what says the delivery emits over the issues a close newly
    unblocked, and the graph the re-fetch read is what the emission walks
-   (§forgejo/decisions/invalidation-map, s-git/maitred#256).
+   (§forgejo/decisions/invalidation-map, maitred#256).
 8. **Draw the forests the event touched.** An event whose object is a forest, or
    a row of one by the membership relation (§forgejo/decisions/commissioning),
    has that forest's drawing redrawn — the tracker's current-state block and the
    outcomes view's picture pair, one drawing feeding both sinks
    (§forgejo/reconciliation/the-tracker-block, §forgejo/observability/the-outcomes-view,
-   s-git/maitred#274). The same reach re-pays the warning walk: for
+   maitred#274). The same reach re-pays the warning walk: for
    every current forest this step draws, the waits are walked again and
    recorded onto the forest's row of the snapshot, so the outcomes view's
    warnings and the held-back view's rows — one record in two shapes
    (§forgejo/observability/the-warnings-a-forest-carries,
    §forgejo/observability/the-held-back-view) — say the graph as it stands when
    the delivery ends rather than as it stood at the last tick
-   (s-git/maitred#293). A walk that fails leaves the row as the tick recorded
+   (maitred#293). A walk that fails leaves the row as the tick recorded
    it, names the forest in the log, and stands backstopped by the sweep, as the
    drawing does; its member reads draw down one read budget for the whole
    delivery, the way the cascade at step 7 draws down its graph-read budget, so
@@ -189,7 +189,7 @@ On each `POST`:
    is drawn too, whether or not the event's object belongs to it —
    the wrap-up dispatching is the sign that graph moved, and the forest the
    cascade reaches past the object is otherwise left the picture its last tick
-   drew (§forgejo/decisions/unblock-cascade, s-git/maitred#232). The tracker whose
+   drew (§forgejo/decisions/unblock-cascade, maitred#232). The tracker whose
    `wrap-up` the cascade dispatched pays the admission test before its blocker
    rows are read, so a forest standing wholly outside the remit costs this step a
    comparison rather than a read, and draws nothing
@@ -236,7 +236,7 @@ says the re-fetched state could not be proven and quotes the failure,
 naming no input it cannot vouch for. Either way the hold-off dispatches
 nothing, records no watermark, and is acknowledged; the reconciliation
 sweep re-derives from the source of truth, which is what the hold-off's
-own reason says (s-git/maitred#261).
+own reason says (maitred#261).
 
 ### The re-check
 
@@ -259,7 +259,7 @@ by the pipeline — a close readies nothing of the object that closed —
 so the objects a delivery readied are named once, by the map, and
 the burst of five closes over one forest is five walks over the same reached
 sets rather than five times the work: the watermark and the dedup key absorb the
-overlap (§forgejo/decisions/invalidation-map, s-git/maitred#256).
+overlap (§forgejo/decisions/invalidation-map, maitred#256).
 
 What the re-check does add is a re-fetch per object reached, where the walk
 paid about one read to reach it. Those objects are therefore charged to a
@@ -267,7 +267,7 @@ per-delivery budget — a quarter of `maxCascadeWalkReads`, so the re-check
 cannot cost a delivery more reads than the walk beside it is already bounded
 to: the leg's own reads are priced by that walk, which cannot emit a leg it
 paid no read for, and what was unpriced was this second pass over the objects
-the walk reached (§forgejo/decisions/unblock-cascade, s-git/maitred#295). An
+the walk reached (§forgejo/decisions/unblock-cascade, maitred#295). An
 object the budget cannot pay is recorded as left to the sweep, which decides it
 on the rows it would have decided it on anyway. A leg that landed its dispatch
 but lost the watermark save beside it counts as not
@@ -345,7 +345,7 @@ the graph may be **read through**:
   repository holds no role, so it admits no repository to the drawing,
   every repository a forest then stands in is judged in its own right,
   and a forest standing wholly inside the role-less repository draws
-  nothing (§forgejo/reconciliation/the-tracker-block, s-git/maitred#232).
+  nothing (§forgejo/reconciliation/the-tracker-block, maitred#232).
   This extra read is restricted to **closes**: opens, edits, labels and
   comments in an inert repository keep the zero-cost pre-re-fetch
   hold-off, and no other decision — no `implement`, no `reassess`, no
@@ -374,7 +374,7 @@ the graph may be **read through**:
   issues related to a delivery from. A pull request's connected issues
   come from repositories the roles name and nowhere else, whichever of
   the two relations found them (§forgejo/webhook/re-fetch,
-  §forgejo/decisions/merge-gate, s-git/maitred#298): a relation into a
+  §forgejo/decisions/merge-gate, maitred#298): a relation into a
   repository no role names connects nothing, so no permission and no
   hold-off follows from an object the engine was never told to work in,
   and a repository whose scope cannot be established fails the read — a
@@ -508,7 +508,7 @@ unblock cascade's issue leg (§forgejo/decisions/unblock-cascade) is the
 one path that dispatches an issue without holding its blocker rows, so
 it reads them once per dispatch; the cascade dispatches nothing for pull
 requests, the merge's paths being the review event, the PR comment and
-the sweep (§forgejo/decisions/unblock-cascade, s-git/maitred#211). That
+the sweep (§forgejo/decisions/unblock-cascade, maitred#211). That
 read is also a **declared input** of the actions the issue leg dispatches,
 so the leg
 builds the state the re-fetch builds — the blocker rows, and, for the row
@@ -578,7 +578,7 @@ For each decision event, the re-fetch assembles the state
   that drops any row resolving to a pull request: a delivery is not
   something an issue waits on, so such a row is read as absent, and each
   drop leaves a debug line naming the reference it dropped, the way every
-  other dropped relation does (s-git/maitred#211). On the two paths that
+  other dropped relation does (maitred#211). On the two paths that
   ask the `implement` row — an issue's opening and the sweep — the
   re-fetch reads the issue's **delivery** as well: the open pull request
   of the issue's own repository whose body auto-closes it, found by the
@@ -591,22 +591,22 @@ For each decision event, the re-fetch assembles the state
   record read back from where it survives a restart — one listing and
   one load, never the whole fold, and no read at all for an issue no
   forest claims (§forgejo/decisions/inputs, §forgejo/state/forest-digest,
-  s-git/maitred#332). The cascade's leg for an `implement` emission pays
+  maitred#332). The cascade's leg for an `implement` emission pays
   the same reads before its re-check, so the closure that unblocks a
   member asks the same standing as the opening and the sweep
-  (§forgejo/decisions/unblock-cascade, s-git/maitred#332). The activity
+  (§forgejo/decisions/unblock-cascade, maitred#332). The activity
   path needs the blockers because an open blocker holds off the `reassess`
   decision (§forgejo/decisions/transition-table); if the blockers read
   fails, the re-fetch fails — a hold-off naming `blockers.states` as an
   input that could not be proven, never the "no blockers" an empty listing
-  would have answered with (s-git/maitred#261). A delivery read that
+  would have answered with (maitred#261). A delivery read that
   fails holds off the same way, naming `connected PRs`.
 
   The three activity events — edited, labels changed, commented — read
   the issue's **comments** as well, because comments stand among
   `reassess`'s declared inputs and a digest must never be derived over a
   state whose declared input was not read (§forgejo/decisions/actions,
-  s-git/maitred#262). An issue's opening and the sweep derive no
+  maitred#262). An issue's opening and the sweep derive no
   `reassess` digest — the sweep asks an unblocked issue's `implement`
   row, its synthetic event carrying no authorship to fold
   (§forgejo/decisions/transition-table) — so neither reads them, the
@@ -617,7 +617,7 @@ For each decision event, the re-fetch assembles the state
   on an open `outcome` tracker pays that fold whatever the standing of
   the `ideation` root that gates it — the tracker is the forest's other
   carrier — and no other issue on these paths reads the forest at all
-  (s-git/maitred#280, s-git/maitred#319).
+  (maitred#280, maitred#319).
   When the forest's comment-row bound spaces such a comment, the fold
   is still paid and the run is not: the bound is the pipeline's pacing,
   not part of the arming rule (§forgejo/decisions/loop-prevention). The
@@ -649,14 +649,14 @@ For each decision event, the re-fetch assembles the state
   repository whose body auto-closes the member — no blocking edge
   between the member and its delivery is read or required, and the
   member's dependency rows are not consulted for one
-  (§forgejo/decisions/sync-set, s-git/maitred#171). Where a member
+  (§forgejo/decisions/sync-set, maitred#171). Where a member
   stands with several auto-closing open pull requests the first in the
   repository's listing is read; the one-delivery-per-member contract
   is the decomposer's to keep (§forgejo/decisions/sync-set). A row
   among the grouping issue's blockers that resolves to a pull request
   never reaches this hop: it is dropped as it enters the engine, so the
   set is the issues beside it (§forgejo/webhook/re-fetch,
-  s-git/maitred#211).
+  maitred#211).
   For issue closed, the blocker graph rooted at the closed issue — read
   only where the re-fetched issue reads closed, as a merged pull
   request's rows are read only where the read says merged, so what the
@@ -669,13 +669,13 @@ For each decision event, the re-fetch assembles the state
   of every edge are read through the same drop, so a row resolving to a
   pull request enters the graph at neither end and every key the walk
   emits names an issue (§forgejo/decisions/unblock-cascade,
-  s-git/maitred#212). Reads
+  maitred#212). Reads
   are graph reads, not HTTP requests: each read paginates, and the page
   count is the client's listing cost rather than this walk's
   (§forgejo/client/operations, §forgejo/decisions/unblock-cascade). A
   walk that reaches the bound fails this re-fetch as a failed graph read
   does — a hold-off naming the failure, never a cascade computed from
-  the rows it collected (s-git/maitred#246).
+  the rows it collected (maitred#246).
 - **PR events** — the PR itself, and its reviews, for the review
   transitions and for PR comments, which ask the pull-request rows on
   the re-fetched state. For PR reviewed, PR commented, and the sweep's
@@ -694,27 +694,27 @@ For each decision event, the re-fetch assembles the state
   contract writes: a landing-set member delivers through the pull
   request whose body closes it, and no blocking edge between the member
   and its delivery is recorded (§forgejo/decisions/sync-set,
-  s-git/maitred#171). The blocking edges connect the issues a delivery
+  maitred#171). The blocking edges connect the issues a delivery
   holds in place — never another delivery, since a row resolving to a
   pull request is read as absent (§forgejo/webhook/re-fetch,
-  s-git/maitred#211). Reading one relation alone leaves a path blind to
+  maitred#211). Reading one relation alone leaves a path blind to
   what the other sees, and the predicate and the gate must decide on the
   same membership: an approval path that could see only the edges found a
   member's delivery connected to nothing, merged it through
   `merge-or-wait`, and left the set to the next sweep
-  (s-git/maitred#180). A bare `#N` resolves in the PR's own repository,
+  (maitred#180). A bare `#N` resolves in the PR's own repository,
   an `owner/repo#N` in the repository it names, exactly as the forge
   resolves it
   (https://forgejo.org/docs/latest/user/linked-references/); because
   Go's regexp engine has no lookahead, the scan rewinds over the
   terminator a match consumes, as the forge's scanner does, so two
   references separated by nothing but a newline both resolve
-  (s-git/maitred#185). A reference whose repository names a path
+  (maitred#185). A reference whose repository names a path
   segment — `.` or `..`, which the grammar's character class admits —
   is carried by the grammar like any other and **refused at
   resolution**, before any URL is built and with a debug line naming
   it: no body-derived string reaches the API URL unvalidated
-  (s-git/maitred#185 review 1304). A reference naming a pull request connects
+  (maitred#185 review 1304). A reference naming a pull request connects
   nothing, a pull request being a delivery and never a connected issue,
   and a reference whose issue answers **not found** — a deleted issue, a
   mistyped number, an illustrative one in prose — is skipped the same
@@ -738,12 +738,12 @@ For each decision event, the re-fetch assembles the state
   relation alike — a reference's repository and a blocking-edge row's
   repository answer to one rule, so which way found an issue never
   decides whether the engine was allowed to look at it
-  (s-git/maitred#298). The repository name a reference
+  (maitred#298). The repository name a reference
   resolved to carries one canonical identity — lowercased — matching
   the grammar's case-insensitive name test, the dedup key and the
   scope cache's case-insensitive lookup, so a mixed-case spelling of a
   repository inside the remit is neither read twice nor logged as
-  outside it (s-git/maitred#185 review 1304). The reads the approval
+  outside it (maitred#185 review 1304). The reads the approval
   path makes are **capped** (eight), capped in the
   resolving loop where the per-reference cost is paid and not in the
   grammar: the authoring contract needs one or two, and the cap bounds
@@ -763,7 +763,7 @@ For each decision event, the re-fetch assembles the state
   row, refused as a path segment, turned away by the remit test —
   spends none of it, and a body of repeats followed by genuinely-new
   references resolves what it names rather than reading as
-  disconnected (s-git/maitred#185 review 1338). The cap's **overflow
+  disconnected (maitred#185 review 1338). The cap's **overflow
   fails the re-fetch**: a body that asks for more paid reads than the
   cap pays cannot have its relations read completely, and a partial
   answer presented as a complete one would let the survivor set be
@@ -771,7 +771,7 @@ For each decision event, the re-fetch assembles the state
   exists to close. The first reference the loop can no longer pay for
   leaves a debug line and the re-fetch errors with a hold-off naming
   the failure: the failure mode is a hold-off, never a merge
-  (s-git/maitred#185 review 1365). An issue reachable both ways is
+  (maitred#185 review 1365). An issue reachable both ways is
   read once, the blocking-edge rows first, so it is counted once.
   Every entry is resolved: the gate's decision is
   never left to the order the listing happens to return; a failed read
@@ -782,7 +782,7 @@ For each decision event, the re-fetch assembles the state
   gate's rows. An opened pull request therefore costs one graph walk
   fewer than it did, and the sweep's PR path performs exactly the one
   hop the merge gate needs — no walk that served only the retired
-  action (§forgejo/decisions/commissioning, s-git/maitred#151). The body
+  action (§forgejo/decisions/commissioning, maitred#151). The body
   the references are read from is the PR's own, already fetched, so a
   delivery naming no issue costs no read beyond the hop it always did,
   and the reads an added reference costs are one issue and one blockers
@@ -799,14 +799,14 @@ For each decision event, the re-fetch assembles the state
   membership: the row resolving to the delivery is dropped as it enters
   the engine, so a grouping issue holds a merge off only through the
   `agentic-sync-merge` label of an issue the delivery connects
-  (§forgejo/webhook/re-fetch, s-git/maitred#211). The state the merge's
+  (§forgejo/webhook/re-fetch, maitred#211). The state the merge's
   paths assemble is this same PR state — connected issues and membership
   edges included — rather than a reduced one, so the hold-off sees
   membership wherever a merge may fire, the cascade walking no delivery
-  (§forgejo/decisions/unblock-cascade, s-git/maitred#211). For PR merged, the blocker graph
+  (§forgejo/decisions/unblock-cascade, maitred#211). For PR merged, the blocker graph
   rooted at the connected issue — the first issue among the rows the PR
   blocks, its pull-request rows dropped by the same read as every other
-  end of a blocking edge (s-git/maitred#212).
+  end of a blocking edge (maitred#212).
 
 The blocker graph is re-fetched to the depth the unblock cascade walks:
 each closed block is followed, each open block is fetched with its

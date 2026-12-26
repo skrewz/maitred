@@ -21,7 +21,7 @@ import (
 // delivery pays for answering what it readied, and the pair stands beside the
 // map (§forgejo/decisions/invalidation-map,
 // §forgejo/decisions/unblock-cascade, §forgejo/webhook/the-re-check,
-// s-git/maitred#295, s-git/maitred#256). An object the budget cannot pay is
+// maitred#295, maitred#256). An object the budget cannot pay is
 // recorded as left to the sweep, which is what every other read this package
 // declines to buy resolves to.
 const maxRecheckObjects = maxCascadeWalkReads / 4
@@ -35,7 +35,7 @@ const maxRecheckObjects = maxCascadeWalkReads / 4
 // object, one naming no action, and one the map never states — reaches
 // nothing, so the delivery decides its object alone and the graph in hand is
 // never walked (§forgejo/decisions/invalidation-map,
-// §forgejo/decisions/unblock-cascade, s-git/maitred#256). It is the half of
+// §forgejo/decisions/unblock-cascade, maitred#256). It is the half of
 // the map's consumer that names objects rather than deciding them; what the
 // emissions cost one delivery is stated beside the table
 // (§forgejo/decisions/invalidation-map).

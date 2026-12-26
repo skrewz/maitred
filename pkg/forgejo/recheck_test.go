@@ -258,7 +258,7 @@ func TestRecheck_ALegWhoseWatermarkCouldNotBeSavedIsDecidedInThatDelivery(t *tes
 // re-checks are bounded, and the object the budget cannot pay is recorded as
 // left to the sweep rather than read on demand — the fan-out the map opens is
 // priced, not free (§forgejo/webhook/the-re-check,
-// §forgejo/decisions/unblock-cascade, s-git/maitred#295).
+// §forgejo/decisions/unblock-cascade, maitred#295).
 func TestRecheck_ADeliveryReachesOnlyWhatItsBudgetPays(t *testing.T) {
 	eng, api, _, _ := newTestEngine(t)
 	var reached []Key
@@ -379,7 +379,7 @@ func TestRecheck_AMergedDeliveryReachesThroughTheRefinedEvent(t *testing.T) {
 // the entry is stated over the delivered object, names nothing, or stands no at
 // all, the graph in hand is never walked — the map is what decides whether the
 // walk runs at all (§forgejo/decisions/invalidation-map,
-// §forgejo/decisions/unblock-cascade, s-git/maitred#256).
+// §forgejo/decisions/unblock-cascade, maitred#256).
 func TestReadiedBy_TheMapDecidesWhetherTheWalkRuns(t *testing.T) {
 	// Issue 7 closed, gating a work item 10 it leaves free to move and a
 	// tracker 11 an open sibling still holds: one emission and one still-

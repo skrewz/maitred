@@ -17,11 +17,11 @@ could not read holds the row off in the same sentence whatever asked —
 `<input> could not be proven — <why>; the reconciliation sweep asks
 again` — so the engine's own failed reads are as readable as a state
 that says no, and are never mistaken for one
-(§forgejo/decisions/inputs, s-git/maitred#261). The one vocabulary of a
+(§forgejo/decisions/inputs, maitred#261). The one vocabulary of a
 declaration's digest that remains outside a predicate's own words is
 **inputs unchanged**, said where a row compares the digest the
 watermark records rather than where its predicate answers
-(§forgejo/decisions/actions, s-git/maitred#259); the re-fire bound's
+(§forgejo/decisions/actions, maitred#259); the re-fire bound's
 hold-off stands outside a predicate too, an engine guard composed after
 the decision rather than a digest's word
 (§forgejo/decisions/loop-prevention).
@@ -41,10 +41,10 @@ chain's (§forgejo/decisions/review-lenses). A row the re-fire
 bound caught says so and names the bound, and the one row a digest
 suppresses — the landing set's — names the set's facts as inputs
 unchanged (§forgejo/reconciliation/the-landing-sets-row,
-s-git/maitred#261). A log line therefore stays
+maitred#261). A log line therefore stays
 readable against the forge's history whatever the guard keyed itself on
-(§forgejo/state/watermark, §forgejo/decisions/sync-set, s-git/maitred#259,
-s-git/maitred#260). The field holds the dispatched action's declared digest, so
+(§forgejo/state/watermark, §forgejo/decisions/sync-set, maitred#259,
+maitred#260). The field holds the dispatched action's declared digest, so
 the line and the watermark file state one value — a fan-out's dispatch line
 names each dispatched subject's own digest beside its identity, each the value
 that subject's slot holds, since no fold over the whole chain stands in any
@@ -84,8 +84,8 @@ the view shows:
   on either side of the engine: an opaque fold of the state rather than a
   timestamp a reader can place in the history, made readable by the reason
   beside it (§forgejo/state/watermark,
-  §forgejo/observability/the-decision-log, s-git/maitred#259,
-  s-git/maitred#260). Fan-out dispatches do not touch
+  §forgejo/observability/the-decision-log, maitred#259,
+  maitred#260). Fan-out dispatches do not touch
   the main slot; the view lists the watermark's **subject slots**
   alongside it — one row per dispatched action and revision, naming
   the subjects (the review lenses) dispatched at it — so a fan-out is
@@ -184,7 +184,7 @@ root its own listing named is reporting a read that stopped answering,
 not a forest set emptied — where one deleted root among live ones is the
 race the skip covers. The guard's floor is that evidence: one `404` says
 nothing about a set, so a repository whose **only** root answers it keeps
-the skip, which is the deleted row s-git/maitred#268 was filed against.
+the skip, which is the deleted row maitred#268 was filed against.
 The walk reads one stateless listing of each outcomes repository — every
 issue of it, open and closed — and keeps each issue
 number once, so a forest whose root closed while its tracker stayed open
@@ -276,7 +276,7 @@ wears none either: the page states no age it has not read. The age a
 badge states is the last sweep's knowledge of activity measured against
 the page's clock — a row that received attention after the sweep still
 wears the sweep's reading, the stated cost of a view that costs no forge
-read (§forgejo/observability/the-dashboard-view, s-git/maitred#312). A
+read (§forgejo/observability/the-dashboard-view, maitred#312). A
 row the engine writes itself wears no badge: every tick's state-block
 write moves a swept tracker's `updated_at` whatever the graph did, and
 §forgejo/reconciliation/the-tracker-block states what follows — a
@@ -298,7 +298,7 @@ a tracker in a repository no role admits, a graph the renderer refused, a
 forest the tick never reached — the tracker's own time is a human's, and
 the badge reads on. On a row still dimmed as uncommissioned the badge's
 colour goes with the row, the dim muting everything but the heading
-(§forgejo/decisions/commissioning, s-git/maitred#304): there the glyph
+(§forgejo/decisions/commissioning, maitred#304): there the glyph
 and the age carry the reading, and it is the commissioned row that
 keeps the green text and the orange chip.
 
@@ -444,7 +444,7 @@ the existing SPA, whose fallback already answers the path, so the
 route costs the server nothing new. The page lays its rows out across
 the full width of the viewport rather than in the dashboard's centred
 column: the widest thing on the page is a forest's picture, and the
-reader's screen is the room it needs (s-git/maitred#249). The page
+reader's screen is the room it needs (maitred#249). The page
 polls the endpoint on a timer, turns the **Current forests** heading
 into a pair of tabs — **Current forests** and **Past forests**, each
 carrying its count — and renders **one row per forest** of the tab the
@@ -457,7 +457,7 @@ such a reference, and any possessive and punctuation behind it, the
 possessive before the punctuation it wears, going with it. The
 heading renders slightly larger than the repository line it replaces,
 so the row states the forest's name rather than restating an address
-its links already carry (s-git/maitred#289). The strip takes the
+its links already carry (maitred#289). The strip takes the
 references the payload states, not any reference-shaped span, and
 matches them whatever case the title spells them in since a forge
 resolves `owner/repo` without regard to case, so a title naming
@@ -486,11 +486,11 @@ greyed-out look: one presentation rule mutes everything the row holds
 except its heading, hanging on the row's children alone, so the
 forest's title and the row's own colours keep their colour while
 links, badges and picture dim alike and a picture enlarged from a
-dimmed row draws in full colour (s-git/maitred#304). The muting says
+dimmed row draws in full colour (maitred#304). The muting says
 *not commissioned*, never *fault*: warnings keep their ⚠️ entries on
 the dimmed row, and the dim never sinks below half opacity, so an
 entry stays readable. A stalled forest whose root has closed wears no
-dim, so the two read apart at a glance (s-git/maitred#285); a forest
+dim, so the two read apart at a glance (maitred#285); a forest
 under retirement greys alike, retiring one being the human reopening
 its root (§forgejo/decisions/forest-teardown). A forest never
 commissioned has no
@@ -542,7 +542,7 @@ The renderer is **vendored** into the page's own asset directory and
 served by the server itself: the container has no reason to reach the
 public internet to draw itself, and a publicly mirrored repository
 whose build depends on a third-party host is worse than a large
-vendored file (s-git/maitred#191). What is vendored is
+vendored file (maitred#191). What is vendored is
 `mermaid@12.3.0`'s `dist/mermaid.min.js` — npm's released artifact for
 that version, 5,537,838 bytes, sha256
 `336df803d87a38b70a01e736e666c8f7601d2ce42f5e47c8fafe5d721074b9a3` —
@@ -678,7 +678,7 @@ produced its record, and an older observation records nothing, so the
 flag states the newest walk either path paid. Closing a waited-on object
 then updates both views inside the delivery
 that carried the close rather than at the next tick
-(s-git/maitred#293), and the request path still costs no forge read
+(maitred#293), and the request path still costs no forge read
 either way. The member reads these event-path walks pay draw down one
 read budget per delivery, the way
 §forgejo/decisions/unblock-cascade prices the cascade walk's graph
@@ -786,7 +786,7 @@ outcomes view names a forest by
 (§forgejo/observability/the-outcomes-view). The repository a
 waited-on object lives in is no name for a wait: it says where an
 issue sits and not what is waiting on it, so the row states the forest
-instead of the address (s-git/maitred#294). A label name is the one
+instead of the address (maitred#294). A label name is the one
 part of a row the outcomes view does not already publish, and it
 reaches the port as a decision rather than an oversight: minting one
 takes forge write access, which sets it far below an object body in
@@ -804,7 +804,7 @@ to the merge gate or the human-task reading updates both views from one
 place. The rows are recorded onto the forest snapshot by that walk,
 paid per forest by the sweep tick and re-paid by the event path for
 each current forest its drawing step reaches
-(§forgejo/webhook/the-pipeline, s-git/maitred#293); a held-back object
+(§forgejo/webhook/the-pipeline, maitred#293); a held-back object
 that two forests name is one row, because one object held back twice
 holds the organisation back once — named by whichever of the two the
 walk reached first, the order the view already lists rows in being
@@ -844,7 +844,7 @@ page spells a forest heading in, less that page's strip of whole
 references to the forest's own root and tracker, which reads the very
 objects a held-back row does not name
 (§forgejo/observability/the-outcomes-view, and
-s-git/maitred#294 for the held-back page). Beneath the heading the
+maitred#294 for the held-back page). Beneath the heading the
 waited-on object is linked **title-first**: the object's own words and
 then its `owner/repo#number` address behind them, so the row calls
 attention by what is waiting rather than by where it lives, under the

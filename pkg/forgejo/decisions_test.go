@@ -124,7 +124,7 @@ func closedSyncMemberFixture(number int) SyncMember {
 // and points at the open sync issue it belongs to. It carries no
 // blocker row for the PR itself — a pull request is no blocker, so the
 // assembly hands none (§forgejo/decisions/sync-set,
-// §forgejo/webhook/re-fetch, s-git/maitred#212).
+// §forgejo/webhook/re-fetch, maitred#212).
 func syncMemberConnected(number, syncNumber int) ConnectedIssue {
 	c := connectedIssueOf(number)
 	c.Issue.Labels = []string{LabelAgenticSyncMerge}
@@ -176,7 +176,7 @@ func openPR(sha string) *PullRequest {
 
 // openPRBy returns an open PR authored by the given login: the input
 // to the fix-feedback ownership gate (§forgejo/decisions/loop-prevention,
-// s-git/maitred#143).
+// maitred#143).
 func openPRBy(author, sha string) *PullRequest {
 	pr := openPR(sha)
 	pr.Author = author
@@ -208,7 +208,7 @@ func issueEvent(typ EventType) Event {
 
 // issueEventBy is an issue event whose sender is the login given — the
 // author of a comment, which is the relation the comment rows test
-// (§forgejo/decisions/actions, s-git/maitred#262).
+// (§forgejo/decisions/actions, maitred#262).
 func issueEventBy(typ EventType, sender string) Event {
 	e := issueEvent(typ)
 	e.Sender = sender
@@ -244,7 +244,7 @@ func lensWatermark(revision string, lenses ...string) *Watermark {
 // lensDigest is the digest one lens's dispatch is paced on: the fold of
 // the review declaration's inputs read from that lens's side
 // (§forgejo/state/watermark, §forgejo/decisions/review-lenses,
-// s-git/maitred#260).
+// maitred#260).
 func lensDigest(pr *PullRequest, reviews []Review, lenses []ReviewLens, lens string) string {
 	return digestForSubject(ActionReview, lens, Event{}, State{PR: pr, Reviews: reviews, ReviewLenses: lenses})
 }
@@ -261,7 +261,7 @@ func reviewAt(event, author, sha string, at time.Time) Review {
 // standingWatermark is the watermark a singleton row leaves behind once
 // it dispatched: the digest of the inputs its declaration names over st,
 // which is the value the row's next arrival compares against
-// (§forgejo/state/watermark, s-git/maitred#260).
+// (§forgejo/state/watermark, maitred#260).
 func standingWatermark(a Action, st State) *Watermark {
 	return &Watermark{Action: string(a), Revision: digestFor(a, Event{}, st)}
 }
@@ -386,7 +386,7 @@ func TestDecide(t *testing.T) {
 			wantAction: ActionDecompose,
 		},
 		{
-			// Authorship is no gate (s-git/maitred#135): a seed-less,
+			// Authorship is no gate (maitred#135): a seed-less,
 			// unblocked member the decomposer authored is an ordinary
 			// work item on the opened path and on the sweep alike.
 			name:       "issue opened authored by the decomposer dispatches implement",
@@ -422,7 +422,7 @@ func TestDecide(t *testing.T) {
 		{
 			// The sweep is the cascade's backstop: the reconciliation
 			// row decides a mature decomposer-authored member like any
-			// other work item (s-git/maitred#135).
+			// other work item (maitred#135).
 			name:       "reconciled issue authored by the decomposer dispatches implement",
 			event:      issueEvent(EventReconcile),
 			state:      State{ReviewLenses: testLenses, Issue: authoredIssue("decomposer")},
@@ -456,7 +456,7 @@ func TestDecide(t *testing.T) {
 			// Comments count as an input only when their author stands
 			// outside the engine's own identities: the row holds off and
 			// names whose authorship it is (§forgejo/decisions/actions,
-			// §forgejo/decisions/loop-prevention, s-git/maitred#262).
+			// §forgejo/decisions/loop-prevention, maitred#262).
 			name:       "issue comment authored by the engine account holds off, naming the authorship",
 			event:      issueEventBy(EventIssueCommented, "maitred"),
 			state:      State{ReviewLenses: testLenses, Issue: openIssue(), EngineAccount: "maitred"},
@@ -571,7 +571,7 @@ func TestDecide(t *testing.T) {
 			// opening: un-commissioned work is held off upstream, by the
 			// seeding window, and the merge gate is where a blocked merge
 			// is stopped (§forgejo/decisions/commissioning,
-			// §forgejo/decisions/merge-gate, s-git/maitred#151).
+			// §forgejo/decisions/merge-gate, maitred#151).
 			name:  "PR opened whose connected issue is blocked by an open ideation issue dispatches review",
 			event: prEvent(EventPROpened, "alice"),
 			state: State{
@@ -710,7 +710,7 @@ func TestDecide(t *testing.T) {
 			// The lens's report landed at head: its standing is an
 			// input the declaration names, the fan-out has nothing left
 			// to ask it for, and the review-following rows own the PR
-			// (§forgejo/decisions/review-lenses, s-git/maitred#260).
+			// (§forgejo/decisions/review-lenses, maitred#260).
 			name:  "PR synced where the lens reported a comment at head holds off — its dispatch landed",
 			event: prEvent(EventPRSynced, "alice"),
 			state: State{ReviewLenses: testLenses, PR: openPR("abc"), Reviews: []Review{review("COMMENT", "carol", testTime)}},
@@ -777,7 +777,7 @@ func TestDecide(t *testing.T) {
 			// Keyed to the label's presence at a standing the engine has
 			// not dispatched against: the label merely present does not
 			// re-fire the review (§forgejo/decisions/label-triggered-review,
-			// §forgejo/decisions/loop-prevention, s-git/maitred#260).
+			// §forgejo/decisions/loop-prevention, maitred#260).
 			name:      "PR synced carrying trigger-review already dispatched at this standing holds off",
 			event:     prEvent(EventPRSynced, "alice"),
 			state:     State{ReviewLenses: testLenses, PR: labelledPR("abc", LabelTriggerReview), Reviews: []Review{review("APPROVED", "carol", testTime)}},
@@ -803,7 +803,7 @@ func TestDecide(t *testing.T) {
 			// action, dispatched only when the PR's author is the
 			// configured implementer identity — a human handling their
 			// own PR must not be collided with
-			// (§forgejo/decisions/loop-prevention, s-git/maitred#143).
+			// (§forgejo/decisions/loop-prevention, maitred#143).
 			name:  "PR review changes-requested on a PR not authored by the implementer identity holds off",
 			event: prEvent(EventPRReviewed, "carol"),
 			state: State{
@@ -839,7 +839,7 @@ func TestDecide(t *testing.T) {
 			// the decision level so a future TrimSpace- or
 			// EqualFold-style tweak to the comparison cannot
 			// silently widen who gets dispatched
-			// (§forgejo/client/operations, s-git/maitred#143).
+			// (§forgejo/client/operations, maitred#143).
 			name:  "PR review changes-requested with an empty author and a configured implementer identity holds off",
 			event: prEvent(EventPRReviewed, "carol"),
 			state: State{
@@ -852,7 +852,7 @@ func TestDecide(t *testing.T) {
 		{
 			// The gate covers fix-feedback alone: reviewing and
 			// reporting on a human-owned PR remain intended
-			// (s-git/maitred#143).
+			// (maitred#143).
 			name:  "PR review approved on a PR not authored by the implementer identity dispatches merge-or-wait",
 			event: prEvent(EventPRReviewed, "carol"),
 			state: optedIntoMerge(State{
@@ -873,7 +873,7 @@ func TestDecide(t *testing.T) {
 			// A submitted review decides on the review's own content: what
 			// stops an un-commissioned merge is the merge gate, named by
 			// its open blockers, not a rejection decided ahead of the row
-			// (§forgejo/decisions/merge-gate, s-git/maitred#151).
+			// (§forgejo/decisions/merge-gate, maitred#151).
 			name:  "PR review approved whose connected issue is blocked by an open ideation issue holds off at the merge gate",
 			event: prEvent(EventPRReviewed, "carol"),
 			state: State{
@@ -1188,7 +1188,7 @@ func TestDecide(t *testing.T) {
 		{
 			// The sweep follows a changes-requested review into
 			// fix-feedback only for a PR the implementer identity owns
-			// (§forgejo/decisions/loop-prevention, s-git/maitred#143).
+			// (§forgejo/decisions/loop-prevention, maitred#143).
 			name:  "reconcile PR standing at a changes-requested review on a PR not authored by the implementer identity holds off",
 			event: prEvent(EventReconcile, "maitred"),
 			state: State{
@@ -1223,7 +1223,7 @@ func TestDecide(t *testing.T) {
 			// The sweep's other PR rows are untouched by the gate:
 			// an approved human-owned PR still reaches
 			// merge-or-wait, a synced one still reaches review
-			// (s-git/maitred#143).
+			// (maitred#143).
 			name:  "reconcile PR standing at an approved review on a PR not authored by the implementer identity dispatches merge-or-wait",
 			event: prEvent(EventReconcile, "maitred"),
 			state: optedIntoMerge(State{
@@ -1287,7 +1287,7 @@ func TestDecide(t *testing.T) {
 			// The sweep's PR path decides as PR synced and as the
 			// review-following rows do; a connected issue blocked by an
 			// open ideation issue is the merge gate's business alone
-			// (§forgejo/decisions/merge-gate, s-git/maitred#151).
+			// (§forgejo/decisions/merge-gate, maitred#151).
 			name:  "reconcile PR whose connected issue is blocked by an open ideation issue dispatches review",
 			event: prEvent(EventReconcile, "maitred"),
 			state: State{
@@ -1327,7 +1327,7 @@ func TestDecide(t *testing.T) {
 			// The issue-path rows pace themselves on the digest of their
 			// declared inputs, so a watermark recording a revision
 			// records no digest the row can answer with, and the state
-			// dispatches (s-git/maitred#259).
+			// dispatches (maitred#259).
 			name:       "implement watermarked at a revision dispatches: the digest is what the row compares",
 			event:      issueEvent(EventIssueOpened),
 			state:      State{ReviewLenses: testLenses, Issue: openIssue()},
@@ -1346,7 +1346,7 @@ func TestDecide(t *testing.T) {
 			// the way an issue-path row does, so a watermark holding an
 			// older kind of value records nothing this row can answer with
 			// and the state dispatches; its re-fire is the bound's to pace
-			// (s-git/maitred#260).
+			// (maitred#260).
 			name:       "review watermarked at a revision dispatches: the digest is what the row compares",
 			event:      prEvent(EventPROpened, "alice"),
 			state:      State{ReviewLenses: testLenses, PR: openPR("abc")},
@@ -1371,7 +1371,7 @@ func TestDecide(t *testing.T) {
 			// whatever the watermark records: the opt-in gates the
 			// dispatch on every path, the re-fire is scoped to the
 			// labelled PR (§forgejo/decisions/merge-gate,
-			// s-git/maitred#179, s-git/maitred#197).
+			// maitred#179, maitred#197).
 			name:      "merge-or-wait already dispatched at the revision holds off without the opt-in",
 			event:     prEvent(EventPRReviewed, "carol"),
 			state:     State{ReviewLenses: testLenses, PR: openPR("abc"), Reviews: []Review{review("APPROVED", "carol", testTime)}},
@@ -1572,7 +1572,7 @@ func TestDecide(t *testing.T) {
 		},
 		{
 			// A comment authored by the decomposer itself on a root
-			// holds off on authorship (s-git/maitred#147).
+			// holds off on authorship (maitred#147).
 			name: "feedback comment on an issue carrying the ideation label by the decomposer holds off",
 			event: Event{
 				Type:   EventIssueCommented,
@@ -1588,7 +1588,7 @@ func TestDecide(t *testing.T) {
 			// inputs, so a watermark recording the old revision-keyed
 			// shape holds nothing off: the gate, where it is armed, and
 			// the re-fire bound pace the row
-			// (§forgejo/decisions/actionable-state-digest, s-git/maitred#259).
+			// (§forgejo/decisions/actionable-state-digest, maitred#259).
 			name:       "decompose watermarked at a revision dispatches on the event path",
 			event:      issueEvent(EventIssueOpened),
 			state:      State{ReviewLenses: testLenses, Issue: ideationIssue()},
@@ -1725,7 +1725,7 @@ func TestDecide(t *testing.T) {
 // quotes the inputs themselves — including the comment that moved
 // them — rather than a revision no reader can place in the forge's
 // history (§forgejo/observability/the-decision-log,
-// §forgejo/state/watermark, s-git/maitred#262).
+// §forgejo/state/watermark, maitred#262).
 func TestDecide_ReassessHoldOffNamesTheInputs(t *testing.T) {
 	st := State{
 		ReviewLenses: testLenses,
@@ -1746,7 +1746,7 @@ func TestDecide_ReassessHoldOffNamesTheInputs(t *testing.T) {
 // acceptance that a fix-feedback transition on a PR whose author is
 // not the configured implementer identity holds off with a reason
 // naming both the PR's author and the identity
-// (§forgejo/decisions/loop-prevention, s-git/maitred#143).
+// (§forgejo/decisions/loop-prevention, maitred#143).
 func TestDecide_FixFeedbackOwnershipHoldOffNamesAuthor(t *testing.T) {
 	cases := []struct {
 		name  string
@@ -1863,7 +1863,7 @@ func TestDecide_MergeGateHoldOffNamesBlockers(t *testing.T) {
 // action. No row any longer names a revision it has reacted to: every
 // action is keyed on the digest of the inputs its declaration names, and
 // the rows the digest does not suppress are paced by the re-fire bound
-// (§forgejo/observability/the-decision-log, s-git/maitred#260).
+// (§forgejo/observability/the-decision-log, maitred#260).
 func TestDecide_HoldOffReasons(t *testing.T) {
 	t.Run("the digest-suppressed row names the facts behind its digest", func(t *testing.T) {
 		set := syncIssueFixture(7)
@@ -1996,7 +1996,7 @@ func TestCascadeActionFitsState(t *testing.T) {
 			// The close a newly unblocked tracker lands is the one the
 			// review defers while the forest stands unread: this leg holds
 			// off naming the review, the sweep staying the row that asks
-			// it (s-git/maitred#301).
+			// it (maitred#301).
 			name:       "wrap-up holds off behind the review a tracker carrying neither verdict owes",
 			action:     ActionWrapUp,
 			issue:      &Issue{Number: 2, State: "open", Repository: "o/r", Labels: []string{LabelOutcome}},
@@ -2010,7 +2010,7 @@ func TestCascadeActionFitsState(t *testing.T) {
 			// presence — the cascade carries no digest gate to ask
 			// whether the run has landed — and the sweep, one row later,
 			// is where that run answers and the close follows
-			// (§forgejo/decisions/transition-table, s-git/maitred#309).
+			// (§forgejo/decisions/transition-table, maitred#309).
 			name:       "wrap-up holds off the tracker standing under the reviewer's rejection",
 			action:     ActionWrapUp,
 			issue:      &Issue{Number: 2, State: "open", Repository: "o/r", Labels: []string{LabelOutcome, LabelUnapprovedForest}},
@@ -2022,7 +2022,7 @@ func TestCascadeActionFitsState(t *testing.T) {
 			// The precedence the fold states beside the digest: an
 			// approval beside a rejection is the stable state, so the
 			// verdict leg above holds off for it and this close lands
-			// (§forgejo/decisions/actionable-state-digest, s-git/maitred#302).
+			// (§forgejo/decisions/actionable-state-digest, maitred#302).
 			name:     "wrap-up lands the tracker whose approval stands beside the rejection",
 			action:   ActionWrapUp,
 			issue:    approvedTracker(&Issue{Number: 2, State: "open", Repository: "o/r", Labels: []string{LabelOutcome, LabelUnapprovedForest}}),
@@ -2033,7 +2033,7 @@ func TestCascadeActionFitsState(t *testing.T) {
 		{
 			// A tracker gated by no root is no forest's tracker: the read
 			// is owed of a forest alone, and this close lands as it did
-			// before (s-git/maitred#279).
+			// before (maitred#279).
 			name:     "wrap-up fits the tracker gated by no root",
 			action:   ActionWrapUp,
 			issue:    &Issue{Number: 2, State: "open", Repository: "o/r", Labels: []string{LabelOutcome}},
@@ -2046,7 +2046,7 @@ func TestCascadeActionFitsState(t *testing.T) {
 			// the tracker an ordered root gates is owed the read
 			// like any other forest carrying neither verdict label, and
 			// this close waits behind it (§forgejo/decisions/forest-teardown,
-			// s-git/maitred#301).
+			// maitred#301).
 			name:       "wrap-up holds off behind the read an ordered tracker owes",
 			action:     ActionWrapUp,
 			issue:      &Issue{Number: 2, State: "open", Repository: "o/r", Labels: []string{LabelOutcome}},
@@ -2057,7 +2057,7 @@ func TestCascadeActionFitsState(t *testing.T) {
 		{
 			// With no reviewer declared the review row is inert, so the
 			// close this leg lands is no starved (§forgejo/config/
-			// forest-reviewer-identity, s-git/maitred#301).
+			// forest-reviewer-identity, maitred#301).
 			name:     "wrap-up lands a tracker no deployment can review",
 			action:   ActionWrapUp,
 			issue:    &Issue{Number: 2, State: "open", Repository: "o/r", Labels: []string{LabelOutcome}},
@@ -2113,7 +2113,7 @@ func labelledPR(sha string, labels ...string) *PullRequest {
 // seat — the only seat the merge rows read: the delivered issue o/r#4
 // carries the agentic-auto-merge label and the PR body names it as
 // the one it delivers, the relation the opt-in is read from
-// (§forgejo/decisions/merge-gate, s-git/maitred#228). A state already
+// (§forgejo/decisions/merge-gate, maitred#228). A state already
 // connected to o/r#4 has that issue labelled rather than a second one
 // added.
 func optedIntoMerge(s State) State {
@@ -2518,7 +2518,7 @@ func TestDecide_ReservedLabelHoldOffsNameTheLabel(t *testing.T) {
 		{
 			// An `outcome` issue is a forest's carrier, so a comment on it
 			// asks that forest's row — the label insurance below it is what
-			// the other reserved labels still answer (s-git/maitred#280).
+			// the other reserved labels still answer (maitred#280).
 			name:       "activity: reassess denied by the label",
 			event:      issueEvent(EventIssueCommented),
 			state:      State{ReviewLenses: testLenses, Issue: labelledIssue(LabelSync)},
@@ -2544,7 +2544,7 @@ func TestDecide_ReservedLabelHoldOffsNameTheLabel(t *testing.T) {
 // path — opened, activity, and the sweep — with a reason naming the
 // seeding window rather than a never- claim, and the kind and claim
 // labels are still named first when carried alongside
-// (§forgejo/decisions/transition-table, s-git/maitred#125).
+// (§forgejo/decisions/transition-table, maitred#125).
 func TestDecide_ForestSeedingHoldOff(t *testing.T) {
 	tests := []struct {
 		name       string
@@ -2584,7 +2584,7 @@ func TestDecide_ForestSeedingHoldOff(t *testing.T) {
 			// opened one because a comment on a tracker is the forest's
 			// carrier row — the row the sweep already asks of it, seeding
 			// window or no (§forgejo/decisions/transition-table,
-			// s-git/maitred#280).
+			// maitred#280).
 			name:       "outcome carried alongside forest-seeding is named first",
 			event:      issueEvent(EventIssueOpened),
 			state:      State{ReviewLenses: testLenses, Issue: labelledIssue(LabelForestSeeding, LabelOutcome)},
@@ -2614,7 +2614,7 @@ func TestDecide_ForestSeedingHoldOff(t *testing.T) {
 // retired authorship guard: on the event path and on the sweep, an
 // open, unblocked member the decomposer authored — seed-less, no
 // connected PR — dispatches implement; the sweep is the cascade's
-// backstop (s-git/maitred#135, §forgejo/decisions/transition-table).
+// backstop (maitred#135, §forgejo/decisions/transition-table).
 func TestDecide_DecomposerAuthoredMemberIsAnOrdinaryWorkItem(t *testing.T) {
 	tests := []struct {
 		name  string
@@ -2657,7 +2657,7 @@ func TestReadiedBy_CascadeUnblocksDecomposerAuthoredMember(t *testing.T) {
 // TestDecide_IdeationRowsReasons pins the reasons of the ideation event
 // rows: an opened, edited, re-labelled root — and a root a non-decomposer
 // commented on — dispatches decompose naming the root
-// (§forgejo/decisions/transition-table, s-git/maitred#147).
+// (§forgejo/decisions/transition-table, maitred#147).
 func TestDecide_IdeationRowsReasons(t *testing.T) {
 	for _, typ := range []EventType{EventIssueOpened, EventIssueEdited, EventIssueLabelsChanged, EventIssueCommented} {
 		d := Decide(issueEvent(typ), State{ReviewLenses: testLenses, Issue: ideationIssue()}, nil)
@@ -2678,7 +2678,7 @@ func TestDecide_IdeationRowsReasons(t *testing.T) {
 // decomposer's clarifying question from re-triggering itself. An unset
 // identity leaves the guard inert, the same idiom as the fix-feedback
 // ownership gate (§forgejo/decisions/loop-prevention,
-// §forgejo/config/decomposer-identity, s-git/maitred#147).
+// §forgejo/config/decomposer-identity, maitred#147).
 func TestDecide_IdeationCommentAuthorGuard(t *testing.T) {
 	root := ideationIssue()
 	st := State{ReviewLenses: testLenses, Issue: root, DecomposerIdentity: "decomposer"}
@@ -2717,7 +2717,7 @@ func TestDecide_IdeationCommentAuthorGuard(t *testing.T) {
 		// paced by the declared digest, not by the issue's timestamp: a
 		// digest the watermark records dispatches, and the re-fire bound
 		// spaces it (§forgejo/reconciliation/the-state-is-the-watermark,
-		// s-git/maitred#259).
+		// maitred#259).
 		w := &Watermark{Action: string(ActionDecompose), Revision: digestFor(ActionDecompose, issueEvent(EventIssueCommented), st)}
 		d := Decide(issueEvent(EventIssueCommented), st, w)
 		if d.HoldOff() || d.Action != ActionDecompose {
@@ -2854,7 +2854,7 @@ func TestDecide_ForestTeardownRows(t *testing.T) {
 	// order takes the teardown row rather than holding off: the order
 	// is the label, not the event, and the row wins over the root's
 	// decompose row exactly as it does for an edit
-	// (§forgejo/decisions/forest-teardown, s-git/maitred#147).
+	// (§forgejo/decisions/forest-teardown, maitred#147).
 	t.Run("a human comment on a root under teardown takes the teardown row, as an edit does", func(t *testing.T) {
 		d := Decide(issueEvent(EventIssueCommented), State{ReviewLenses: testLenses, Issue: teardownRoot(), Blocked: standingForest(), DecomposerIdentity: "decomposer"}, nil)
 		if d.Action != ActionTeardownForest {
@@ -2907,7 +2907,7 @@ func TestDecide_ForestTeardownRows(t *testing.T) {
 
 // setDigest is the digest a landing set is suppressed by: the fold of
 // the sync declaration's own inputs, so the test states the set and the
-// declaration derives the value (s-git/maitred#260).
+// declaration derives the value (maitred#260).
 func setDigest(set *Issue, members ...SyncMember) string {
 	return digestFor(ActionSync, Event{}, State{Issue: set, SyncMembers: members, ReviewLenses: testLenses})
 }
@@ -2920,7 +2920,7 @@ func setDigest(set *Issue, members ...SyncMember) string {
 // enumerated in, so the sweep does not re-fire at an unchanged set state,
 // any member's readiness moving re-fires, and an edit that cannot move
 // readiness does not (§forgejo/decisions/sync-set,
-// §forgejo/state/watermark, s-git/maitred#260).
+// §forgejo/state/watermark, maitred#260).
 func TestSyncSetRevision(t *testing.T) {
 	setIssue := syncIssueFixture(7)
 	members := []SyncMember{syncMemberFixture(4, 40), closedSyncMemberFixture(5)}
@@ -3035,7 +3035,7 @@ func TestDecide_SyncSetApprovalHoldOffNamesTheSet(t *testing.T) {
 // it — so the approval decides on through the merge gate, the opt-in on
 // the delivered issue carrying the merge through
 // (§forgejo/decisions/sync-set, §forgejo/decisions/merge-gate,
-// s-git/maitred#213).
+// maitred#213).
 func TestDecide_SyncSetApprovalGroupingIssueGatesNothing(t *testing.T) {
 	set := syncIssueFixture(11)
 	set.Repository = "o/outcomes"
@@ -3068,7 +3068,7 @@ func TestDecide_SyncSetApprovalGroupingIssueGatesNothing(t *testing.T) {
 // its curation (§forgejo/decisions/forest-teardown). Each row names the
 // gate observation its sweep asks, because the closed-root rows differ
 // only in what the forest's digest did meanwhile
-// (§forgejo/decisions/actionable-state-digest, s-git/maitred#319).
+// (§forgejo/decisions/actionable-state-digest, maitred#319).
 func TestDecide_TeardownProtectsTheTrackerThroughTheRootsOwnEdge(t *testing.T) {
 	member := func(state string) Issue {
 		return Issue{Number: 11, State: state, Repository: "o/r"}
@@ -3108,7 +3108,7 @@ func TestDecide_TeardownProtectsTheTrackerThroughTheRootsOwnEdge(t *testing.T) {
 		{
 			// The forest is quiet, so the curation row holds off and the
 			// close lands: an open tracker is under curation, not under a
-			// rule that keeps wrap-up from ever firing (s-git/maitred#279).
+			// rule that keeps wrap-up from ever firing (maitred#279).
 			name:       "a stale label on a closed root does not freeze wrap-up",
 			blockers:   []Issue{root("closed")},
 			gate:       digestGateObservation(),
@@ -3139,7 +3139,7 @@ func TestDecide_TeardownProtectsTheTrackerThroughTheRootsOwnEdge(t *testing.T) {
 // where a standing root still holds the tracker's curation row off: that
 // root's own row is the teardown order's, so no carrier of that forest is
 // curating it, and the hold-off names the order rather than the root's
-// standing (§forgejo/decisions/forest-teardown, s-git/maitred#319).
+// standing (§forgejo/decisions/forest-teardown, maitred#319).
 func TestDecide_TrackerUnderAnOrderedRootNamesTheOrder(t *testing.T) {
 	ordered := teardownRoot()
 	ordered.Number = 3
@@ -3313,17 +3313,17 @@ func TestDecide_SyncSetMemberEdgeCaseReasons(t *testing.T) {
 // approves at head, no connected issue has an open blocker, and its
 // delivered issue carries the agentic-auto-merge label — on the review
 // event, the PR-commented event and the
-// sweep alike (s-git/maitred#197, s-git/maitred#228). An approved
+// sweep alike (maitred#197, maitred#228). An approved
 // opted-in PR sits at a frozen head once the chain approves, so the
 // digest the row declares is a value the engine cannot move: the row
 // dispatches at a digest the watermark records and the re-fire bound
 // spaces the attempt, which is what keeps a merge run that died
-// recoverable on an event (s-git/maitred#260). The label is the opt-in
+// recoverable on an event (maitred#260). The label is the opt-in
 // and the precondition of the dispatch on every path: an approved PR
 // without it waits on a human, its hold-off naming the missing label and
 // the connected issues (§forgejo/decisions/merge-gate,
 // §forgejo/decisions/loop-prevention, §forgejo/decisions/review-lenses,
-// s-git/maitred#179, s-git/maitred#197).
+// maitred#179, maitred#197).
 func TestDecide_MergeRowIsStateGovernedOnEveryPath(t *testing.T) {
 	// bare is an approved chain at head abc with no merge opt-in —
 	// the shape the opt-in precondition holds off; the opted-in shape
@@ -3516,7 +3516,7 @@ func TestMergeOptedIn(t *testing.T) {
 		{
 			// The pull request carries no seat: a self-labelled PR
 			// opts nothing in, whatever else stands nearby
-			// (s-git/maitred#228).
+			// (maitred#228).
 			name:      "the PR's own label is no opt-in",
 			pr:        labelledPR("abc", LabelAgenticAutoMerge),
 			connected: []ConnectedIssue{connectedIssueLabelled("o/r", 4, LabelAgenticAutoMerge)},
@@ -3537,9 +3537,9 @@ func TestMergeOptedIn(t *testing.T) {
 // the issue the PR's body delivers. A pull request carrying the label
 // on itself with no opted-in issue behind it now waits on a human —
 // the seat the PR author controls grants nothing
-// (s-git/maitred#228). Where no seat carries the label the merge opt-in
+// (maitred#228). Where no seat carries the label the merge opt-in
 // precondition holds off, naming the missing label and the connected
-// issues exactly as a PR-only read holds off (s-git/maitred#179), and
+// issues exactly as a PR-only read holds off (maitred#179), and
 // the delivered issues never widen the merge gate itself
 // (§forgejo/decisions/merge-gate, §forgejo/reconciliation/the-state-is-the-watermark).
 func TestDecide_MergeOptInReadFromTheIssueSeat(t *testing.T) {
@@ -3550,7 +3550,7 @@ func TestDecide_MergeOptInReadFromTheIssueSeat(t *testing.T) {
 	// the given (inert) labels and delivers the given issues — the
 	// delivered issues' labels are the opt-in's only seat, named on
 	// the body the way the forge's closing grammar names a delivery
-	// (s-git/maitred#228).
+	// (maitred#228).
 	sweepState := func(prLabels []string, connected ...ConnectedIssue) State {
 		refs := make([]string, 0, len(connected))
 		for i := range connected {
@@ -3578,7 +3578,7 @@ func TestDecide_MergeOptInReadFromTheIssueSeat(t *testing.T) {
 			// The change's red case: a pull request that labels
 			// itself, with no labelled issue behind it, waits on a
 			// human — exactly as an unlabelled approved pull request
-			// already does (s-git/maitred#228).
+			// already does (maitred#228).
 			name:        "the PR's own label no longer fires the row",
 			state:       sweepState([]string{LabelAgenticAutoMerge}),
 			wantHoldOff: missingHoldOff + " (connected issues: none)",
@@ -3609,7 +3609,7 @@ func TestDecide_MergeOptInReadFromTheIssueSeat(t *testing.T) {
 			// A self-labelled PR atop an unlabelled delivery is the
 			// change's red case at the table's level: the PR's label
 			// grants nothing, the unlabelled issue grants nothing
-			// (s-git/maitred#228).
+			// (maitred#228).
 			name:        "a self-labelled PR with an unlabelled delivery waits on a human",
 			state:       sweepState([]string{"Agentic-Auto-Merge"}, connectedIssueLabelled("o/r", 4)),
 			wantHoldOff: missingHoldOff + " (connected issues: o/r#4)",
@@ -3681,7 +3681,7 @@ func TestDecide_MergeOptInReadFromTheIssueSeat(t *testing.T) {
 		// per reconcile interval
 		// (§forgejo/decisions/loop-prevention,
 		// §forgejo/reconciliation/the-state-is-the-watermark,
-		// s-git/maitred#260).
+		// maitred#260).
 		for _, ev := range []Event{prEvent(EventPRReviewed, "carol"), prEvent(EventPRCommented, "alice")} {
 			s := sweepState(nil, connectedIssueLabelled("o/r", 4, LabelAgenticAutoMerge))
 			d := Decide(ev, s, standingWatermark(ActionMergeOrWait, s))
@@ -3696,7 +3696,7 @@ func TestDecide_MergeOptInReadFromTheIssueSeat(t *testing.T) {
 // contains a member opted into both landing routes asks the merging
 // question through the same predicate the merge row asks it, so the
 // two reads cannot disagree about the same pull request. The merging
-// seat is always an issue's (s-git/maitred#228): the error is named
+// seat is always an issue's (maitred#228): the error is named
 // when the member issue itself carries both labels. The pull request's
 // own labels pair with nothing: an opt-in on a work item the pull
 // request co-delivers is that item's own and names no authoring error
@@ -3793,11 +3793,11 @@ func TestDecide_SyncSetDualOptInReadFromTheIssueSeat(t *testing.T) {
 // on the event paths (pr_synced, pr_reviewed, pr_commented), which is
 // what closes the split between the sweep's rows and the event's
 // (§forgejo/decisions/loop-prevention,
-// §forgejo/reconciliation/the-state-is-the-watermark, s-git/maitred#260).
+// §forgejo/reconciliation/the-state-is-the-watermark, maitred#260).
 func TestDecide_PullRequestRowsAreStateGovernedOnEveryPath(t *testing.T) {
 	// standing is the watermark a row leaves behind once it dispatched:
 	// the digest of the inputs its declaration names, which is the value
-	// its next arrival compares against (s-git/maitred#260).
+	// its next arrival compares against (maitred#260).
 	standing := func(a Action, st State) *Watermark {
 		return &Watermark{Action: string(a), Revision: digestFor(a, Event{}, st)}
 	}
@@ -3906,7 +3906,7 @@ func TestDecide_PullRequestRowsAreStateGovernedOnEveryPath(t *testing.T) {
 		}
 		d := Decide(prEvent(EventReconcile, ""), st, lensStanding(st, "carol"))
 		if d.Action != ActionReview {
-			t.Fatalf("decision = %+v, want review: nothing about a connected issue's blockers decides ahead of the fan-out (s-git/maitred#151)", d)
+			t.Fatalf("decision = %+v, want review: nothing about a connected issue's blockers decides ahead of the fan-out (maitred#151)", d)
 		}
 	})
 
@@ -3924,7 +3924,7 @@ func TestDecide_PullRequestRowsAreStateGovernedOnEveryPath(t *testing.T) {
 	t.Run("the event paths pace themselves the same way", func(t *testing.T) {
 		// The same states reached from an event dispatch as the sweep
 		// does; what spaces them is the bound, not a guard the sweep
-		// alone skips (s-git/maitred#260).
+		// alone skips (maitred#260).
 		states := []struct {
 			ev   Event
 			st   State
@@ -4009,7 +4009,7 @@ func TestDecide_ReviewLenses(t *testing.T) {
 	stateWith := func(reviews ...Review) State {
 		// The merge grant sits on the delivered issue, the only seat
 		// the merge rows read (§forgejo/decisions/merge-gate,
-		// s-git/maitred#228).
+		// maitred#228).
 		return optedIntoMerge(State{ReviewLenses: lenses, PR: pr, Reviews: reviews})
 	}
 
@@ -4031,7 +4031,7 @@ func TestDecide_ReviewLenses(t *testing.T) {
 		// (action, subject, digest) key squelches a task still pending
 		// (§forgejo/decisions/review-lenses,
 		// §forgejo/decisions/loop-prevention, §forgejo/webhook/the-pipeline,
-		// s-git/maitred#260).
+		// maitred#260).
 		st := stateWith(at("lens-min", ReviewApproved, "head-1", 1))
 		d := Decide(prEvent(EventPRReviewed, "lens-min"), st, lensStandingWatermark(st, "lens-min", "lens-maint", "lens-sec"))
 		if d.Action != ActionReview || len(d.Lenses) != 2 {
@@ -4100,7 +4100,7 @@ func TestDecide_ReviewLenses(t *testing.T) {
 		// lens-min's report landed — a rejection is still a report — so
 		// the round owes only lens-sec, and the rejection waits for the
 		// review-following rows rather than for a second reading
-		// (§forgejo/decisions/review-lenses, s-git/maitred#260).
+		// (§forgejo/decisions/review-lenses, maitred#260).
 		if d.Action != ActionReview || len(d.Lenses) != 1 || d.Lenses[0].Lens != "lens-sec" {
 			t.Fatalf("decision = %+v, want the one lens still owing a report dispatched, not fix-feedback", d)
 		}
@@ -4139,7 +4139,7 @@ func TestDecide_ReviewLenses(t *testing.T) {
 // blockedTracker is the tracker's membership edge out of the root: the
 // tracker stands by the order's own rule, so this edge is a standing edge
 // that says nothing about whether a forest remains
-// (§forgejo/decisions/forest-teardown, s-git/maitred#173).
+// (§forgejo/decisions/forest-teardown, maitred#173).
 func blockedTracker() Issue {
 	return Issue{Number: 30, State: "open", Labels: []string{LabelOutcome}, Repository: "o/r"}
 }
@@ -4150,7 +4150,7 @@ func blockedTracker() Issue {
 // holds off on the event path and on the sweep, naming the state fact,
 // while a root still blocking a work item dispatches on both paths
 // (§forgejo/decisions/forest-teardown,
-// §forgejo/reconciliation/the-state-is-the-watermark, s-git/maitred#173).
+// §forgejo/reconciliation/the-state-is-the-watermark, maitred#173).
 func TestDecide_TeardownSparesTheTrackerInCount(t *testing.T) {
 	sweep := func(root *Issue, blocked []Issue, w *Watermark) Decision {
 		return Decide(Event{Type: EventReconcile, Repo: "o/r", Kind: KindIssue, Number: root.Number},
@@ -4196,7 +4196,7 @@ func TestDecide_TeardownSparesTheTrackerInCount(t *testing.T) {
 	// issue carrying both reserved labels a member the order would
 	// delete rather than a tracker it spares — the graph the one-hop
 	// membership rule invites, a root blocking another root
-	// (§forgejo/decisions/forest-teardown, s-git/maitred#173).
+	// (§forgejo/decisions/forest-teardown, maitred#173).
 	t.Run("a downstream issue carrying both reserved labels is a member, not a tracker", func(t *testing.T) {
 		root := teardownRoot()
 		blocked := []Issue{{Number: 12, State: "open", Labels: []string{LabelOutcome, LabelIdeation}, Repository: "o/r"}}
@@ -4221,11 +4221,11 @@ func TestDecide_TeardownSparesTheTrackerInCount(t *testing.T) {
 // the missing label and the connected issue; the labelled PR still
 // dispatches, and the sync-set hold-off still sits ahead of this row
 // whatever it decides (§forgejo/decisions/merge-gate,
-// s-git/maitred#179).
+// maitred#179).
 func TestDecide_ApprovedPRWithoutMergeOptInHoldsOff(t *testing.T) {
 	// The opt-in sits on the connected issue — the only seat the merge
 	// rows read; a labelled pull request grants nothing
-	// (s-git/maitred#228).
+	// (maitred#228).
 	state := func(optedIn bool) State {
 		pr := openPR("abc")
 		connected := connectedIssueOf(7)
@@ -4272,7 +4272,7 @@ func TestDecide_ApprovedPRWithoutMergeOptInHoldsOff(t *testing.T) {
 			s.PR.Labels = append(s.PR.Labels, LabelAgenticAutoMerge)
 			d := Decide(p.ev, s, nil)
 			if !d.HoldOff() {
-				t.Fatalf("decision = %+v, want a hold-off: the pull request carries no seat (s-git/maitred#228)", d)
+				t.Fatalf("decision = %+v, want a hold-off: the pull request carries no seat (maitred#228)", d)
 			}
 			if !strings.Contains(d.Reason, LabelAgenticAutoMerge) {
 				t.Errorf("reason = %q, want it to name the missing opt-in label", d.Reason)
@@ -4338,7 +4338,7 @@ func TestDecide_ReconcileImplementIsStateGoverned(t *testing.T) {
 // state-governed, which is to say at the re-fire bound's pace; a digest
 // it does not record — because a blocker edge moved, no delivery and no
 // timestamp with it — dispatches as new information
-// (§forgejo/reconciliation/the-state-is-the-watermark, s-git/maitred#259).
+// (§forgejo/reconciliation/the-state-is-the-watermark, maitred#259).
 func TestDecide_IssuePathRowsPaceOnTheDeclaredDigest(t *testing.T) {
 	st := State{ReviewLenses: testLenses, Issue: openIssue()}
 	ev := issueEvent(EventIssueOpened)
@@ -4364,7 +4364,7 @@ func TestDecide_IssuePathRowsPaceOnTheDeclaredDigest(t *testing.T) {
 		// the same hold-off, the same reason, and the same marking for
 		// the pacing that follows
 		// (§forgejo/reconciliation/the-state-is-the-watermark,
-		// s-git/maitred#259).
+		// maitred#259).
 		gate := &ForestDigestGate{RootRepo: "o/r", RootNumber: 7, Current: "forest", Stored: "forest"}
 		cases := []struct {
 			name  string
@@ -4428,7 +4428,7 @@ func TestDecide_IssuePathRowsPaceOnTheDeclaredDigest(t *testing.T) {
 // rebase left unmoved dispatches again, marked state-governed — the same
 // answer the sweep's row gives, its pace the re-fire bound's
 // (§forgejo/reconciliation/the-state-is-the-watermark,
-// s-git/maitred#260).
+// maitred#260).
 func TestDecide_PRSyncedRebaseIsStateGoverned(t *testing.T) {
 	pr := openPR("abc")
 	pr.Mergeable = false
@@ -4448,7 +4448,7 @@ func TestDecide_PRSyncedRebaseIsStateGoverned(t *testing.T) {
 // (§forgejo/decisions/actions). It is why the sweep's re-fetch reads no
 // comments: no row on that path derives reassess's digest, and the sweep
 // test that counts the call is TestReconcile_CatchesMissedIssueOpened
-// (s-git/maitred#262).
+// (maitred#262).
 func TestDecide_ReassessGainsNoSweepRow(t *testing.T) {
 	w := &Watermark{Action: string(ActionReassess), Revision: testRev}
 	d := Decide(issueEvent(EventReconcile), State{ReviewLenses: testLenses, Issue: openIssue()}, w)
@@ -4461,7 +4461,7 @@ func TestDecide_ReassessGainsNoSweepRow(t *testing.T) {
 }
 
 // The digest gate fixtures (§forgejo/decisions/actionable-state-digest,
-// s-git/maitred#209): the gate observation carries the forest's current
+// maitred#209): the gate observation carries the forest's current
 // digest and component sub-digests beside the stored ones, and a test
 // names the components it wants to have moved.
 
@@ -4518,7 +4518,7 @@ func commissionedTrackerFixture() State {
 // reason naming which component moved; an unchanged digest dispatches
 // nothing, and a row arriving with no observation holds off like any
 // missing digest does (§forgejo/reconciliation/the-state-is-the-watermark,
-// §forgejo/decisions/actionable-state-digest, s-git/maitred#209).
+// §forgejo/decisions/actionable-state-digest, maitred#209).
 func TestDecide_DecomposeDigestGate_SweepRoot(t *testing.T) {
 	t.Run("unchanged digest dispatches nothing", func(t *testing.T) {
 		d := Decide(issueEvent(EventReconcile), State{ReviewLenses: testLenses, Issue: ideationIssue(), ForestGate: digestGateObservation()}, &Watermark{Action: string(ActionDecompose), Revision: testRev})
@@ -4601,7 +4601,7 @@ func TestDecide_DecomposeDigestGate_SweepRoot(t *testing.T) {
 // its tracker's, not its blocker count — so its row is the gate's, and
 // only when the gate says nothing has moved is the tracker ready to
 // close (§forgejo/reconciliation/rows-that-re-fire-at-a-digest-they-
-// cannot-move, s-git/maitred#279).
+// cannot-move, maitred#279).
 func landedForestFixture() State {
 	return State{
 		ReviewLenses: testLenses,
@@ -4615,15 +4615,15 @@ func landedForestFixture() State {
 
 // closedRootBlockers are the blocker rows of a commissioned forest:
 // gated by its root, the forest's read owed of the tracker it gates
-// (§forgejo/decisions/transition-table, s-git/maitred#279,
-// s-git/maitred#301).
+// (§forgejo/decisions/transition-table, maitred#279,
+// maitred#301).
 func closedRootBlockers() []Issue {
 	return []Issue{{Number: 3, State: "closed", Repository: "o/r", Labels: []string{LabelIdeation}}}
 }
 
 // TestDecide_DecomposeDigestGate_SweepTracker: the commissioned
 // tracker's row consults the same gate — one forest, one answer
-// (§forgejo/reconciliation/the-state-is-the-watermark, s-git/maitred#209).
+// (§forgejo/reconciliation/the-state-is-the-watermark, maitred#209).
 func TestDecide_DecomposeDigestGate_SweepTracker(t *testing.T) {
 	t.Run("unchanged digest dispatches nothing", func(t *testing.T) {
 		st := commissionedTrackerFixture()
@@ -4651,7 +4651,7 @@ func TestDecide_DecomposeDigestGate_SweepTracker(t *testing.T) {
 		// The blocker count is not an input to this decision: a forest
 		// whose every member has closed is still under curation while
 		// its tracker is open, and a moved digest is the state that
-		// calls for the run (s-git/maitred#279).
+		// calls for the run (maitred#279).
 		st := landedForestFixture()
 		st.ForestGate = digestGateObservation("comment")
 		d := Decide(issueEvent(EventReconcile), st, nil)
@@ -4665,7 +4665,7 @@ func TestDecide_DecomposeDigestGate_SweepTracker(t *testing.T) {
 	t.Run("a moved digest defers the close by one sweep", func(t *testing.T) {
 		// Both rows are ready here, and decompose wins over wrap-up
 		// (§forgejo/reconciliation/rows-that-re-fire-at-a-digest-they-cannot-move,
-		// s-git/maitred#279).
+		// maitred#279).
 		st := landedForestFixture()
 		st.ForestGate = digestGateObservation("member")
 		d := Decide(issueEvent(EventReconcile), st, nil)
@@ -4713,7 +4713,7 @@ func TestDecide_DecomposeDigestGate_SweepTracker(t *testing.T) {
 // give the same answer for this action — and the gate replaces the
 // revision-keyed guard there, because an edge move changes the digest
 // and no revision (§forgejo/reconciliation/the-state-is-the-watermark,
-// s-git/maitred#209). Where the gate is unarmed — an event on a root
+// maitred#209). Where the gate is unarmed — an event on a root
 // whose kind labels conflict, an issue the sweep holds off as a
 // conflict before any decompose row — the row is paced by the declared
 // digest and the re-fire bound, one attempt per interval on every path.
@@ -4803,7 +4803,7 @@ func TestDecide_DecomposeDigestGate_EventPath(t *testing.T) {
 // row asks (§forgejo/decisions/transition-table,
 // §forgejo/decisions/actionable-state-digest,
 // §forgejo/reconciliation/rows-that-re-fire-at-a-digest-they-cannot-move,
-// s-git/maitred#280).
+// maitred#280).
 func TestDecide_DecomposeDigestGate_TrackerComment(t *testing.T) {
 	commented := func(issue *Issue, gate *ForestDigestGate) State {
 		st := State{
@@ -4849,7 +4849,7 @@ func TestDecide_DecomposeDigestGate_TrackerComment(t *testing.T) {
 		// The author guard is the carriers' shared loop prevention: the
 		// decomposition's own words fold no fact, and a row that fired on
 		// them would re-ask the forest for as long as the thread stands
-		// (§forgejo/decisions/loop-prevention, s-git/maitred#280).
+		// (§forgejo/decisions/loop-prevention, maitred#280).
 		d := Decide(issueEventBy(EventIssueCommented, "decomposer"), commented(trackerIssue(), digestGateObservation("comment")), nil)
 		if !d.HoldOff() {
 			t.Fatalf("decision = %+v, want the authorship hold-off ahead of the gate", d)
@@ -4866,7 +4866,7 @@ func TestDecide_DecomposeDigestGate_TrackerComment(t *testing.T) {
 		// declaration leaves the fold counting its own report — the loop
 		// the guard exists to break, closing in one hop
 		// (§forgejo/config/decomposer-identity,
-		// §forgejo/decisions/loop-prevention, s-git/maitred#280).
+		// §forgejo/decisions/loop-prevention, maitred#280).
 		st := commented(trackerIssue(), digestGateObservation("comment"))
 		st.DecomposerIdentity = ""
 		d := Decide(issueEventBy(EventIssueCommented, "alice"), st, nil)
@@ -4889,7 +4889,7 @@ func TestDecide_DecomposeDigestGate_TrackerComment(t *testing.T) {
 		// a comment while the sweep holds the same issue off as a kind
 		// conflict before any decompose row — one state, two answers
 		// (§forgejo/decisions/sync-set, §forgejo/decisions/transition-table,
-		// s-git/maitred#280).
+		// maitred#280).
 		st := commented(labelledIssue(LabelOutcome, LabelSync), digestGateObservation("comment"))
 		d := Decide(issueEventBy(EventIssueCommented, "alice"), st, nil)
 		if d.Action == ActionDecompose || !d.HoldOff() {
@@ -4904,8 +4904,8 @@ func TestDecide_DecomposeDigestGate_TrackerComment(t *testing.T) {
 		// The seeding gate holds `implement` and `reassess` off and says
 		// nothing of `decompose`; the carrier's comment row the seeding
 		// label never gated stays the forest's own
-		// (§forgejo/decisions/commissioning, s-git/maitred#125,
-		// s-git/maitred#280 — the claim this case pins).
+		// (§forgejo/decisions/commissioning, maitred#125,
+		// maitred#280 — the claim this case pins).
 		st := commented(labelledIssue(LabelOutcome, LabelForestSeeding), digestGateObservation("comment"))
 		d := Decide(issueEventBy(EventIssueCommented, "alice"), st, nil)
 		if d.Action != ActionDecompose {
@@ -4927,7 +4927,7 @@ func TestDecide_DecomposeDigestGate_TrackerComment(t *testing.T) {
 		// the operator's words on the object that carries the reports ask
 		// the gate the root's row asks rather than waiting a sweep: one
 		// forest, one answer, whichever carrier is written on
-		// (§forgejo/decisions/transition-table, s-git/maitred#319).
+		// (§forgejo/decisions/transition-table, maitred#319).
 		d := Decide(issueEventBy(EventIssueCommented, "alice"), underStandingRoot("comment"), nil)
 		if d.HoldOff() || d.Action != ActionDecompose {
 			t.Fatalf("decision = %+v, want the forest's own row, not a hold-off naming the root's row", d)
@@ -4944,7 +4944,7 @@ func TestDecide_DecomposeDigestGate_TrackerComment(t *testing.T) {
 		// The three suppressions this row earns with its root closed it
 		// earns with its root open: an unmoved digest, the guard's
 		// authorship, and — with no composer declared — the fail-closed on
-		// the carrier a run reports on (s-git/maitred#319).
+		// the carrier a run reports on (maitred#319).
 		if d := Decide(issueEventBy(EventIssueCommented, "alice"), underStandingRoot(), nil); !d.HoldOff() || !strings.Contains(d.Reason, "digest is unchanged") {
 			t.Errorf("decision = %+v, want the unchanged digest's hold-off with the root standing", d)
 		}
@@ -4998,7 +4998,7 @@ func TestDecide_DecomposeDigestGate_TrackerComment(t *testing.T) {
 		// carrier's — and with no reviewer identity declared that row is
 		// inert, its hold-off naming the undeclared key rather than
 		// dispatching under a guessed login
-		// (§forgejo/decisions/transition-table, s-git/maitred#301).
+		// (§forgejo/decisions/transition-table, maitred#301).
 		d := Decide(issueEvent(EventIssueEdited), commented(trackerIssue(), digestGateObservation("comment")), nil)
 		if !d.HoldOff() {
 			t.Fatalf("decision = %+v, want the inert review row's hold-off an edit still earns", d)
@@ -5011,7 +5011,7 @@ func TestDecide_DecomposeDigestGate_TrackerComment(t *testing.T) {
 	t.Run("a comment on a member stays reassess alone", func(t *testing.T) {
 		// The member's thread is the engine's noisiest path: it folds as a
 		// fact the next sweep collects and asks no gate of its own
-		// (§forgejo/decisions/transition-table, s-git/maitred#280).
+		// (§forgejo/decisions/transition-table, maitred#280).
 		st := State{ReviewLenses: testLenses, Issue: openIssue()}
 		d := Decide(issueEventBy(EventIssueCommented, "alice"), st, nil)
 		if d.HoldOff() || d.Action != ActionReassess {
@@ -5025,7 +5025,7 @@ func TestDecide_DecomposeDigestGate_TrackerComment(t *testing.T) {
 // something the engine has already dispatched, which a state relation
 // it has merely never seen move is not — and a dispatch states the
 // digest it moved to, the value the watermark now records
-// (§forgejo/observability/the-decision-log, s-git/maitred#261).
+// (§forgejo/observability/the-decision-log, maitred#261).
 func TestDecide_DigestVocabulary(t *testing.T) {
 	t.Run("an unchanged digest reads as inputs unchanged", func(t *testing.T) {
 		set := syncIssueFixture(7)
@@ -5091,7 +5091,7 @@ func declinedGate(rootRepo string, rootNumber int) *ForestDigestGate {
 // branch is where a PR the forge says is not merged lands, and the
 // re-fetch read the PR's state to get here — so the hold-off states that
 // state rather than asserting a closed one the branch never read
-// (§forgejo/observability/the-decision-log, s-git/maitred#261).
+// (§forgejo/observability/the-decision-log, maitred#261).
 func TestDecide_PRMerged_StatesTheFetchedState(t *testing.T) {
 	d := Decide(prEvent(EventPRMerged, "alice"), State{ReviewLenses: testLenses, PR: openPR("abc")}, nil)
 	if d.Dispatched {
@@ -5107,7 +5107,7 @@ func TestDecide_PRMerged_StatesTheFetchedState(t *testing.T) {
 // the vocabulary §forgejo/decisions/reconciliation promises has one
 // owner across all of them rather than one literal per row
 // (§forgejo/decisions/label-triggered-review,
-// §forgejo/observability/the-decision-log, s-git/maitred#261).
+// §forgejo/observability/the-decision-log, maitred#261).
 func TestDecide_TriggerReviewSuppressionNamesTheDigest(t *testing.T) {
 	pr := labelledPR("abc", LabelTriggerReview)
 	reviews := []Review{review(ReviewApproved, "carol", testTime)}
@@ -5123,7 +5123,7 @@ func TestDecide_TriggerReviewSuppressionNamesTheDigest(t *testing.T) {
 
 // approvedTracker adds the reviewer's verdict label to an issue — the
 // stable state §forgejo/decisions/transition-table holds quiet until
-// something moves (s-git/maitred#301).
+// something moves (maitred#301).
 func approvedTracker(issue *Issue) *Issue {
 	issue.Labels = append(issue.Labels, LabelApprovedForest)
 	return issue
@@ -5135,7 +5135,7 @@ func approvedTracker(issue *Issue) *Issue {
 // the review and the identity it goes out under. Once a verdict label
 // stands the forest is quiet, and the read is owed again when a touch
 // clears it; a config that declares no reviewer identity leaves the row
-// inert (s-git/maitred#301, s-git/maitred#309).
+// inert (maitred#301, maitred#309).
 func TestDecide_ForestReviewRows(t *testing.T) {
 	quietCommissionedTracker := func() State {
 		st := commissionedTrackerFixture()
@@ -5185,7 +5185,7 @@ func TestDecide_ForestReviewRows(t *testing.T) {
 		}
 		// A tracker carrying neither verdict label is owed the read
 		// again — the fixture before the verdict is that state, and the
-		// sweep asked it from eight lines above (s-git/maitred#301).
+		// sweep asked it from eight lines above (maitred#301).
 		if d := Decide(issueEvent(EventReconcile), quietCommissionedTracker(), nil); d.Action != ActionForestReview {
 			t.Fatalf("decision = %+v, want the review owed again once the verdict is cleared", d)
 		}
@@ -5194,7 +5194,7 @@ func TestDecide_ForestReviewRows(t *testing.T) {
 	t.Run("the sweep's close lands with the verdict", func(t *testing.T) {
 		// The same fully unblocked tracker standing under the verdict
 		// asks wrap-up: the close the review deferred is pinned by the
-		// same row that fell silent (s-git/maitred#301).
+		// same row that fell silent (maitred#301).
 		st := landedForestFixture()
 		approvedTracker(st.Issue)
 		st.ForestReviewerIdentity = "forest-reviewer"
@@ -5207,7 +5207,7 @@ func TestDecide_ForestReviewRows(t *testing.T) {
 		// The read is owed of a forest, and a tracker gated by no root
 		// tracks none: the close #279 guarantees lands where it always
 		// landed, and a relabel there asks the rows beside it, not the
-		// review (s-git/maitred#279, s-git/maitred#301).
+		// review (maitred#279, maitred#301).
 		st := landedForestFixture()
 		st.Blockers = nil
 		st.ForestReviewerIdentity = "forest-reviewer"
@@ -5224,7 +5224,7 @@ func TestDecide_ForestReviewRows(t *testing.T) {
 		// tracker an ordered root gates is owed the read like any
 		// other forest carrying no verdict label, and while the deletion runs it is
 		// the root's own open edge that holds the close
-		// (§forgejo/decisions/forest-teardown, s-git/maitred#301).
+		// (§forgejo/decisions/forest-teardown, maitred#301).
 		ordered := func(state string) State {
 			st := landedForestFixture()
 			st.ForestGate = digestGateObservation()
@@ -5245,7 +5245,7 @@ func TestDecide_ForestReviewRows(t *testing.T) {
 		}
 		// A tracker standing under the verdict is held off the read
 		// under an order exactly as it is without one: the run the
-		// rejection wakes answers, order or none (s-git/maitred#309).
+		// rejection wakes answers, order or none (maitred#309).
 		rejected := ordered("open")
 		rejected.Issue.Labels = append(rejected.Issue.Labels, LabelUnapprovedForest)
 		rejected.ForestGate = verdictGate()
@@ -5289,7 +5289,7 @@ func TestDecide_ForestReviewRows(t *testing.T) {
 // verdictGate is the digest gate as re-fetch assembly reports a forest
 // standing under the reviewer's rejection: the actionable-state digest
 // unchanged — a verdict label folds nowhere — and the verdict stated
-// beside it (§forgejo/decisions/actionable-state-digest, s-git/maitred#302).
+// beside it (§forgejo/decisions/actionable-state-digest, maitred#302).
 func verdictGate(moved ...string) *ForestDigestGate {
 	g := digestGateObservation(moved...)
 	g.Unapproved = true
@@ -5299,7 +5299,7 @@ func verdictGate(moved ...string) *ForestDigestGate {
 // rejectedForestState is the sweep's commissioned tracker whose reviewer
 // attached unapproved-forest to it: the forest's digest has not moved,
 // because nothing but the verdict did
-// (§forgejo/decisions/actionable-state-digest, s-git/maitred#302).
+// (§forgejo/decisions/actionable-state-digest, maitred#302).
 func rejectedForestState() State {
 	st := commissionedTrackerFixture()
 	st.ForestGate = verdictGate()
@@ -5310,7 +5310,7 @@ func rejectedForestState() State {
 
 // approvedForestState is the stable state: a commissioned tracker standing
 // under approved-forest at a digest nothing has moved
-// (§forgejo/decisions/transition-table, s-git/maitred#302).
+// (§forgejo/decisions/transition-table, maitred#302).
 func approvedForestState(moved ...string) State {
 	st := commissionedTrackerFixture()
 	st.ForestGate = digestGateObservation(moved...)
@@ -5326,7 +5326,7 @@ func approvedForestState(moved ...string) State {
 // the verdict as what woke it; a forest standing under approved-forest
 // wakes neither curation nor review until a folded fact moves; and the
 // verdict's own movement wakes nothing, because no verdict label folds
-// (§forgejo/decisions/actionable-state-digest, s-git/maitred#302).
+// (§forgejo/decisions/actionable-state-digest, maitred#302).
 func TestDecide_DecomposeVerdict(t *testing.T) {
 	t.Run("the sweep's tracker is curated on the verdict at an unchanged digest", func(t *testing.T) {
 		d := Decide(issueEvent(EventReconcile), rejectedForestState(), nil)
@@ -5448,13 +5448,13 @@ func TestDecide_DecomposeVerdict(t *testing.T) {
 // the read off. The close a rejection defers is deferred on curation, never
 // on the read this hold-off forbids, and once the curation run that verdict
 // woke has cleared both labels the read is owed again with no person in
-// between (§forgejo/decisions/transition-table, s-git/maitred#309).
+// between (§forgejo/decisions/transition-table, maitred#309).
 func TestDecide_ForestReviewHeldOffByRejection(t *testing.T) {
 	t.Run("the sweep asks no read of a rejected forest at a standing root", func(t *testing.T) {
 		// A rejection is answered by curation, not by a second read, and
 		// the standing root no longer keeps that answer off the tracker's
 		// own row: the carrier asks the same gate the root asks
-		// (§forgejo/decisions/transition-table, s-git/maitred#319).
+		// (§forgejo/decisions/transition-table, maitred#319).
 		st := rejectedForestState()
 		st.Blockers[0].State = "open"
 		d := Decide(issueEvent(EventReconcile), st, nil)
@@ -5512,7 +5512,7 @@ func TestDecide_ForestReviewHeldOffByRejection(t *testing.T) {
 		// The state the cascade holds off on and the sweep must answer:
 		// every member closed while the rejection stands — the curation
 		// row reads the verdict, wins over the close, and the close
-		// follows that run (s-git/maitred#309).
+		// follows that run (maitred#309).
 		st := rejectedForestState()
 		st.Blockers[1].State = "closed"
 		if d := Decide(issueEvent(EventReconcile), st, nil); d.Action != ActionDecompose {
@@ -5525,7 +5525,7 @@ func TestDecide_ForestReviewHeldOffByRejection(t *testing.T) {
 		// commissioned, and a close that waited on one would wait
 		// forever: the close lands, and its reason names the rejection
 		// so the decision log records the veto as overridden, not
-		// satisfied (s-git/maitred#309).
+		// satisfied (maitred#309).
 		st := rejectedForestState()
 		st.Blockers[1].State = "closed"
 		st.ForestGate = &ForestDigestGate{RootRepo: "o/r", RootNumber: 3, Declined: "no maitred role names o/r"}
@@ -5541,7 +5541,7 @@ func TestDecide_ForestReviewHeldOffByRejection(t *testing.T) {
 	t.Run("the strip that clears the verdict owes the read again", func(t *testing.T) {
 		// A curation report leaves the tracker carrying neither verdict
 		// label, and the read is owed of that state on either path with
-		// no person in between (s-git/maitred#309).
+		// no person in between (maitred#309).
 		cleared := rejectedForestState()
 		cleared.ForestGate = digestGateObservation()
 		cleared.Issue.Labels = trackerIssue().Labels
@@ -5556,7 +5556,7 @@ func TestDecide_ForestReviewHeldOffByRejection(t *testing.T) {
 		// The precedence the fold states beside the digest: a tracker
 		// carrying both labels is a forest the reviewer read again while
 		// the rejection still stood, so neither row asks
-		// (§forgejo/decisions/actionable-state-digest, s-git/maitred#302).
+		// (§forgejo/decisions/actionable-state-digest, maitred#302).
 		st := approvedForestState()
 		st.Issue.Labels = append(st.Issue.Labels, LabelUnapprovedForest)
 		if d := Decide(issueEvent(EventReconcile), st, nil); d.Dispatched {

@@ -180,7 +180,7 @@ func TestForestDigestExcludedFacts(t *testing.T) {
 // reports instead is the negative verdict's **presence**, stated beside
 // the digest; the comment the reviewer posts alongside counts as the
 // input any other author's comment is
-// (§forgejo/decisions/actionable-state-digest, s-git/maitred#302).
+// (§forgejo/decisions/actionable-state-digest, maitred#302).
 func TestForestDigestVerdictLabels(t *testing.T) {
 	base := digest(t, digestForest())
 	t.Run("a verdict label's movement folds nowhere", func(t *testing.T) {
@@ -563,7 +563,7 @@ func TestForestDigestPaysTheAdmissionTest(t *testing.T) {
 // its fact for the next sweep
 // (§forgejo/decisions/actionable-state-digest,
 // §forgejo/reconciliation/rows-that-re-fire-at-a-digest-they-cannot-move,
-// s-git/maitred#280).
+// maitred#280).
 func TestForestGate_ArmsOnTheCommentPath(t *testing.T) {
 	eng, api, _, _ := newTestEngine(t)
 	root := Issue{Number: 1, State: "closed", Repository: "o/r", UpdatedAt: testTime, Labels: []string{LabelIdeation}}
@@ -616,7 +616,7 @@ func TestForestGate_ArmsOnTheCommentPath(t *testing.T) {
 		// the sweep holds a kind-conflicted tracker off before any
 		// decompose row, so arming for its comment would read a forest
 		// no row on this event consults (§forgejo/decisions/sync-set,
-		// s-git/maitred#280).
+		// maitred#280).
 		conflicted := tracker
 		conflicted.Labels = []string{LabelOutcome, LabelSync}
 		g, err := eng.forestGate(Event{Kind: KindIssue, Type: EventIssueCommented, Repo: "o/r", Number: conflicted.Number, Sender: "alice"}, &conflicted, api.deps[2])
@@ -631,7 +631,7 @@ func TestForestGate_ArmsOnTheCommentPath(t *testing.T) {
 	t.Run("a tracker whose root stands under an order asks no gate", func(t *testing.T) {
 		// The order stands above that root's row, so no gated decompose row
 		// is reachable beneath it and arming would read a forest no row
-		// consults (§forgejo/decisions/forest-teardown, s-git/maitred#319).
+		// consults (§forgejo/decisions/forest-teardown, maitred#319).
 		ordered := root
 		ordered.State = "open"
 		ordered.Labels = []string{LabelIdeation, LabelTeardownForest}
@@ -652,7 +652,7 @@ func TestForestGate_ArmsOnTheCommentPath(t *testing.T) {
 		// gate there would leave that row failing closed on an
 		// observation it was never paid for, freezing the forest's
 		// curation on the real path while the decision layer stayed
-		// green (§forgejo/decisions/forest-teardown, s-git/maitred#319).
+		// green (§forgejo/decisions/forest-teardown, maitred#319).
 		stale := root
 		stale.Labels = []string{LabelIdeation, LabelTeardownForest}
 		g, err := eng.forestGate(Event{Kind: KindIssue, Type: EventIssueCommented, Repo: "o/r", Number: tracker.Number, Sender: "alice"}, &tracker, []Issue{stale})
@@ -676,7 +676,7 @@ func TestForestGate_ArmsOnTheCommentPath(t *testing.T) {
 		// that root's row is the order's — and a closed one reaches no
 		// decompose row at all, so an order label that outlived its root
 		// arms nothing here and freezes nothing beneath it
-		// (§forgejo/decisions/forest-teardown, s-git/maitred#319).
+		// (§forgejo/decisions/forest-teardown, maitred#319).
 		ordered := root
 		ordered.State = "open"
 		ordered.Labels = []string{LabelIdeation, LabelTeardownForest}
@@ -703,7 +703,7 @@ func TestForestGate_ArmsOnTheCommentPath(t *testing.T) {
 		// The row this gate answers is reachable whatever the standing of
 		// the root that gates it, so leaving the gate off here would hand
 		// that row an input it never paid for
-		// (§forgejo/reconciliation/the-state-is-the-watermark, s-git/maitred#319).
+		// (§forgejo/reconciliation/the-state-is-the-watermark, maitred#319).
 		standing := root
 		standing.State = "open"
 		g, err := eng.forestGate(Event{Kind: KindIssue, Type: EventIssueCommented, Repo: "o/r", Number: tracker.Number, Sender: "alice"}, &tracker, []Issue{standing})
@@ -728,7 +728,7 @@ func TestForestGate_ArmsOnTheCommentPath(t *testing.T) {
 // that tracker's row is still a decompose row the gate must answer — an
 // unarmed gate there would leave the forest unreachable
 // (§forgejo/reconciliation/rows-that-re-fire-at-a-digest-they-cannot-move,
-// s-git/maitred#279).
+// maitred#279).
 func TestForestGate_CommissionedTrackerWithNoOpenBlockers(t *testing.T) {
 	eng, api, _, _ := newTestEngine(t)
 	root := Issue{Number: 1, State: "closed", Repository: "o/r", UpdatedAt: testTime, Labels: []string{LabelIdeation}}
@@ -759,7 +759,7 @@ func TestForestGate_CommissionedTrackerWithNoOpenBlockers(t *testing.T) {
 // tracker, and states it beside the digest rather than among the folded
 // facts — so the gate can answer for a forest whose digest has not moved
 // because a verdict label moves nothing
-// (§forgejo/decisions/actionable-state-digest, s-git/maitred#302).
+// (§forgejo/decisions/actionable-state-digest, maitred#302).
 func TestForestGate_ObservesTheVerdictBesideTheDigest(t *testing.T) {
 	observe := func(t *testing.T, labels ...string) *ForestDigestGate {
 		t.Helper()

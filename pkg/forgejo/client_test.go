@@ -234,7 +234,7 @@ func TestListOpenPullRequests(t *testing.T) {
 	}
 	// The PR's author is the login of its user: the fix-feedback
 	// ownership gate reads it (§forgejo/client/operations,
-	// s-git/maitred#143).
+	// maitred#143).
 	if pulls[0].Author != "skrewz-bot" {
 		t.Errorf("Author = %q, want skrewz-bot", pulls[0].Author)
 	}
@@ -313,7 +313,7 @@ func TestGetIssue_NotPull(t *testing.T) {
 // TestGetIssue_Author pins that the issue's author is read from the
 // API's "user" object: the author is reported for reporting purposes;
 // authorship gates nothing (§forgejo/decisions/transition-table,
-// s-git/maitred#135).
+// maitred#135).
 func TestGetIssue_Author(t *testing.T) {
 	srv, _ := newTestServer(t, func(w http.ResponseWriter, r *http.Request) {
 		issue := issueJSON(48, "acme/maitred")
@@ -397,7 +397,7 @@ func TestGetPullRequest(t *testing.T) {
 		t.Errorf("pr = %+v, want merged, mergeable, closed, head 4db2ef6", *pr)
 	}
 	// The re-fetch carries the PR's author for the fix-feedback
-	// ownership gate (§forgejo/client/operations, s-git/maitred#143).
+	// ownership gate (§forgejo/client/operations, maitred#143).
 	if pr.Author != "s-autonomics-implementer" {
 		t.Errorf("Author = %q, want s-autonomics-implementer", pr.Author)
 	}
@@ -731,7 +731,7 @@ func TestListOpenIssues_Empty(t *testing.T) {
 // a blocker listing that succeeded with nothing in it comes back non-nil,
 // so a nil listing is a failed read — the distinction between a tracker
 // gated by nothing and a tracker whose gate could not be read
-// (§forgejo/client/operations, s-git/maitred#242 review 2923).
+// (§forgejo/client/operations, maitred#242 review 2923).
 func TestIssueDependencies_Empty(t *testing.T) {
 	srv, _ := newTestServer(t, func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte(`[]`))

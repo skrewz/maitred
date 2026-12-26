@@ -100,7 +100,7 @@ type Watermark struct {
 	Action string `json:"action"`
 	// Revision is the digest of the action's declared input set — the
 	// one derivation every row, issue-path or pull-request, is watermarked
-	// on (§forgejo/state/watermark, s-git/maitred#260).
+	// on (§forgejo/state/watermark, maitred#260).
 	Revision string `json:"revision"`
 	// FiredAt is when this action last dispatched at Revision. The
 	// re-fire bound keeps its stamp in memory, so a restart would admit
@@ -131,7 +131,7 @@ type Watermark struct {
 	// alongside Digest, so the digest gate's next observation can name
 	// which component of the forest's actionable state moved when it
 	// dispatches (§forgejo/decisions/actionable-state-digest,
-	// s-git/maitred#209). Like Digest it belongs to the forest slot
+	// maitred#209). Like Digest it belongs to the forest slot
 	// alone; issue and PR watermarks never carry it, and omitempty
 	// keeps their on-disk files byte-identical to before.
 	DigestParts map[string]string `json:"digest_parts,omitempty"`
@@ -140,7 +140,7 @@ type Watermark struct {
 	// tracker's verdict covered — the forest as it stood when a
 	// `forest-review` landed under `approved-forest` standing — stored
 	// beside the digest it was folded with (§forgejo/state/forest-digest,
-	// s-git/maitred#332). It is the durable answer to a question the
+	// maitred#332). It is the durable answer to a question the
 	// digest cannot ask: not whether the graph moved since the read, but
 	// which members the read covered. A member the forest gained since
 	// that read is absent here, and presence or absence — never a clock

@@ -182,7 +182,7 @@ actions:
 // identity is optional: with no key configured the config loads, the
 // identity is empty, and the fix-feedback ownership gate the engine
 // derives from it is inert (§forgejo/config/implementer-identity,
-// §forgejo/config/validation, s-git/maitred#143).
+// §forgejo/config/validation, maitred#143).
 func TestLoadConfigImplementerIdentityAbsent(t *testing.T) {
 	dir := t.TempDir()
 	yaml := strings.Replace(validConfigYAML, "implementer_identity: implementer\n", "", 1)
@@ -199,7 +199,7 @@ func TestLoadConfigImplementerIdentityAbsent(t *testing.T) {
 // TestLoadConfigForestReviewerIdentityAbsent pins that the forest
 // reviewer identity is optional: with no key configured the config
 // loads, the identity is empty, and the forest-review row is inert
-// (§forgejo/config/forest-reviewer-identity, s-git/maitred#301).
+// (§forgejo/config/forest-reviewer-identity, maitred#301).
 func TestLoadConfigForestReviewerIdentityAbsent(t *testing.T) {
 	dir := t.TempDir()
 	yaml := strings.Replace(validConfigYAML, "forest_reviewer_identity: forest-reviewer\n", "", 1)
@@ -235,7 +235,7 @@ func TestLoadConfigDecomposerIdentityAbsent(t *testing.T) {
 // digest would fold the engine's own report comments and move every
 // sweep, so the absence is a load error, never a silently inert gate
 // (§forgejo/config/engine-account, §forgejo/config/validation,
-// s-git/maitred#209).
+// maitred#209).
 func TestLoadConfigEngineAccountRequired(t *testing.T) {
 	dir := t.TempDir()
 	yaml := strings.Replace(validConfigYAML, "engine_account: maitred-bot\n", "", 1)

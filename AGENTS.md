@@ -34,6 +34,13 @@ messages, PR titles/bodies, and — secondarily — code, config and docs:
 - **No internal hosts.** Never reference `forgejo.skrewz.net` (or any other
   internal host) in commit messages, PR titles/bodies, or code/docs. Link
   issues and PRs by number only (e.g. `Fixes #22`), not by full URL.
+- **No forge organisation names.** The forge's organisation name is
+  confidential site-specific data: never write it in a commit message, a PR
+  body or a committed file, in prose or in a citation. Cite issues and PRs
+  as `repo#N` (e.g. `maitred#334`), never as `org/repo#N`, and address
+  owners and teams by bare login handles rather than `@org/...` paths. The
+  guard test in `pkg/hygiene` fails `make test` if such a reference figures
+  in the tree (maitred#334).
 - **No internal identities.** Do not put internal identities (`@skrewz.net`
   email addresses, personal names) in commit metadata or messages.
 - **No personal asides.** Keep commit and PR bodies free of personal asides.

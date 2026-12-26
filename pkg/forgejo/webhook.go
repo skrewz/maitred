@@ -205,7 +205,7 @@ func (e *Engine) HandleEvent(ev Event) {
 		// re-fetch settled on is stated over the issues a close newly unblocked —
 		// the walk over the graph the re-fetch read
 		// (§forgejo/decisions/sync-set, §forgejo/decisions/invalidation-map,
-		// s-git/maitred#256).
+		// maitred#256).
 		emissions, holds := readiedBy(ev, st)
 		reached = append(reached, e.emitReadied(append(d.SyncSetEmissions, emissions...), holds, key, ev.Sender)...)
 		// The drawing is the pipeline's own step, not a dispatch's errand: every
@@ -213,7 +213,7 @@ func (e *Engine) HandleEvent(ev Event) {
 		// whose `wrap-up` the cascade dispatched — is redrawn once that event has
 		// been decided, dispatched and cascaded, because the drawing is the one
 		// work no decision waits on (§forgejo/webhook/the-pipeline,
-		// §forgejo/reconciliation/the-tracker-block, s-git/maitred#274). The
+		// §forgejo/reconciliation/the-tracker-block, maitred#274). The
 		// repository this drawing is admitted through is the event's own: the role
 		// test at this function's head is what granted it
 		// (§forgejo/webhook/repository-roles).
@@ -236,7 +236,7 @@ func (e *Engine) HandleEvent(ev Event) {
 // never an input answered: the hold-off reaches the decision log naming which
 // input went unread, so the engine's own blindness is as readable as a state
 // that says no, and the sweep is named as what asks again
-// (§forgejo/webhook/the-pipeline, s-git/maitred#261).
+// (§forgejo/webhook/the-pipeline, maitred#261).
 //
 // cause names the delivery this decision was reached through, and nil is the
 // object's own delivery: where a cause is given, every record this leaves
@@ -284,7 +284,7 @@ func (e *Engine) decideUnderLock(key Key, ev Event, r roles, cause *Event) (Even
 			// successful dispatch leaves the slot holding what this
 			// observation saw, so the next one asks the same
 			// question of up-to-date values
-			// (§forgejo/state/forest-digest, s-git/maitred#209).
+			// (§forgejo/state/forest-digest, maitred#209).
 			e.refreshForestDigest(st, d.Action)
 		}
 	}
@@ -367,7 +367,7 @@ func (e *Engine) handleCascadeOnlyClose(ev Event) {
 	// close's entry is what says the walk runs at all, exactly as on the
 	// path a role-holding repository takes; only the graph in hand differs,
 	// since this close bought no re-fetch of its own
-	// (§forgejo/decisions/invalidation-map, s-git/maitred#256).
+	// (§forgejo/decisions/invalidation-map, maitred#256).
 	e.recordDecision(key, ev, State{}, holdOffOutOfRemitWakesCascade(ev.Repo, ev.Number))
 	emissions, holds := readiedBy(ev, State{CascadeRoot: root})
 	reached := e.emitReadied(emissions, holds, key, ev.Sender)
@@ -410,7 +410,7 @@ func (e *Engine) refetch(ev Event) (Event, State, error) {
 			// The delivery is read from the pull-request side, never from
 			// a blocker row: an issue an open pull request auto-closes
 			// already has its work, and a delivery is never a node in the
-			// graph (§forgejo/decisions/actions, s-git/maitred#211).
+			// graph (§forgejo/decisions/actions, maitred#211).
 			if readsDelivery(ev.Type) {
 				if err := e.issueDelivery(&st, ev.Repo); err != nil {
 					return ev, State{}, unreadInput("connected PRs", err)
@@ -423,7 +423,7 @@ func (e *Engine) refetch(ev Event) (Event, State, error) {
 			// reads the thread twice, once for this digest and once for the
 			// gate below, and that is what the read costs. The listing is
 			// carried whole: which comments count belongs to the
-			// declaration's fold, not to the read (s-git/maitred#262).
+			// declaration's fold, not to the read (maitred#262).
 			if readsComments(ev.Type) {
 				comments, err := e.api.ListIssueComments(owner, name, ev.Number)
 				if err != nil {
@@ -461,7 +461,7 @@ func (e *Engine) refetch(ev Event) (Event, State, error) {
 			// and a tracker's sweep row and comment row.
 			// forestGate's doc comment is that rule's one statement
 			// (§forgejo/reconciliation/the-state-is-the-watermark,
-			// s-git/maitred#209, s-git/maitred#280, s-git/maitred#319).
+			// maitred#209, maitred#280, maitred#319).
 			gate, err := e.forestGate(ev, issue, blockers)
 			if err != nil {
 				return ev, State{}, unreadInput("forest digest gate", err)
@@ -471,7 +471,7 @@ func (e *Engine) refetch(ev Event) (Event, State, error) {
 			// because those are the paths with an `implement` row to hold
 			// off: the opened row and the sweep's synthetic event, not the
 			// activity rows, which ask reassess and decompose and start no
-			// work here (s-git/maitred#332).
+			// work here (maitred#332).
 			if readsDelivery(ev.Type) {
 				approval, err := e.forestApprovalGate(ev, issue, blockers)
 				if err != nil {
@@ -507,7 +507,7 @@ func (e *Engine) refetch(ev Event) (Event, State, error) {
 		// The implementer identity rides on the state verbatim from the
 		// config: the fix-feedback ownership gate reads it alongside
 		// the PR's author (§forgejo/config/implementer-identity,
-		// §forgejo/decisions/inputs, s-git/maitred#143). The lens list
+		// §forgejo/decisions/inputs, maitred#143). The lens list
 		// rides the same way: the review fan-out and the per-lens
 		// gates read the operator's declaration, never an inferred
 		// roster (§forgejo/config/review-lenses).
@@ -571,14 +571,14 @@ func (e *Engine) refetch(ev Event) (Event, State, error) {
 // (§forgejo/decisions/transition-table). It is the only reason to read a
 // thread the decision itself never quotes, so the question is asked of
 // the event type once rather than of two lists that must agree
-// (§forgejo/webhook/re-fetch, s-git/maitred#262).
+// (§forgejo/webhook/re-fetch, maitred#262).
 func readsComments(t EventType) bool {
 	return t == EventIssueEdited || t == EventIssueLabelsChanged || t == EventIssueCommented
 }
 
 // forestGate assembles the digest gate's observation for one issue
 // re-fetch — and only where a digest-gated decompose row can reach it
-// (§forgejo/reconciliation/the-state-is-the-watermark, s-git/maitred#209):
+// (§forgejo/reconciliation/the-state-is-the-watermark, maitred#209):
 //
 //   - an open `ideation` issue not under a teardown order and not
 //     claiming the sync kind, whose root row consults the gate on every
@@ -592,7 +592,7 @@ func readsComments(t EventType) bool {
 //     the tracker's row asks the gate under a root that has closed and
 //     under one that still stands (§forgejo/decisions/transition-table,
 //     §forgejo/reconciliation/rows-that-re-fire-at-a-digest-they-cannot-move,
-//     s-git/maitred#279, s-git/maitred#280, s-git/maitred#319). A root
+//     maitred#279, maitred#280, maitred#319). A root
 //     standing under the teardown order is no such gate: that root's row
 //     is the order's, so no gated row is reachable beneath it; an order
 //     label that outlived its root is stale and no order, and the
@@ -601,7 +601,7 @@ func readsComments(t EventType) bool {
 //     tracker's edited and relabelled rows ask no gate, so arming it
 //     for them would read a forest no row consults, and a member's
 //     thread asks none either: immediacy belongs to a forest's carriers,
-//     not to every node in it (s-git/maitred#280).
+//     not to every node in it (maitred#280).
 //
 // A root standing under a teardown order, a kind-conflicting issue and
 // every other issue leave the gate unarmed: on the sweep those rows are
@@ -627,7 +627,7 @@ func (e *Engine) forestGate(ev Event, issue *Issue, blockers []Issue) (*ForestDi
 		// this is the label test the case has always made; an order label
 		// that outlived its root disarms nothing here because a closed
 		// root reaches no decompose row at all
-		// (§forgejo/decisions/forest-teardown, s-git/maitred#319).
+		// (§forgejo/decisions/forest-teardown, maitred#319).
 		root = issue
 	case (ev.Type == EventReconcile || ev.Type == EventIssueCommented) && isTracker(issue) && !hasLabel(issue, LabelSync):
 		gate := ideationGate(blockers)
@@ -635,7 +635,7 @@ func (e *Engine) forestGate(ev Event, issue *Issue, blockers []Issue) (*ForestDi
 		// exactly where the root stands under the order, and arming it
 		// nowhere else would leave that reachable row failing closed on an
 		// observation it was never paid for
-		// (§forgejo/decisions/forest-teardown, s-git/maitred#319).
+		// (§forgejo/decisions/forest-teardown, maitred#319).
 		if gate == nil || standsUnderTeardownOrder(gate) {
 			return nil, nil
 		}
@@ -664,7 +664,7 @@ func (e *Engine) forestGate(ev Event, issue *Issue, blockers []Issue) (*ForestDi
 			// standing exclusion §forgejo/webhook/repository-roles
 			// specifies rather than as a read the sweep will one day pay
 			// for (§forgejo/webhook/repository-roles,
-			// §forgejo/observability/the-decision-log, s-git/maitred#261).
+			// §forgejo/observability/the-decision-log, maitred#261).
 			e.log.Debug("digest gate skips a root in a repository no maitred role names",
 				"root", forestRef(repo, gate.Number), "tracker", forestRef(ev.Repo, issue.Number))
 			return &ForestDigestGate{
@@ -720,7 +720,7 @@ func (e *Engine) forestGate(ev Event, issue *Issue, blockers []Issue) (*ForestDi
 // an issue a forest claims: the paths readsDelivery names, and the
 // cascade's leg beside them, which pays these reads itself
 // (§forgejo/decisions/actions, §forgejo/state/forest-digest,
-// s-git/maitred#332): the issue is one the `implement` row reaches at
+// maitred#332): the issue is one the `implement` row reaches at
 // all — workItemHoldOff, the legs that row tests before it asks
 // anything of the graph — and an `ideation` root stands among its
 // blockers, one no teardown order stands over. An issue no forest
@@ -735,7 +735,7 @@ func (e *Engine) forestGate(ev Event, issue *Issue, blockers []Issue) (*ForestDi
 // rows already buy where they ask it. The verdict it reports is the
 // standing the fold states, read through verdictStanding so the
 // precedence has the one home both readers share (§forgejo/decisions/
-// actionable-state-digest, s-git/maitred#332). A blocking edge into a
+// actionable-state-digest, maitred#332). A blocking edge into a
 // repository no maitred role names states no verdict, the way the fold
 // reads no fact from it (§forgejo/webhook/repository-roles); a failed
 // read is a re-fetch failure, a hold-off the next sweep backstops, never
@@ -802,8 +802,8 @@ func (e *Engine) forestApprovalGate(ev Event, issue *Issue, blockers []Issue) (*
 			// the way the fold reads it — an admitted open tracker only —
 			// and stands by verdictStanding, the precedence both readers
 			// apply. The first tracker named is the one the hold-off gives
-			// (§forgejo/decisions/transition-table, s-git/maitred#302,
-			// s-git/maitred#332).
+			// (§forgejo/decisions/transition-table, maitred#302,
+			// maitred#332).
 			if tracker == nil {
 				tracker = row
 				trackerRepo = repo
@@ -827,7 +827,7 @@ func (e *Engine) forestApprovalGate(ev Event, issue *Issue, blockers []Issue) (*
 	// it to "never approved" would release exactly the member the record
 	// holds back, which is this gate's own control bypassed on the path
 	// where its state went unreadable (§forgejo/webhook/the-pipeline,
-	// §forgejo/state/lossiness, s-git/maitred#332).
+	// §forgejo/state/lossiness, maitred#332).
 	stored, err := e.store.Load(key)
 	if err != nil {
 		return nil, fmt.Errorf("forgejo: forest approval: reading the coverage record for %s: %w", key.String(), err)
@@ -852,7 +852,7 @@ func (e *Engine) forestApprovalGate(ev Event, issue *Issue, blockers []Issue) (*
 // what this observation saw, or the next sweep would ask the same
 // question of stale values and dispatch a run the quiet forest has
 // already paid for (§forgejo/state/forest-digest,
-// §forgejo/reconciliation/the-state-is-the-watermark, s-git/maitred#209).
+// §forgejo/reconciliation/the-state-is-the-watermark, maitred#209).
 // Nothing is written when the gate was unarmed, when the digests
 // already agreed and no coverage was stamped (the stored value is
 // current — re-writing it would be a no-op with a disk touch), or when
@@ -862,13 +862,13 @@ func (e *Engine) forestApprovalGate(ev Event, issue *Issue, blockers []Issue) (*
 // that carries, when the slot will not answer that refresh's own read
 // under the lock: what such a fault costs, and who clears it, is stated
 // where the record is (§forgejo/state/forest-digest,
-// s-git/maitred#332).
+// maitred#332).
 //
 // A `forest-review` whose dispatch lands under an approval standing is
 // the read that stamps the coverage record beside the digest: the
 // members this fold read are the members that read covered, written
 // from the fold the read made (§forgejo/state/forest-digest,
-// s-git/maitred#332). What the stamp certifies, and what a run that died
+// maitred#332). What the stamp certifies, and what a run that died
 // in the queue therefore leaves covered unread, is stated where the
 // record is (§forgejo/state/forest-digest). A read that landed under no
 // approval — neither verdict
@@ -900,7 +900,7 @@ func (e *Engine) refreshForestDigest(st State, action Action) {
 	// to write; a stamping refresh needs nothing from the slot because
 	// the members it stamps are this read's own
 	// (§forgejo/state/concurrency, §forgejo/state/forest-digest,
-	// §forgejo/state/lossiness, s-git/maitred#332).
+	// §forgejo/state/lossiness, maitred#332).
 	e.store.WithKeyLock(key, func() {
 		if !stamp {
 			stored, err := e.store.loadLocked(key)
@@ -931,13 +931,13 @@ func (e *Engine) refreshForestDigest(st State, action Action) {
 // the forge's own closing-keyword grammar, are the delivery relation the
 // authoring contract writes: a member delivers through the pull request
 // whose body closes it, and no blocking edge between the two is recorded
-// any more (§forgejo/decisions/sync-set, s-git/maitred#171). The issues
+// any more (§forgejo/decisions/sync-set, maitred#171). The issues
 // the pull request **blocks** are still read, because that edge carries
 // the shape a grouping issue's own PR member stands in. A read of one
 // relation alone leaves a path blind to the delivery the other sees: the
 // approval path that could not see a member's set merged its delivery
 // through merge-or-wait and left the set to the next sweep
-// (s-git/maitred#180). An issue reachable through either relation is
+// (maitred#180). An issue reachable through either relation is
 // read the same way — its blockers, in its own repository (cross-repo
 // aware), one hop per connected issue, no recursion — and the rows are
 // deduplicated by repository and number, the blocking-edge rows first,
@@ -946,7 +946,7 @@ func (e *Engine) refreshForestDigest(st State, action Action) {
 // (§forgejo/webhook/repository-roles): a row or a reference into a
 // repository no maitred role names connects nothing, an unknown scope
 // fails the re-fetch, and no merge decision follows from a repository
-// the engine was never told to work in (s-git/maitred#298). A failed
+// the engine was never told to work in (maitred#298). A failed
 // read fails the whole re-fetch (§forgejo/webhook/re-fetch,
 // §forgejo/decisions/merge-gate) — but a reference whose issue answers
 // "not found" is a definitive answer, not a failed read: the forge
@@ -1095,7 +1095,7 @@ func (e *Engine) connectedIssues(owner, name string, number int, body string, ed
 		// from the object instead would let a forge answer that named
 		// another row — a moved or transferred issue — aim the landing-set
 		// hop at a repository no role named
-		// (§forgejo/webhook/repository-roles, s-git/maitred#298).
+		// (§forgejo/webhook/repository-roles, maitred#298).
 		issue.Repository = ref.repo
 		blockers, err := e.blockingRows(ro, rn, ref.number)
 		if err != nil {
@@ -1304,7 +1304,7 @@ func (e *Engine) fetchPRSetState(owner, name string, number int, st *State, edge
 // grouping issue the delivery merely happens to block holds nothing
 // over it and the presence of a `sync` issue among the connected issues
 // is not by itself a gate (§forgejo/webhook/re-fetch,
-// §forgejo/decisions/sync-set, s-git/maitred#211, s-git/maitred#213).
+// §forgejo/decisions/sync-set, maitred#211, maitred#213).
 func (e *Engine) fetchSyncSets(st *State) error {
 	for i := range st.ConnectedIssues {
 		c := &st.ConnectedIssues[i]
@@ -1339,7 +1339,7 @@ func (e *Engine) fetchSyncSets(st *State) error {
 // record none, the graph's edges mean *cannot proceed while open*,
 // not *delivers*, and a predicate gated on an edge nobody writes
 // strands every set in silence (§forgejo/decisions/sync-set,
-// s-git/maitred#171). Where several open pull requests auto-close a
+// maitred#171). Where several open pull requests auto-close a
 // member the first in the repository's listing is its delivery, the
 // one-delivery-per-member projection; the repository's listing is
 // read once per evaluation whatever the set's shape. An open member
@@ -1351,7 +1351,7 @@ func (e *Engine) fetchSyncSets(st *State) error {
 // the row is dropped as it enters the engine, so the set is the issues
 // beside it, each judged by its own auto-closing delivery
 // (§forgejo/decisions/sync-set, §forgejo/webhook/re-fetch,
-// s-git/maitred#211, s-git/maitred#213).
+// maitred#211, maitred#213).
 func (e *Engine) syncMembers(blockers []Issue) ([]SyncMember, error) {
 	var members []SyncMember
 	listing := make(map[string][]PullRequest)
@@ -1394,7 +1394,7 @@ func (e *Engine) deliveryPR(object *Issue, repo string, listings map[string][]Pu
 // member's delivery has gone stale, and the `implement` predicate asking
 // whether the work it would dispatch already exists
 // (§forgejo/decisions/sync-set, §forgejo/decisions/merge-gate,
-// §forgejo/observability/the-outcomes-view, s-git/maitred#211).
+// §forgejo/observability/the-outcomes-view, maitred#211).
 // The repository's open-pull-request listing is the lead and is shared
 // across a caller's members through listings; the single read is the
 // authoritative state, as everywhere else (§forgejo/client/operations).
@@ -1409,7 +1409,7 @@ func (e *Engine) deliveryPR(object *Issue, repo string, listings map[string][]Pu
 // grammar resolves `owner/repo#N` as the forge does, yet a delivery in a
 // repository this listing does not cover is never reached —
 // §forgejo/decisions/inputs names the same limit at the `implement` row
-// (§forgejo/webhook/re-fetch, s-git/maitred#211).
+// (§forgejo/webhook/re-fetch, maitred#211).
 // A nil pull request and no error says the issue delivers nothing — and
 // says so in a line, the way every other dropped relation does, because
 // *delivers nothing* is also what a repository whose pull requests unit is
@@ -1453,7 +1453,7 @@ func (e *Engine) deliveryFor(object *Issue, repo string, listings map[string][]P
 			// Deleted since the listing named it: the one 404 whose URL is the
 			// delivery, and so the one that may say so. The line names the read
 			// rather than the conclusion, since the loop below has not reached
-			// one (§forgejo/webhook/re-fetch, s-git/maitred#268).
+			// one (§forgejo/webhook/re-fetch, maitred#268).
 			e.log.Info("candidate delivery's read answers not found",
 				"object", deliveredRef,
 				"delivery", repo+"#"+strconv.Itoa(pulls[j].Number),
@@ -1499,7 +1499,7 @@ var closeKeywordRef = regexp.MustCompile(
 // that implement an issue may auto-merge, and implementing it is
 // carrying a closing reference to it
 // (§forgejo/decisions/sync-set, §forgejo/decisions/merge-gate,
-// s-git/maitred#171). A bare #N
+// maitred#171). A bare #N
 // resolves in the pull request's own repository; a qualified
 // owner/repo#N in the repository it names. The resolution itself lives
 // in autoCloseRefs, so the predicate's read and the approval path's
@@ -1523,7 +1523,7 @@ func prAutoClosesIssue(body, prRepo, issueRepo string, issueNumber int) bool {
 // other deep read this step pays is already priced and the walk is
 // now the last of them. A spent budget is one more walk that cannot
 // be established: the row keeps the tick's record and the sweep is the
-// backstop (§forgejo/webhook/the-pipeline, s-git/maitred#295).
+// backstop (§forgejo/webhook/the-pipeline, maitred#295).
 const maxEventWalkReads = 64
 
 // errCascadeWalkBudget marks the failure of a walk that reached
@@ -1543,7 +1543,7 @@ var errCascadeKeyKind = errors.New("the unblock cascade emits issue keys alone")
 // Both ends of every edge are read without a pull-request row, so the
 // graph holds issues alone and every key the walk emits names one
 // (§forgejo/webhook/re-fetch, §forgejo/decisions/unblock-cascade,
-// s-git/maitred#212).
+// maitred#212).
 func (e *Engine) graphNode(issue *Issue) (*IssueNode, error) {
 	budget := maxCascadeWalkReads
 	visited := map[Key]bool{issueKey(issue): true}
@@ -1595,7 +1595,7 @@ func (e *Engine) fillNode(issue *Issue, visited map[Key]bool, read map[Key][]Iss
 			// and reuses the answer, the way the visited set refuses to
 			// re-walk a closed node. Pricing the budget by edges would
 			// lose an honest forest's cascade to a hold-off
-			// (s-git/maitred#246). The slice is shared with every parent
+			// (maitred#246). The slice is shared with every parent
 			// that lists the row, so nothing downstream may rewrite a
 			// blocker row in place: that would edit every other parent's
 			// copy of it.
@@ -1756,8 +1756,8 @@ func (e *Engine) dispatch(ev Event, st State, action Action) error {
 	// sweep landed spaces a comment's arrival and the run a comment
 	// landed spaces the next one — whichever carrier landed it, the
 	// stamp is read by either carrier's row
-	// (§forgejo/decisions/loop-prevention, s-git/maitred#280,
-	// s-git/maitred#319).
+	// (§forgejo/decisions/loop-prevention, maitred#280,
+	// maitred#319).
 	if action == ActionDecompose && !unarmedDigestGate(st.ForestGate) {
 		e.stampReFire(ForestKey(st.ForestGate.RootRepo, st.ForestGate.RootNumber), action, "", rev)
 	}
@@ -1855,7 +1855,7 @@ func (e *Engine) boundReFire(key Key, ev Event, st State, w *Watermark, d Decisi
 	// gated row is paced by the (action, revision) bound below, which is
 	// where a sweep row at a moved digest lands
 	// (§forgejo/decisions/loop-prevention, §forgejo/decisions/actions,
-	// s-git/maitred#147, s-git/maitred#280, s-git/maitred#319).
+	// maitred#147, maitred#280, maitred#319).
 	if d.Action == ActionDecompose && !unarmedDigestGate(st.ForestGate) &&
 		(ev.Type == EventIssueCommented || atTheVerdictReFire(st.ForestGate)) &&
 		e.forestRunSpaced(st.ForestGate) {
@@ -1916,7 +1916,7 @@ func (e *Engine) reFiredRecently(key Key, action Action, subject, revision strin
 	// missing stamp already gives: read as unspent it would hold every
 	// state-governed row on this key off until the clock caught up, outliving
 	// every restart taken meanwhile, which is an action falling silent at a
-	// digest it cannot move — the case s-git/maitred#259 exists to rule out.
+	// digest it cannot move — the case maitred#259 exists to rule out.
 	// The memory stamp above is paced by the monotonic clock and cannot be
 	// read this way (§forgejo/state/watermark,
 	// §forgejo/decisions/loop-prevention).
@@ -1935,7 +1935,7 @@ func (e *Engine) reFiredRecently(key Key, action Action, subject, revision strin
 // forest's slot carries its digest and no instant at all, so a restart
 // buys one comment-path dispatch per forest with no interval spent, and
 // the sweep stays what recovers (§forgejo/state/watermark,
-// §forgejo/decisions/loop-prevention, s-git/maitred#280, s-git/maitred#319).
+// §forgejo/decisions/loop-prevention, maitred#280, maitred#319).
 //
 // The pace is a rate, not a lock. HandleEvent serialises a decide-and-
 // dispatch span under the event's own object key, so this check and the
@@ -2254,7 +2254,7 @@ func (e *Engine) dispatchCascade(cd CascadeDispatch, sender string) (bool, error
 	// on the opened row and the sweep, so a member the standing approval
 	// does not cover is held off naming the tracker whichever path the
 	// closure arrives by (§forgejo/decisions/actions,
-	// s-git/maitred#332).
+	// maitred#332).
 	approval, err := e.forestApprovalGate(Event{Repo: k.Repo}, issue, blockers)
 	if err != nil {
 		return false, fmt.Errorf("cascade leg: reading %s's forest approval: %w", k.String(), err)
@@ -2274,7 +2274,7 @@ func (e *Engine) dispatchCascade(cd CascadeDispatch, sender string) (bool, error
 	// conditions as an opened one (§forgejo/decisions/transition-table),
 	// and one of them is that no pull request already delivers it. The
 	// rows the walk read cannot say so — a delivery is never a node in
-	// the graph (s-git/maitred#211) — so the leg asks the delivery
+	// the graph (maitred#211) — so the leg asks the delivery
 	// relation, and where it answers, the merge waits on the sweep as it
 	// does for any read the cascade could not pay for.
 	if cd.Action == ActionImplement {
@@ -2390,7 +2390,7 @@ func (e *Engine) dispatchSyncSet(cd CascadeDispatch, sender string) error {
 // the watermark file state one value, and the object's own revision for
 // a hold-off, which names no action whose declaration could be folded
 // (§forgejo/observability/the-decision-log, §forgejo/state/watermark,
-// s-git/maitred#259). A dispatch records that digest in its watermark,
+// maitred#259). A dispatch records that digest in its watermark,
 // in its task's dedup key and in the re-fire stamp alike, so the guard,
 // the pacing and the queue answer on one derivation
 // (§forgejo/decisions/actions, §forgejo/webhook/the-pipeline). The
@@ -2421,7 +2421,7 @@ func loggedRevision(d Decision, ev Event, st State) string {
 // §forgejo/decisions/sync-set). No dispatched row reaches it: every
 // action records the digest of its own declaration's inputs in its
 // watermark, its task's dedup key and the re-fire stamp alike, whichever
-// side of the engine it was decided on (s-git/maitred#260).
+// side of the engine it was decided on (maitred#260).
 func revisionFor(ev Event, st State) string {
 	// The landing set's declared digest belongs to a landing set, so it
 	// takes precedence only on the path that attached members to the
@@ -2459,7 +2459,7 @@ func issueKey(issue *Issue) Key {
 // blockingRows is the engine's one read of the rows that block an issue,
 // and no row resolving to a pull request survives it
 // (§forgejo/webhook/re-fetch, §forgejo/decisions/merge-gate,
-// s-git/maitred#211).
+// maitred#211).
 func (e *Engine) blockingRows(owner, name string, number int) ([]Issue, error) {
 	rows, err := e.api.IssueDependencies(owner, name, number)
 	if err != nil {
@@ -2478,7 +2478,7 @@ func (e *Engine) blockingRows(owner, name string, number int) ([]Issue, error) {
 // being unread rather than by failing the read, and every drop leaves a
 // debug line naming the reference it dropped, the way every other dropped
 // relation does (§forgejo/webhook/re-fetch,
-// §forgejo/decisions/merge-gate, s-git/maitred#211, s-git/maitred#212).
+// §forgejo/decisions/merge-gate, maitred#211, maitred#212).
 // The rows kept are in the order the forge listed them.
 func (e *Engine) dropPullRequestRows(owner, name string, number int, rows []Issue) []Issue {
 	listing := owner + "/" + name
@@ -2501,7 +2501,7 @@ func (e *Engine) dropPullRequestRows(owner, name string, number int, rows []Issu
 // no error where the repository holds no open pull request auto-closing
 // the issue, or cannot be asked at all, and the field stays empty for
 // those answers as it does for no delivery (§forgejo/decisions/sync-set,
-// §forgejo/decisions/actions, s-git/maitred#211).
+// §forgejo/decisions/actions, maitred#211).
 func (e *Engine) issueDelivery(st *State, repo string) error {
 	pr, err := e.deliveryFor(st.Issue, repo, map[string][]PullRequest{})
 	if err != nil {
@@ -2519,10 +2519,10 @@ func (e *Engine) issueDelivery(st *State, repo string) error {
 // and no digest of any other row folds the connected pull requests. The
 // cascade's issue leg is the third such row; it asks the question itself.
 // Reading the relation where no row asks it would cost a listing for a
-// fact nothing consults (§forgejo/webhook/re-fetch, s-git/maitred#211).
+// fact nothing consults (§forgejo/webhook/re-fetch, maitred#211).
 // It is the same set of paths the forest approval gate arms on, for the
 // same reason: where no row dispatches `implement`, there is no member for
-// the standing to hold off (s-git/maitred#332).
+// the standing to hold off (maitred#332).
 func readsDelivery(t EventType) bool {
 	return t == EventIssueOpened || t == EventReconcile
 }

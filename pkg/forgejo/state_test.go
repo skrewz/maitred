@@ -539,7 +539,7 @@ func TestForestKey(t *testing.T) {
 // approval covers are read back from the same durable store the forest
 // digest already lives in — a restart buys no newcomer a dispatch it
 // did not have before (§forgejo/state/forest-digest,
-// §forgejo/state/persistence, s-git/maitred#332).
+// §forgejo/state/persistence, maitred#332).
 func TestStore_ForestApprovalRecord_RoundTrip(t *testing.T) {
 	dir := t.TempDir()
 	s, err := NewStore(dir)
@@ -611,7 +611,7 @@ func TestStore_ForestDigest_RoundTrip(t *testing.T) {
 // TestStore_ForestDigestParts_RoundTrip: the forest slot additionally
 // persists the fold's per-component sub-digests, so the next observation
 // can name which component moved (§forgejo/state/forest-digest,
-// s-git/maitred#209). An issue watermark's on-disk file gains no
+// maitred#209). An issue watermark's on-disk file gains no
 // digest_parts field: omitempty keeps the dispatch records byte-identical
 // to before the gate.
 func TestStore_ForestDigestParts_RoundTrip(t *testing.T) {

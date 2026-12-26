@@ -70,8 +70,8 @@ func testIssue(number int, state string) *Issue {
 // the delivered issue's alone: a fixture stands at an approved head
 // but waits on a human until the test names its opted-in delivery —
 // the pull request's own labels are no seat
-// (§forgejo/decisions/merge-gate, s-git/maitred#179,
-// s-git/maitred#228). optedInDelivery and the shared fixtures supply
+// (§forgejo/decisions/merge-gate, maitred#179,
+// maitred#228). optedInDelivery and the shared fixtures supply
 // that delivery where a case reaches the merge row.
 func testPR(number int, state string, mergeable bool) *PullRequest {
 	return &PullRequest{
@@ -90,7 +90,7 @@ func testPR(number int, state string, mergeable bool) *PullRequest {
 // own — named on the PR's body through closesIssues, the closing
 // grammar the merge opt-in's only seat is read from, so the seat's
 // grammar renders in one place and can only drift in one place
-// (§forgejo/decisions/merge-gate, s-git/maitred#228).
+// (§forgejo/decisions/merge-gate, maitred#228).
 func optedInDelivery(pr *PullRequest, api *fakeAPI, number int) *PullRequest {
 	api.issues[number] = testIssue(number, "open")
 	return closesIssues(pr, "o/r#"+strconv.Itoa(number))
@@ -201,7 +201,7 @@ type fakeAPI struct {
 	// getIssueErr, when set, fails only GetIssue — so a test can break
 	// the resolution of an issue the pull request's body auto-closes
 	// without breaking the object re-fetches
-	// (§forgejo/webhook/re-fetch, s-git/maitred#180).
+	// (§forgejo/webhook/re-fetch, maitred#180).
 	getIssueErr error
 
 	// getIssueErrOn, when it holds an error for an issue number, fails only
@@ -849,7 +849,7 @@ func TestHandler_MapsAndDecides(t *testing.T) {
 			// reads the graph: a PR opened against work whose forest is not
 			// yet commissioned is reviewed like any other, and the merge
 			// gate is where it stops (§forgejo/decisions/commissioning,
-			// §forgejo/decisions/merge-gate, s-git/maitred#151).
+			// §forgejo/decisions/merge-gate, maitred#151).
 			name:      "PR opened, connected issue blocked by an open ideation issue",
 			eventType: "pull_request", action: "opened",
 			payload: prPayload("o/r", 9, "opened"),
@@ -936,7 +936,7 @@ func TestHandler_MapsAndDecides(t *testing.T) {
 		{
 			// The gate that stops this merge is the merge gate: the PR
 			// stays open, nothing is closed, and the hold-off names the
-			// blocker (§forgejo/decisions/merge-gate, s-git/maitred#151).
+			// blocker (§forgejo/decisions/merge-gate, maitred#151).
 			name:      "PR reviewed, approved but the connected issue is blocked by an open ideation issue",
 			eventType: "pull_request_review_approved", action: "approved",
 			payload: prPayload("o/r", 9, "approved"),
@@ -944,7 +944,7 @@ func TestHandler_MapsAndDecides(t *testing.T) {
 				api.pulls[9] = testPR(9, "open", true)
 				// Opted in through the delivered issue: what holds this
 				// merge off is the gate, not the missing opt-in
-				// (§forgejo/decisions/merge-gate, s-git/maitred#228).
+				// (§forgejo/decisions/merge-gate, maitred#228).
 				api.pulls[9].Body = "Delivers issue 4.\n\nFixes #4"
 				api.reviews[9] = []Review{{Author: "bob", Event: ReviewApproved, CommitID: "sha-9"}}
 				api.blocks[9] = []Issue{*testIssue(4, "open")}
@@ -960,7 +960,7 @@ func TestHandler_MapsAndDecides(t *testing.T) {
 			payload: prPayload("o/r", 9, "approved"),
 			setup: func(api *fakeAPI) {
 				api.pulls[9] = testPR(9, "open", true)
-				api.pulls[9].Body = "Delivers issue 4.\n\nFixes #4" // the opt-in's seat (§merge-gate, s-git/maitred#228)
+				api.pulls[9].Body = "Delivers issue 4.\n\nFixes #4" // the opt-in's seat (§merge-gate, maitred#228)
 				api.reviews[9] = []Review{{Author: "bob", Event: ReviewApproved, CommitID: "sha-9"}}
 				api.blocks[9] = []Issue{*testIssue(4, "open")}
 				ideation := testIssue(1, "closed")
@@ -1192,7 +1192,7 @@ func TestHandler_IssueActivity_BlockersFetchFailureHoldsOff(t *testing.T) {
 // exactly once, the opened path reads none, and the sweep's silence is
 // pinned where the sweep itself runs, in
 // TestReconcile_CatchesMissedIssueOpened (§forgejo/webhook/re-fetch,
-// §forgejo/decisions/actions, s-git/maitred#262).
+// §forgejo/decisions/actions, maitred#262).
 func TestHandler_IssueActivity_FetchesComments(t *testing.T) {
 	for _, tc := range []struct {
 		eventType string
@@ -1224,7 +1224,7 @@ func TestHandler_IssueActivity_FetchesComments(t *testing.T) {
 // the re-fetch fails, so nothing dispatches and no watermark is
 // recorded, exactly as for the blockers beside it
 // (§forgejo/webhook/re-fetch, §forgejo/decisions/actions,
-// s-git/maitred#262).
+// maitred#262).
 func TestHandler_IssueActivity_CommentsFetchFailureHoldsOff(t *testing.T) {
 	eng, api, q, store := newTestEngine(t)
 	h := NewHandler(eng, "s3cret", nil)
@@ -1249,7 +1249,7 @@ func TestHandler_IssueActivity_CommentsFetchFailureHoldsOff(t *testing.T) {
 // names dispatches nothing and records no dispatch — the comment folds
 // no fact, and a row that paced it instead would re-fire for as long as
 // the issue stands (§forgejo/decisions/actions,
-// s-git/maitred#262).
+// maitred#262).
 func TestHandler_Reassess_ExcludedAuthorDispatchesNothing(t *testing.T) {
 	eng, api, q, store := newTestEngine(t)
 	h := NewHandler(eng, "s3cret", nil)
@@ -1273,7 +1273,7 @@ func TestHandler_Reassess_ExcludedAuthorDispatchesNothing(t *testing.T) {
 // dispatches one task, not two: both deliveries answer with one digest,
 // and the re-fire bound spaces the second
 // (§forgejo/decisions/actions, §forgejo/reconciliation/the-state-is-the-watermark,
-// s-git/maitred#262).
+// maitred#262).
 func TestHandler_Reassess_CommentWithAnotherInputDispatchesOnce(t *testing.T) {
 	eng, api, q, _ := newTestEngine(t)
 	h := NewHandler(eng, "s3cret", nil)
@@ -1291,7 +1291,7 @@ func TestHandler_Reassess_CommentWithAnotherInputDispatchesOnce(t *testing.T) {
 // is what fires the row: at a digest a prior dispatch already records,
 // the comment alone moves it, so the row fires inside the interval the
 // re-fire bound would otherwise hold it to
-// (§forgejo/decisions/actions, s-git/maitred#262).
+// (§forgejo/decisions/actions, maitred#262).
 func TestHandler_Reassess_CommentMovesTheStateAlone(t *testing.T) {
 	eng, api, q, _ := newTestEngine(t)
 	h := NewHandler(eng, "s3cret", nil)
@@ -1310,7 +1310,7 @@ func TestHandler_Reassess_CommentMovesTheStateAlone(t *testing.T) {
 // thread is append-only, so how many comments it holds is a fact the fold
 // states, and a row the sweep never re-reaches must not fall quiet on the
 // delivery that asked for it (§forgejo/decisions/actions,
-// s-git/maitred#262).
+// maitred#262).
 func TestHandler_Reassess_RepeatedCommentMovesTheDigest(t *testing.T) {
 	eng, api, q, _ := newTestEngine(t)
 	h := NewHandler(eng, "s3cret", nil)
@@ -1329,7 +1329,7 @@ func TestHandler_Reassess_RepeatedCommentMovesTheDigest(t *testing.T) {
 // whose only change is the issue's description dispatches: the
 // description stands among reassess's declared inputs, so a reworded ask
 // moves the digest the row is keyed on instead of going quiet until some
-// other input happens to move (s-git/maitred#262).
+// other input happens to move (maitred#262).
 func TestHandler_Reassess_DescriptionEditMovesTheDigest(t *testing.T) {
 	eng, api, q, _ := newTestEngine(t)
 	h := NewHandler(eng, "s3cret", nil)
@@ -1348,7 +1348,7 @@ func TestHandler_Reassess_DescriptionEditMovesTheDigest(t *testing.T) {
 // TestHandler_PRComment_FiresNoIssuePathAction pins that a comment on a
 // connected pull request is decided by the pull-request rows: the issue
 // path reads no issue's comments and dispatches no `reassess` for it
-// (§forgejo/decisions/transition-table, s-git/maitred#262).
+// (§forgejo/decisions/transition-table, maitred#262).
 func TestHandler_PRComment_FiresNoIssuePathAction(t *testing.T) {
 	eng, api, q, _ := newTestEngine(t)
 	h := NewHandler(eng, "s3cret", nil)
@@ -1370,7 +1370,7 @@ func TestHandler_PRComment_FiresNoIssuePathAction(t *testing.T) {
 // declaration rather than the raw revision a forge reported: a digest is
 // SHA-256, so 64 hex characters, where the fixtures' forge revisions are
 // shorter shas (§forgejo/state/watermark, §forgejo/decisions/inputs,
-// s-git/maitred#260).
+// maitred#260).
 func slotIsDigest(s string) bool {
 	if len(s) != 64 {
 		return false
@@ -1388,7 +1388,7 @@ func slotIsDigest(s string) bool {
 // item that is blocked by an open ideation issue is not closed by the
 // engine — the client holds no close-a-PR verb at all — it is reviewed
 // as any other PR would be, and the decision log records the review
-// (§forgejo/decisions/transition-table, s-git/maitred#151).
+// (§forgejo/decisions/transition-table, maitred#151).
 func TestHandler_PROpened_BlockedConnectedIssueDispatchesReview(t *testing.T) {
 	eng, api, q, store := newTestEngine(t)
 	h := NewHandler(eng, "s3cret", nil)
@@ -1414,7 +1414,7 @@ func TestHandler_PROpened_BlockedConnectedIssueDispatchesReview(t *testing.T) {
 // TestHandler_PROpened_DoesNotFetchConnectedIssues: the open path
 // dispatches no merge, so it grows no gate read — the hop it used to
 // perform served only the retired rejection
-// (§forgejo/webhook/re-fetch, s-git/maitred#151).
+// (§forgejo/webhook/re-fetch, maitred#151).
 func TestHandler_PROpened_DoesNotFetchConnectedIssues(t *testing.T) {
 	eng, api, _, _ := newTestEngine(t)
 	h := NewHandler(eng, "s3cret", nil)
@@ -1684,7 +1684,7 @@ func TestHandler_WatermarkAndIdempotency(t *testing.T) {
 		t.Fatalf("Load: %v", err)
 	}
 	// The watermark records the dispatched action's declared digest, not
-	// the issue's timestamp (§forgejo/state/watermark, s-git/maitred#259).
+	// the issue's timestamp (§forgejo/state/watermark, maitred#259).
 	if want := digestFor(ActionImplement, Event{}, State{Issue: api.issues[7]}); w == nil || w.Action != string(ActionImplement) || w.Revision != want {
 		t.Errorf("watermark = %+v, want implement @ the declared digest %s", w, want)
 	}
@@ -1775,7 +1775,7 @@ func TestHandler_TaskDedupKey(t *testing.T) {
 	// The dedup key carries the digest the dispatch is watermarked on,
 	// so a state relation with no delivery — which moves that digest and
 	// no timestamp — is a different key that dispatches freely
-	// (§forgejo/webhook/the-pipeline, s-git/maitred#259).
+	// (§forgejo/webhook/the-pipeline, maitred#259).
 	want := "forgejoeng-o/r-issue-7-implement-" + digestFor(ActionImplement, Event{}, State{Issue: api.issues[7]})
 	if tasks[0].DedupKey != want {
 		t.Errorf("dedup key = %q, want %q", tasks[0].DedupKey, want)
@@ -2153,7 +2153,7 @@ func TestHandler_IssueClosed_CascadeWatermarkHolds(t *testing.T) {
 	// the state both paths re-fetch — issue and blocker rows alike — with the
 	// instant the re-fire bound paces on, which is what spaces an attempt at a
 	// digest that has not moved (§forgejo/decisions/inputs,
-	// §forgejo/decisions/loop-prevention, s-git/maitred#259).
+	// §forgejo/decisions/loop-prevention, maitred#259).
 	fired := time.Now()
 	if err := store.Save(Key{Repo: "o/r", Kind: KindIssue, Number: 10},
 		Watermark{
@@ -2280,7 +2280,7 @@ func TestHandler_IssueClosed_CascadeWrapUpInadmissibleHoldsOff(t *testing.T) {
 // the same drop as every other end of a blocking edge, so a historical
 // pull-request row among them roots the walk at the issue beside it and
 // leaves its drop in the log (§forgejo/webhook/re-fetch,
-// s-git/maitred#212).
+// maitred#212).
 func TestHandler_PRMerged_Cascade(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
@@ -2390,7 +2390,7 @@ func TestHandler_CrossRepoCascade(t *testing.T) {
 // subject slot, so its line names each dispatched subject's own digest
 // beside its identity: every slot digest the dispatch wrote is a value
 // the reader finds in the line (§forgejo/observability/the-decision-log,
-// s-git/maitred#260).
+// maitred#260).
 func TestDispatch_WatermarkNamesTheLoggedRevision(t *testing.T) {
 	t.Run("the pipeline's issue and PR legs", func(t *testing.T) {
 		cases := []struct {
@@ -2557,7 +2557,7 @@ func trackerFixtureCrossRepo(repo string) *Issue {
 // just the same: the assembly reads that row as absent, so it holds
 // nothing over the walk (§forgejo/decisions/unblock-cascade,
 // §forgejo/webhook/repository-roles, §forgejo/webhook/re-fetch,
-// s-git/maitred#211, s-git/maitred#212).
+// maitred#211, maitred#212).
 func TestHandler_IssueClosed_CascadeWrapUpAcrossRoleBoundary(t *testing.T) {
 	for _, tc := range []struct {
 		name string
@@ -2606,7 +2606,7 @@ func TestHandler_IssueClosed_CascadeWrapUpAcrossRoleBoundary(t *testing.T) {
 // wrap-up emission is guarded by the key's own watermark, keyed on the
 // digest of the wrap-up declaration's inputs — a cascade does not
 // re-fire wrap-up at a state it has already dispatched at
-// (§forgejo/reconciliation/the-state-is-the-watermark, s-git/maitred#259).
+// (§forgejo/reconciliation/the-state-is-the-watermark, maitred#259).
 func TestHandler_IssueClosed_CascadeWrapUpWatermarkHolds(t *testing.T) {
 	eng, api, q, store := newTestEngine(t)
 	h := NewHandler(eng, "s3cret", nil)
@@ -2641,7 +2641,7 @@ func TestHandler_IssueClosed_CascadeWrapUpWatermarkHolds(t *testing.T) {
 // "last member closes" sequence would land waits behind the read the
 // forest is owed; the emission's hold-off names the review, and the close
 // arrives with the verdict (§forgejo/decisions/unblock-cascade,
-// §forgejo/decisions/transition-table, s-git/maitred#301).
+// §forgejo/decisions/transition-table, maitred#301).
 func TestHandler_IssueClosed_CascadeWrapUpWaitsForTheForestReview(t *testing.T) {
 	eng, api, q, _ := newTestEngine(t)
 	var log bytes.Buffer
@@ -2879,7 +2879,7 @@ func TestHandler_IssueClosed_CascadeWrapUpLabelGoneHoldsOff(t *testing.T) {
 // naming a pull request anywhere in its blocker list. The reason names the
 // delivery, so a reader of the decision log sees the work the hold-off is
 // waiting on (§forgejo/decisions/actions, §forgejo/webhook/re-fetch,
-// s-git/maitred#211).
+// maitred#211).
 func TestHandler_IssueOpened_DeliveryInFlight_HoldsOff(t *testing.T) {
 	eng, api, q, _ := newTestEngine(t)
 	h := NewHandler(eng, "s3cret", nil)
@@ -2908,7 +2908,7 @@ func TestHandler_IssueOpened_DeliveryInFlight_HoldsOff(t *testing.T) {
 // re-fires `implement` at an unmoved digest, so this is the read that
 // keeps a second delivery from being started — one per swept issue, the
 // row's own (§forgejo/reconciliation/the-sweep, §forgejo/decisions/actions,
-// s-git/maitred#211).
+// maitred#211).
 func TestHandler_Reconcile_DeliveryInFlight_HoldsOff(t *testing.T) {
 	eng, api, q, _ := newTestEngine(t)
 	api.issues[7] = testIssue(7, "open")
@@ -2932,7 +2932,7 @@ func TestHandler_Reconcile_DeliveryInFlight_HoldsOff(t *testing.T) {
 // resolves to a pull request is read as absent. It stands in neither the
 // blocker list nor the connected pull requests, and the decision log names
 // the reference it dropped at debug level (§forgejo/webhook/re-fetch,
-// s-git/maitred#211).
+// maitred#211).
 func TestRefetch_IssueBlockers_DropsPullRequestRows(t *testing.T) {
 	eng, api, _, _ := newTestEngine(t)
 	var log bytes.Buffer
@@ -2962,7 +2962,7 @@ func TestRefetch_IssueBlockers_DropsPullRequestRows(t *testing.T) {
 // removed an issue's last blocker does not dispatch implement while a pull
 // request auto-closing it stands open — the row's hold-off reads the
 // delivery relation, not the graph (§forgejo/decisions/unblock-cascade,
-// s-git/maitred#211).
+// maitred#211).
 func TestDispatchCascade_IssueLeg_HoldsOffForDelivery(t *testing.T) {
 	eng, api, q, _ := newTestEngine(t)
 	api.issues[10] = testIssue(10, "open")
@@ -2993,7 +2993,7 @@ func TestDispatchCascade_IssueLeg_HoldsOffForDelivery(t *testing.T) {
 // pull request as an issue, so the read would answer with an object no
 // caller named and dispatch, and watermark, against it
 // (§forgejo/decisions/unblock-cascade, §forgejo/client/operations,
-// s-git/maitred#212).
+// maitred#212).
 func TestDispatchCascade_RefusesAKeyOfAnotherKind(t *testing.T) {
 	eng, api, q, store := newTestEngine(t)
 	// The number the wrong-kind key names does resolve to something on
@@ -3067,7 +3067,7 @@ func TestHandler_Cascade_Cycle(t *testing.T) {
 // it: the close wakes nothing, no watermark of the pull request's number
 // is written, and the log names the reference it dropped
 // (§forgejo/webhook/re-fetch, §forgejo/decisions/unblock-cascade,
-// s-git/maitred#212).
+// maitred#212).
 func TestHandler_Cascade_DropsPullRequestRows(t *testing.T) {
 	eng, api, q, store := newTestEngine(t)
 	var log bytes.Buffer
@@ -3105,7 +3105,7 @@ func TestHandler_Cascade_DropsPullRequestRows(t *testing.T) {
 // issues longer than maxCascadeWalkReads is a walk that cannot
 // complete, and a partial graph is never handed back as a cascade: the
 // walk fails with the budget error, having made no read beyond the
-// bound (§forgejo/decisions/unblock-cascade, s-git/maitred#246).
+// bound (§forgejo/decisions/unblock-cascade, maitred#246).
 func TestGraphNode_ReadBudgetStopsTheWalk(t *testing.T) {
 	eng, api, _, _ := newTestEngine(t)
 	for i := 1; i <= maxCascadeWalkReads; i++ {
@@ -3150,7 +3150,7 @@ func TestGraphNode_ReadBudgetChargesDependencyReads(t *testing.T) {
 // blocker issues are the shape the cascade exists to read, so a fan-in
 // forest whose edges outnumber the bound is an honest graph: it completes
 // under the bound instead of losing its cascade to a hold-off
-// (§forgejo/decisions/unblock-cascade, s-git/maitred#246).
+// (§forgejo/decisions/unblock-cascade, maitred#246).
 func TestGraphNode_ReadBudgetChargesIssuesNotEdges(t *testing.T) {
 	const fanIn = 24
 	eng, api, _, _ := newTestEngine(t)
@@ -3563,7 +3563,7 @@ func mergeGateFixtures(t *testing.T) (*Engine, *fakeAPI, *fakeQueue, *Store, *by
 	// The body names the issue the blocking edge already connects:
 	// the merge opt-in is that delivered issue's label, read through
 	// the body's closing reference
-	// (§forgejo/decisions/merge-gate, s-git/maitred#228).
+	// (§forgejo/decisions/merge-gate, maitred#228).
 	api.pulls[9].Body = "Delivers issue 7.\n\nFixes #7"
 	api.reviews[9] = []Review{{Author: "bob", Event: ReviewApproved, CommitID: "sha-9"}}
 	api.blocks[9] = []Issue{*testIssue(7, "open")}
@@ -3648,7 +3648,7 @@ func TestHandler_PRReviewed_ConnectedIssueBlockerHoldsOffMerge(t *testing.T) {
 // absent, so the gate never sees it and needs no exception of its own —
 // with every issue-side blocker closed the approved PR dispatches
 // merge-or-wait (§forgejo/decisions/merge-gate, §forgejo/webhook/re-fetch,
-// s-git/maitred#211, s-git/maitred#212).
+// maitred#211, maitred#212).
 func TestHandler_PRReviewed_ConnectedIssueSelfEntryMerges(t *testing.T) {
 	eng, api, q, store, _ := mergeGateFixtures(t)
 	prSelf := testIssue(9, "open")
@@ -3730,7 +3730,7 @@ func TestHandler_PRReviewed_ConnectedIssueInAnotherRepo(t *testing.T) {
 // would hold the merge off were the repository in the remit; the engine
 // reads it nowhere and the gate decides as though it were absent
 // (§forgejo/webhook/repository-roles, §forgejo/decisions/merge-gate,
-// s-git/maitred#298).
+// maitred#298).
 func TestHandler_PRReviewed_EdgeOutOfRemitGrantsNeitherPermissionNorHoldOff(t *testing.T) {
 	eng, api, q, _, log := mergeGateFixtures(t)
 	prSelf := testIssue(9, "open")
@@ -3759,7 +3759,7 @@ func TestHandler_PRReviewed_EdgeOutOfRemitGrantsNeitherPermissionNorHoldOff(t *t
 // repository outside the remit is no connected issue at all, so a
 // blocking edge into one neither opts the merge in on its own label nor
 // appears among the connected issues a hold-off names
-// (§forgejo/decisions/merge-gate, s-git/maitred#298).
+// (§forgejo/decisions/merge-gate, maitred#298).
 func TestHandler_PRReviewed_EdgeOutOfRemitGrantsNoOptIn(t *testing.T) {
 	eng, api, q, _, log := mergeGateFixtures(t)
 	delivered := testIssue(7, "open")
@@ -3793,7 +3793,7 @@ func TestHandler_PRReviewed_EdgeOutOfRemitGrantsNoOptIn(t *testing.T) {
 // (§forgejo/webhook/re-fetch). The open path reads no graph either, for
 // the same reason — it dispatches no merge — and is pinned by
 // TestHandler_PROpened_DoesNotFetchConnectedIssues
-// (§forgejo/decisions/merge-gate, s-git/maitred#151).
+// (§forgejo/decisions/merge-gate, maitred#151).
 func TestHandler_PRSynced_DoesNotFetchConnectedIssues(t *testing.T) {
 	eng, api, q, _, _ := mergeGateFixtures(t)
 	// The push moved the head past the approval: the fan-out re-fires
@@ -3841,7 +3841,7 @@ func TestHandler_ReconcilePR_ConnectedIssueBlockerHoldsOffMerge(t *testing.T) {
 // reads as absent; the delivery is found in the listing of open pull
 // requests, through the auto-close reference in its body
 // (§forgejo/decisions/unblock-cascade, §forgejo/webhook/re-fetch,
-// s-git/maitred#211).
+// maitred#211).
 func cascadeDeliveryFixtures(t *testing.T) (*Engine, *fakeAPI, *fakeQueue, *Store, *bytes.Buffer) {
 	t.Helper()
 	var log bytes.Buffer
@@ -3862,7 +3862,7 @@ func cascadeDeliveryFixtures(t *testing.T) (*Engine, *fakeAPI, *fakeQueue, *Stor
 	api.pulls[9] = testPR(9, "open", true)
 	// The body names issue 10, so the delivery relation is what connects
 	// the two — no blocking edge does (§forgejo/decisions/merge-gate,
-	// s-git/maitred#228).
+	// maitred#228).
 	api.pulls[9].Body = "Delivers issue 10.\n\nFixes #10"
 	api.openPulls["r"] = []PullRequest{*api.pulls[9]}
 	return eng, api, q, store, &log
@@ -3873,10 +3873,10 @@ func cascadeDeliveryFixtures(t *testing.T) (*Engine, *fakeAPI, *fakeQueue, *Stor
 // while the pull request delivering it stands open — a delivery is no
 // blocker, so no row of the graph says so and the leg asks the delivery
 // relation instead (§forgejo/decisions/unblock-cascade,
-// s-git/maitred#211). The cascade dispatches no merge of its own: a
+// maitred#211). The cascade dispatches no merge of its own: a
 // delivery is no node in the graph, so the merge is the sweep's row,
 // the backstop the specification already names
-// (§forgejo/reconciliation/the-sweep, s-git/maitred#212).
+// (§forgejo/reconciliation/the-sweep, maitred#212).
 func TestHandler_IssueClosed_DeliveredIssueUnblockedHoldsOff(t *testing.T) {
 	eng, _, q, store, log := cascadeDeliveryFixtures(t)
 	h := NewHandler(eng, "s3cret", nil)
@@ -4117,7 +4117,7 @@ func TestHandler_PRCommented_InterleavedRebaseKeepsTheMergeBound(t *testing.T) {
 // the bound is a rate, never a hold-off on a revision the engine has
 // not dispatched at — a watermark that records the dispatch while no
 // stamp does, as after a restart, still dispatches
-// (§forgejo/decisions/loop-prevention, s-git/maitred#197).
+// (§forgejo/decisions/loop-prevention, maitred#197).
 func TestHandler_PRCommented_MergeReFireNeverHoldsOffAnUnstampedRevision(t *testing.T) {
 	eng, api, q, store := newTestEngine(t)
 	pr := optedInDelivery(testPR(9, "open", true), api, 4)
@@ -4167,7 +4167,7 @@ func TestHandler_Reconcile_MergeReFireBoundedPerInterval(t *testing.T) {
 // unblocked issue authored by the decomposer, carrying no
 // forest-seeding label and no connected PR, is an implement candidate
 // on the opened path like any other work item: authorship is no gate —
-// the seeding label is (s-git/maitred#135,
+// the seeding label is (maitred#135,
 // §forgejo/decisions/transition-table).
 func TestHandler_IssueOpened_DecomposerAuthoredImplements(t *testing.T) {
 	eng, api, q, store := newTestEngine(t)
@@ -4200,7 +4200,7 @@ func TestHandler_IssueOpened_DecomposerAuthoredImplements(t *testing.T) {
 // forest-seeding, holds off while its blocking edges are being wired:
 // the re-fetch sees no blockers yet, and the label — not the author —
 // keeps implement from dispatching vacuously
-// (§forgejo/decisions/transition-table, s-git/maitred#125).
+// (§forgejo/decisions/transition-table, maitred#125).
 func TestHandler_IssueOpened_ForestSeedingHoldsOff(t *testing.T) {
 	var log bytes.Buffer
 	eng, api, q, store := newEngineWithLogger(t, slog.New(slog.NewJSONHandler(&log, nil)))
@@ -4233,7 +4233,7 @@ func TestHandler_IssueOpened_ForestSeedingHoldsOff(t *testing.T) {
 // TestHandler_IssueOpened_OtherAuthorImplements: an issue authored by
 // anyone else, with no blockers and no connected PR, is an implement
 // candidate as before; authorship is not read at all
-// (§forgejo/decisions/transition-table, s-git/maitred#135).
+// (§forgejo/decisions/transition-table, maitred#135).
 func TestHandler_IssueOpened_OtherAuthorImplements(t *testing.T) {
 	eng, api, q, _ := newTestEngine(t)
 	member := testIssue(7, "open")
@@ -4304,7 +4304,7 @@ func newOutcomesEngine(t *testing.T) (*Engine, *fakeAPI, *fakeQueue, *Store) {
 // the outcomes role dispatches decompose and records the watermark; a
 // comment authored by anyone other than the configured decomposer
 // identity dispatches decompose the same way
-// (§forgejo/decisions/transition-table, s-git/maitred#147).
+// (§forgejo/decisions/transition-table, maitred#147).
 func TestHandler_IdeationEventPath_DispatchesDecompose(t *testing.T) {
 	for _, typ := range []EventType{EventIssueOpened, EventIssueEdited, EventIssueLabelsChanged, EventIssueCommented} {
 		t.Run(string(typ), func(t *testing.T) {
@@ -4337,7 +4337,7 @@ func TestHandler_IdeationEventPath_DispatchesDecompose(t *testing.T) {
 // watermark, and the reason names the authorship — the author-scoped
 // guard that keeps the decomposer's own clarifying question from
 // re-triggering it (§forgejo/decisions/loop-prevention,
-// s-git/maitred#147).
+// maitred#147).
 func TestHandler_IdeationComment_HoldsOff(t *testing.T) {
 	var log bytes.Buffer
 	eng, api, q, store := newOutcomesEngine(t)
@@ -4436,7 +4436,7 @@ func syncSetFixtures(api *fakeAPI) {
 	pr := testPR(9, "open", true)
 	// The delivery names the member it auto-closes: the predicate
 	// resolves it from the pull-request side, not through a blocking
-	// edge (§forgejo/decisions/sync-set, s-git/maitred#171).
+	// edge (§forgejo/decisions/sync-set, maitred#171).
 	pr.Body = "The delivery for member 4.\n\nFixes #4"
 	prAsIssue := testIssue(9, "open")
 	prAsIssue.IsPull = true
@@ -4535,10 +4535,10 @@ func TestHandler_PRReviewed_SyncSetNotReadyStaysSilent(t *testing.T) {
 	}
 }
 
-// autoCloseSetFixtures wires the shape s-git/maitred#180 reports: the
+// autoCloseSetFixtures wires the shape maitred#180 reports: the
 // member delivers through the pull request whose body auto-closes it and
 // **no blocking edge** connects the member and its delivery — the edge
-// §decisions/sync-set retired on the member side (s-git/maitred#171).
+// §decisions/sync-set retired on the member side (maitred#171).
 // The pull request therefore blocks nothing, so the approval path finds
 // the landing set through the reference the body carries, exactly as the
 // predicate does, rather than through an edge no implementer records
@@ -4582,7 +4582,7 @@ func autoCloseSetFixtures(t *testing.T) (*Engine, *fakeAPI, *fakeQueue, *Store, 
 // nothing and the approval merged the delivery on its own. The approval
 // now holds merge-or-wait off and enqueues sync against the grouping
 // issue at the set's declared digest (§forgejo/decisions/sync-set,
-// §forgejo/webhook/re-fetch, s-git/maitred#180).
+// §forgejo/webhook/re-fetch, maitred#180).
 func TestHandler_PRReviewed_AutoCloseReferenceFindsTheSet(t *testing.T) {
 	eng, _, q, store, log := autoCloseSetFixtures(t)
 	h := NewHandler(eng, "s3cret", nil)
@@ -4792,14 +4792,14 @@ func TestConnectedIssuesUnionsTheTwoRelations(t *testing.T) {
 			wantGet: 1,
 			// Pin the resolved target, not the fixture: the read must be
 			// aimed at the repository the reference resolved to
-			// (§forgejo/webhook/re-fetch, s-git/maitred#185).
+			// (§forgejo/webhook/re-fetch, maitred#185).
 			wantCalls: []string{"GetIssue:outcomes/11", "IssueDependencies:outcomes/11"},
 		},
 		{
 			// The grammar matches repository names case-insensitively and
 			// so must the remit test: a mixed-case spelling of a repository
 			// inside the remit resolves like its canonical casing, not a
-			// silent out-of-remit skip (s-git/maitred#185 review 1304).
+			// silent out-of-remit skip (maitred#185 review 1304).
 			name:      "a cross-repository reference in a different casing",
 			body:      "Also lands O/Outcomes#11.\n\nCloses O/Outcomes#11",
 			repos:     syncOutcomesRepos(),
@@ -4819,7 +4819,7 @@ func TestConnectedIssuesUnionsTheTwoRelations(t *testing.T) {
 			// nothing and is read nowhere, so no merge decision follows from
 			// a repository the engine was never told to work in
 			// (§forgejo/webhook/repository-roles, §forgejo/decisions/merge-gate,
-			// s-git/maitred#298).
+			// maitred#298).
 			name:    "a blocking edge into a repository outside the remit reads nothing",
 			blocks:  []Issue{*edgeOutOfRemit},
 			body:    "No references here.",
@@ -4974,7 +4974,7 @@ func TestConnectedIssuesReferencedIssueReadFailure(t *testing.T) {
 		// The leg that follows the delivery's blocking edges pays the same
 		// test, so a repository whose scope cannot be established fails the
 		// re-fetch — a hold-off naming the failure, never a merge
-		// (§forgejo/webhook/repository-roles, s-git/maitred#298).
+		// (§forgejo/webhook/repository-roles, maitred#298).
 		eng, api, _, _ := newTestEngine(t)
 		edge := testIssue(11, "open")
 		edge.Repository = "o/outcomes"
@@ -5001,7 +5001,7 @@ func TestConnectedIssuesReferencedIssueReadFailure(t *testing.T) {
 // as an issue moved between repositories would, cannot put an unscreened
 // cross-repository read back on the path that decides whether a landing
 // set may merge (§forgejo/webhook/repository-roles,
-// §forgejo/webhook/re-fetch, s-git/maitred#298).
+// §forgejo/webhook/re-fetch, maitred#298).
 func TestConnectedIssuesReferenceAimsEveryReadAtTheAdmittedRepository(t *testing.T) {
 	eng, api, _, _ := newTestEngine(t)
 	api.repos = syncOutcomesRepos()
@@ -5072,7 +5072,7 @@ func TestConnectedIssuesHandedListingIsReadNotEdited(t *testing.T) {
 // naming the resolved repository and number — identifiers only, never
 // the body — so a hold-off or a merge whose relation was dropped is
 // visible in the log rather than only in the grammar
-// (§forgejo/webhook/re-fetch, s-git/maitred#185). Either relation is
+// (§forgejo/webhook/re-fetch, maitred#185). Either relation is
 // traced: the references the body names and the blocking-edge rows the
 // delivery states.
 func TestConnectedIssuesSkipsAreLogged(t *testing.T) {
@@ -5108,7 +5108,7 @@ func TestConnectedIssuesSkipsAreLogged(t *testing.T) {
 // collect: the first reference the loop can no longer pay for leaves a
 // debug line and the re-fetch errors — a hold-off naming the failure,
 // never a partial set presented as a complete one (§forgejo/webhook/re-fetch,
-// s-git/maitred#185 review 1365).
+// maitred#185 review 1365).
 func TestConnectedIssuesReferenceCap(t *testing.T) {
 	api := newFakeAPI()
 	q := &fakeQueue{}
@@ -5189,7 +5189,7 @@ func TestConnectedIssuesCapOverflowFailsTheReFetch(t *testing.T) {
 // resolves nothing new and drops the first genuinely-new reference as
 // "beyond the reference cap": the delivery reads as disconnected and
 // merge-or-wait lands it out of turn, the fail-open #180 exists to fix
-// (§forgejo/webhook/re-fetch, s-git/maitred#185 review 1338).
+// (§forgejo/webhook/re-fetch, maitred#185 review 1338).
 func TestConnectedIssuesCapChargesOnlyPaidReferences(t *testing.T) {
 	api := newFakeAPI()
 	q := &fakeQueue{}
@@ -5282,7 +5282,7 @@ func TestHandler_Reconcile_SyncIssueDispatchesTheSet(t *testing.T) {
 // so the set is judged on the issues beside the row and the sweep lands
 // it, and the log names the reference it dropped
 // (§forgejo/decisions/sync-set, §forgejo/webhook/re-fetch,
-// s-git/maitred#211, s-git/maitred#213).
+// maitred#211, maitred#213).
 func TestHandler_Reconcile_PullRequestRowIsNoSetMember(t *testing.T) {
 	eng, api, q, store := newTestEngine(t)
 	var log bytes.Buffer
@@ -5381,7 +5381,7 @@ func TestHandler_Reconcile_SyncMemberReadsItsFirstOpenPR(t *testing.T) {
 }
 
 // TestHandler_Reconcile_SyncSetFindsMemberPRsThroughAutoCloseReferences:
-// the shape the live sets stand in (s-git/maitred#171). Each member
+// the shape the live sets stand in (maitred#171). Each member
 // delivers through an open, mergeable, approved-at-head pull request
 // that auto-closes the member in its body — the pull-request-side
 // relation the forge honours when the delivery merges — and no
@@ -5651,7 +5651,7 @@ func TestHandler_Sync_NoPrompt_HoldsOffWithoutWatermark(t *testing.T) {
 }
 
 // directPRSetFixtures wires the shape a grouping issue's blockers can
-// still hold from before s-git/maitred#171: the pull request's row
+// still hold from before maitred#171: the pull request's row
 // standing among the grouping issue's blockers. A pull request is a
 // delivery, never a member, so the assembly drops the row and every
 // path below reads the set as the issues beside it
@@ -5691,7 +5691,7 @@ func directPRSetFixtures(t *testing.T) (*Engine, *fakeAPI, *fakeQueue, *Store, *
 // approval neither joins the PR to the set nor emits the set from that
 // row, and the merge holds off on the seat the body leaves empty. The
 // sweep stays the set's backstop
-// (§forgejo/decisions/sync-set, s-git/maitred#211, s-git/maitred#213).
+// (§forgejo/decisions/sync-set, maitred#211, maitred#213).
 func TestHandler_PRReviewed_DirectPRRowDispatchesNeitherSetNorMerge(t *testing.T) {
 	eng, _, q, store, log := directPRSetFixtures(t)
 	h := NewHandler(eng, "s3cret", nil)
@@ -5720,7 +5720,7 @@ func TestHandler_PRReviewed_DirectPRRowDispatchesNeitherSetNorMerge(t *testing.T
 // reaches the ordinary gate and finds the grouping issue's open member
 // holding it: nothing dispatches, and the reason names that work
 // (§forgejo/decisions/sync-set, §forgejo/decisions/merge-gate,
-// s-git/maitred#211).
+// maitred#211).
 func TestHandler_PRReviewed_DirectPRRowOfUnreadySetDispatchesNothing(t *testing.T) {
 	eng, api, q, store, log := directPRSetFixtures(t)
 	stray := testIssue(12, "open") // open, unlabelled: a member awaiting a human
@@ -5761,7 +5761,7 @@ func TestHandler_PRReviewed_DirectPRMemberOfRetiredSetMerges(t *testing.T) {
 	// opt-in's only seat is a delivered issue's label: the pull
 	// request's own labels wait on a human
 	// (§forgejo/decisions/sync-set, §forgejo/decisions/merge-gate,
-	// s-git/maitred#179, s-git/maitred#228).
+	// maitred#179, maitred#228).
 	optedInDelivery(api.pulls[9], api, 4)
 	h := NewHandler(eng, "s3cret", nil)
 
@@ -5807,7 +5807,7 @@ func forestMember(repo string, number int) Issue {
 // forestTracker is the root's tracker: a member by the root's membership
 // edge, and the one member the teardown order spares — so its edge keeps
 // standing after every deletable member is gone
-// (§forgejo/decisions/forest-teardown, s-git/maitred#173).
+// (§forgejo/decisions/forest-teardown, maitred#173).
 func forestTracker(repo string, number int) Issue {
 	return Issue{Number: number, State: "open", Repository: repo, Labels: []string{LabelOutcome}}
 }
@@ -5937,7 +5937,7 @@ func TestHandler_TeardownEmptyForestCostsNoAgentRun(t *testing.T) {
 // rule, and that spared member must not re-fire the order — the count
 // the engine reads excludes trackers, so a forest reduced to its tracker
 // costs no further agent runs on the sweep or the event path
-// (§forgejo/decisions/forest-teardown, s-git/maitred#173).
+// (§forgejo/decisions/forest-teardown, maitred#173).
 func TestHandler_TeardownSparedTrackerCostsNoAgentRun(t *testing.T) {
 	eng, api, q, store := newOutcomesEngine(t)
 	api.issues[7] = teardownRootIssue("o/out", 7)
@@ -5968,7 +5968,7 @@ func TestHandler_TeardownSparedTrackerCostsNoAgentRun(t *testing.T) {
 // TestHandler_TeardownStillDispatchesBesideTheTracker: the exclusion is
 // an exclusion, not a veto — a member the order would delete beside the
 // spared tracker is still a standing forest, and the sweep dispatches
-// (§forgejo/decisions/forest-teardown, s-git/maitred#173).
+// (§forgejo/decisions/forest-teardown, maitred#173).
 func TestHandler_TeardownStillDispatchesBesideTheTracker(t *testing.T) {
 	eng, api, q, _ := newOutcomesEngine(t)
 	api.issues[7] = teardownRootIssue("o/out", 7)
@@ -5994,7 +5994,7 @@ func TestHandler_TeardownStillDispatchesBesideTheTracker(t *testing.T) {
 // The one hop the curation path does not pay, the drawing after it does:
 // the redraw of the forest this root is needs the pairing read that names
 // its tracker, and that is the whole of its cost in reads of the root
-// (§forgejo/reconciliation/the-tracker-block, s-git/maitred#274).
+// (§forgejo/reconciliation/the-tracker-block, maitred#274).
 func TestHandler_RootPerformsNoForestHop(t *testing.T) {
 	eng, api, q, _ := newOutcomesEngine(t)
 	api.issues[7] = &Issue{
@@ -6098,7 +6098,7 @@ func vipMergeFixtures(t *testing.T) (*Engine, *fakeAPI, *fakeQueue, *Store) {
 	eng := NewEngine(api, store, testConfig(), q, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	api.pulls[9] = testPR(9, "open", true)
 	// The delivered issue carries the merge opt-in, the only seat
-	// (§forgejo/decisions/merge-gate, s-git/maitred#228).
+	// (§forgejo/decisions/merge-gate, maitred#228).
 	api.pulls[9].Body = "Delivers issue 7.\n\nFixes #7"
 	api.issues[7] = testIssue(7, "open")
 	api.reviews[9] = []Review{{Author: "bob", Event: ReviewApproved, CommitID: "sha-9"}}
@@ -6381,7 +6381,7 @@ func TestHandler_IssueEdited_DurableStampBoundsTheReFireAcrossARestart(t *testin
 // the clock caught up, restarts included. The bound spaces a re-fire and never
 // silences a row, so a stamp dated ahead of the clock is an expired one
 // (§forgejo/state/watermark, §forgejo/decisions/loop-prevention,
-// s-git/maitred#259).
+// maitred#259).
 func TestHandler_IssueEdited_FutureStampedInstantCountsAsSpent(t *testing.T) {
 	eng, api, q, store := newTestEngine(t)
 	api.issues[7] = &Issue{Number: 7, State: "open", Repository: "o/r", UpdatedAt: testUpdatedAt}
@@ -6417,7 +6417,7 @@ func TestHandler_IssueEdited_FutureStampedInstantCountsAsSpent(t *testing.T) {
 // restart would re-fire a pull-request row whose inputs have not moved: the
 // digest says dispatch and only the fire instant in the main slot holds it back
 // (§forgejo/state/watermark, §forgejo/decisions/loop-prevention,
-// s-git/maitred#260).
+// maitred#260).
 func TestHandler_PRFanOut_KeepsTheDurableStampForARestart(t *testing.T) {
 	lenses := []ReviewLens{
 		{Identity: "lens-a", Prompt: "/pr-review-a {{.PRURL}}", Timeout: 30 * time.Minute},
@@ -6550,7 +6550,7 @@ func TestDispatchCascade_LostBlockerReadHoldsTheLegBack(t *testing.T) {
 // digest. The cascade's issue leg carries keys rather than state, so the
 // digest it records must be the one the re-fetch's state shape yields, or
 // the same unblocking would read as unseen state on the next sweep
-// (§forgejo/webhook/re-fetch, §forgejo/decisions/inputs, s-git/maitred#259).
+// (§forgejo/webhook/re-fetch, §forgejo/decisions/inputs, maitred#259).
 // The blocker lives in another repository on purpose: the blocker fold
 // states it as o/other#3, so a leg that never read the rows folds a digest
 // this assertion cannot match. No pull request auto-closes the issue, so
@@ -6583,7 +6583,7 @@ func TestDispatchCascade_IssueLegRecordsTheRefetchedDigest(t *testing.T) {
 // path's decompose row consults the same gate the sweep assembled —
 // here, an edit at a fresh revision whose digest is unchanged dispatches
 // nothing, and the forest slot the sweep refreshed is what the gate read
-// (§forgejo/reconciliation/the-state-is-the-watermark, s-git/maitred#209).
+// (§forgejo/reconciliation/the-state-is-the-watermark, maitred#209).
 func TestHandleEvent_DecomposeDigestGate_ArmsOnTheEventPath(t *testing.T) {
 	eng, api, q, _ := quietForest(t)
 	eng.Reconcile()
@@ -6614,7 +6614,7 @@ func TestHandleEvent_DecomposeDigestGate_ArmsOnTheEventPath(t *testing.T) {
 // own: `reassess` alone, and not one read of the forest paid for
 // (§forgejo/decisions/transition-table, §forgejo/decisions/actionable-state-digest,
 // §forgejo/reconciliation/rows-that-re-fire-at-a-digest-they-cannot-move,
-// s-git/maitred#280).
+// maitred#280).
 func TestHandleEvent_TrackerCommentAsksTheGate(t *testing.T) {
 	eng, api, q, store := quietForest(t)
 	api.mu.Lock()
@@ -6651,7 +6651,7 @@ func TestHandleEvent_TrackerCommentAsksTheGate(t *testing.T) {
 	// this row — a thread's arrival rate is not what commissions runs.
 	// Nothing is lost but latency: the run the bound permits re-reads
 	// every comment the spaced ones folded
-	// (§forgejo/decisions/loop-prevention, s-git/maitred#280).
+	// (§forgejo/decisions/loop-prevention, maitred#280).
 	api.mu.Lock()
 	api.comments[2] = append(api.comments[2], Comment{Author: "alice", Body: "a second comment"})
 	api.mu.Unlock()
@@ -6673,7 +6673,7 @@ func TestHandleEvent_TrackerCommentAsksTheGate(t *testing.T) {
 
 	// The member's thread is the contrast: `reassess` alone, and the
 	// forest is read no further than the tracker's row already read it
-	// (s-git/maitred#280).
+	// (maitred#280).
 	readBefore := api.callCount("GetIssue:o/r/1")
 	eng.HandleEvent(Event{Type: EventIssueCommented, Repo: "o/r", Kind: KindIssue, Number: 5, Sender: "alice"})
 	tasks = q.all()
@@ -6692,7 +6692,7 @@ func TestHandleEvent_TrackerCommentAsksTheGate(t *testing.T) {
 // the sweep to notice them. The dispatch names the component of the forest's
 // actionable state that moved, and the log records no hold-off pointing at
 // the root's row (§forgejo/decisions/transition-table,
-// §forgejo/observability/the-decision-log, s-git/maitred#319).
+// §forgejo/observability/the-decision-log, maitred#319).
 func TestHandleEvent_TrackerCommentUnderAStandingRootAsksTheGate(t *testing.T) {
 	eng, api, q, store := quietForest(t)
 	var log bytes.Buffer
@@ -6736,7 +6736,7 @@ func TestHandleEvent_TrackerCommentUnderAStandingRootAsksTheGate(t *testing.T) {
 // tracker's comment row keeps is the forest's, not that carrier's, so a
 // comment on either carrier inside one reconcile interval arrives at a stamp
 // the other carrier's run already left — whichever carrier landed first did
-// the curing (§forgejo/decisions/loop-prevention, s-git/maitred#319).
+// the curing (§forgejo/decisions/loop-prevention, maitred#319).
 func TestHandleEvent_ForestBoundPacesBothCarriers(t *testing.T) {
 	for _, tc := range []struct {
 		name        string
@@ -6784,7 +6784,7 @@ func TestHandleEvent_ForestBoundPacesBothCarriers(t *testing.T) {
 // comment's run already bought, and the sweep stays what recovers once
 // it's spent (§forgejo/decisions/loop-prevention,
 // §forgejo/reconciliation/rows-that-re-fire-at-a-digest-they-cannot-move,
-// s-git/maitred#302, s-git/maitred#319).
+// maitred#302, maitred#319).
 func TestHandleEvent_VerdictReFireSharesTheForestBound(t *testing.T) {
 	eng, api, q, _ := quietForest(t)
 	var log bytes.Buffer
@@ -6831,7 +6831,7 @@ func TestHandleEvent_VerdictReFireSharesTheForestBound(t *testing.T) {
 // per reconcile interval, and a merge the forge never ran is retried on
 // the next sweep rather than waiting for a push that cannot come
 // (§forgejo/reconciliation/the-state-is-the-watermark,
-// §forgejo/decisions/loop-prevention, s-git/maitred#260).
+// §forgejo/decisions/loop-prevention, maitred#260).
 func TestReconcile_MergeRowAtAFrozenHeadRefiresAtTheNextSweep(t *testing.T) {
 	eng, api, q, store := newTestEngine(t)
 	eng.cfg.Reviews = []ReviewLens{{Identity: "bob", Prompt: "/pr-review {{.PRURL}}", Timeout: 30 * time.Minute}}
@@ -6893,7 +6893,7 @@ func TestReconcile_MergeRowAtAFrozenHeadRefiresAtTheNextSweep(t *testing.T) {
 // the durable instant in the lens's own slot that keeps the bound's
 // pace (§forgejo/decisions/review-lenses,
 // §forgejo/reconciliation/the-state-is-the-watermark,
-// §forgejo/state/watermark, s-git/maitred#260).
+// §forgejo/state/watermark, maitred#260).
 func TestReconcile_FanOutRefiresOnlyTheLensThatNeverReported(t *testing.T) {
 	eng, api, q, store := newTestEngine(t)
 	eng.cfg.Reviews = []ReviewLens{
@@ -6984,7 +6984,7 @@ func TestReconcile_FanOutRefiresOnlyTheLensThatNeverReported(t *testing.T) {
 // lens the state still owes is dispatched and only the other is named as
 // spaced. Spacing the whole fan-out whenever any one lens is spaced would
 // leave every other test green while holding an owed lens silent for an
-// interval, which is the failure mode s-git/maitred#260 exists to rule
+// interval, which is the failure mode maitred#260 exists to rule
 // out (§forgejo/decisions/review-lenses,
 // §forgejo/reconciliation/the-state-is-the-watermark).
 func TestReconcile_FanOutMixedSpacingKeepsTheOwedLens(t *testing.T) {
@@ -7045,7 +7045,7 @@ func TestReconcile_FanOutMixedSpacingKeepsTheOwedLens(t *testing.T) {
 // unread input is never the input being satisfied, the row that needed
 // it stamps no watermark, and the reconciliation sweep asks again
 // (§forgejo/webhook/the-pipeline, §forgejo/webhook/re-fetch,
-// §forgejo/decisions/inputs, s-git/maitred#261).
+// §forgejo/decisions/inputs, maitred#261).
 func TestHandler_FailedReadHoldsOffNamingTheInput(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
@@ -7140,7 +7140,7 @@ func decisionReason(eng *Engine, k Key) string {
 // same newly ready member — and the overlap is absorbed by the watermark and the
 // dispatch's dedup key, which is why nothing about the queue's configuration
 // gained a bound (§forgejo/decisions/unblock-cascade,
-// §forgejo/webhook/the-pipeline, s-git/maitred#256).
+// §forgejo/webhook/the-pipeline, maitred#256).
 func TestHandler_BurstOfClosesDispatchesOncePerReadyObject(t *testing.T) {
 	eng, api, q, _ := newTestEngine(t)
 	h := NewHandler(eng, "s3cret", nil)
@@ -7197,7 +7197,7 @@ func TestHandler_BurstOfClosesDispatchesOncePerReadyObject(t *testing.T) {
 // asks again — the ceiling the map states is what a burst is affordable
 // under, because one delivery's reach is priced rather than unbounded
 // (§forgejo/decisions/unblock-cascade, §forgejo/decisions/invalidation-map,
-// s-git/maitred#246, s-git/maitred#256).
+// maitred#246, maitred#256).
 func TestHandler_ClosePastTheGraphBudgetFailsTheRead(t *testing.T) {
 	eng, api, q, _ := newTestEngine(t)
 	h := NewHandler(eng, "s3cret", nil)
@@ -7237,7 +7237,7 @@ func TestHandler_ClosePastTheGraphBudgetFailsTheRead(t *testing.T) {
 // left to what the walk happens to find
 // (§forgejo/decisions/the-decision-function,
 // §forgejo/decisions/unblock-cascade, §forgejo/webhook/re-fetch,
-// s-git/maitred#256).
+// maitred#256).
 func TestHandler_IssueClosed_ReFetchDisprovesItReachesNothing(t *testing.T) {
 	eng, api, q, _ := newTestEngine(t)
 	h := NewHandler(eng, "s3cret", nil)

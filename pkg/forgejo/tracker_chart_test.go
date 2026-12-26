@@ -207,7 +207,7 @@ func TestTrackerBlock_WritesIntoFencePair(t *testing.T) {
 // of a fresh picture can say from the stamp alone, without logs or a diff,
 // that it was the engine's write path that drew it; the plain `Last
 // revisited:` line is left to other authors and appears nowhere in the
-// region the engine writes (s-git/maitred#251,
+// region the engine writes (maitred#251,
 // §forgejo/reconciliation/the-tracker-block).
 func TestTrackerBlock_StampIsStampedAsTheEngines(t *testing.T) {
 	eng, api, _ := chartForestEngine(t, chartFenced())
@@ -1103,10 +1103,10 @@ func lastLines(s string, n int) string {
 	return strings.Join(lines, "\n")
 }
 
-// The wrap-up path (s-git/maitred#232): a forest whose tracker is finished
+// The wrap-up path (maitred#232): a forest whose tracker is finished
 // leaves behind the picture of its completion — the event's redraw draws it,
 // the same render function, the same graph, landed as part of handling the
-// event (s-git/maitred#274). The tests below drive the same fixtures the tick's
+// event (maitred#274). The tests below drive the same fixtures the tick's
 // own write uses, and a test pins that the two paths share one renderer.
 
 // wrapUpWire closes the members chartWire left open and hangs the tracker's
@@ -1133,14 +1133,14 @@ func wrapUpWire(api *fakeAPI) {
 	// edge, which is what makes it a member of this forest, and the tracker
 	// whose work it delivers (§forgejo/decisions/commissioning). The close that
 	// wakes the cascade is read through these rows by the redraw
-	// (§forgejo/webhook/the-pipeline, s-git/maitred#274).
+	// (§forgejo/webhook/the-pipeline, maitred#274).
 	api.deps[3] = []Issue{gate, *api.issues[2]}
 }
 
 // wrapUpQueuedAt is where the wrap-up dispatch for ref — a `repo#number`
 // reference — stands in the fake's ordered log, or -1 when none queued: the
 // queue records into that log, so whether a write came before a dispatch is
-// one index in it (s-git/maitred#232).
+// one index in it (maitred#232).
 func wrapUpQueuedAt(api *fakeAPI, ref string) int {
 	return callIndex(api, " ("+ref+") (Wrap-up)")
 }
@@ -1181,7 +1181,7 @@ func wantEveryMemberClosed(t *testing.T, region string) {
 // TestWrapUpDrawsTheFinishedForestOnTheSweep: the sweep's wrap-up row queues
 // its task behind exactly one current-state write, and the drawing it follows
 // shows every member closed (§forgejo/reconciliation/the-tracker-block,
-// §forgejo/reconciliation/the-state-is-the-watermark, s-git/maitred#232).
+// §forgejo/reconciliation/the-state-is-the-watermark, maitred#232).
 func TestWrapUpDrawsTheFinishedForestOnTheSweep(t *testing.T) {
 	eng, api, q, _ := chartForestQueue(t, chartFenced())
 	wrapUpWire(api)
@@ -1193,7 +1193,7 @@ func TestWrapUpDrawsTheFinishedForestOnTheSweep(t *testing.T) {
 	}
 	// The drawing is the tick's last step, not the dispatch's errand: the
 	// write follows the task it describes rather than preceding it
-	// (§forgejo/reconciliation/the-sweep, s-git/maitred#274).
+	// (§forgejo/reconciliation/the-sweep, maitred#274).
 	wrote, queued := callIndex(api, "UpdateIssueBody:out/2"), wrapUpQueuedAt(api, "o/out#2")
 	if queued < 0 {
 		t.Fatal("the queue recorded no wrap-up dispatch")
@@ -1208,7 +1208,7 @@ func TestWrapUpDrawsTheFinishedForestOnTheSweep(t *testing.T) {
 // moment the last member closes, ahead of any sweep — so this is the path a
 // stale chart survived on, and the one the redraw takes over: the close that
 // woke the wrap-up draws the finished forest itself, in the block and in the
-// payload (§forgejo/decisions/unblock-cascade, s-git/maitred#232, s-git/maitred#274).
+// payload (§forgejo/decisions/unblock-cascade, maitred#232, maitred#274).
 func TestWrapUpDrawsTheFinishedForestOnTheCascade(t *testing.T) {
 	eng, api, q, _ := chartForestQueue(t, chartFenced())
 	wrapUpWire(api)
@@ -1222,7 +1222,7 @@ func TestWrapUpDrawsTheFinishedForestOnTheCascade(t *testing.T) {
 		t.Fatalf("the cascade wrote %d issues, want the one write the event's redraw makes", got)
 	}
 	// The drawing is the pipeline's tail: the dispatch it follows is the one
-	// the same event woke (§forgejo/webhook/the-pipeline, s-git/maitred#274).
+	// the same event woke (§forgejo/webhook/the-pipeline, maitred#274).
 	wrote, queued := callIndex(api, "UpdateIssueBody:out/2"), wrapUpQueuedAt(api, "o/out#2")
 	if queued < 0 {
 		t.Fatal("the queue recorded no wrap-up dispatch")
@@ -1236,7 +1236,7 @@ func TestWrapUpDrawsTheFinishedForestOnTheCascade(t *testing.T) {
 // TestWrapUpDispatchSharesTheSweepRenderer: the picture between the fences is
 // the sweep's own render function, byte for byte — the wrap-up path composes
 // no drawing of its own, and the tick's write finds the body it landed
-// current (§forgejo/renderer/the-contract, s-git/maitred#232).
+// current (§forgejo/renderer/the-contract, maitred#232).
 func TestWrapUpDispatchSharesTheSweepRenderer(t *testing.T) {
 	eng, api, q, _ := chartForestQueue(t, chartFenced())
 	wrapUpWire(api)
@@ -1274,7 +1274,7 @@ func TestWrapUpDispatchSharesTheSweepRenderer(t *testing.T) {
 
 // TestWrapUpDrawFailureStillDispatches: the chart is UX; a forge that refuses
 // the write is logged naming the tracker, and the wrap-up dispatches anyway
-// (s-git/maitred#232).
+// (maitred#232).
 func TestWrapUpDrawFailureStillDispatches(t *testing.T) {
 	eng, api, q, log := chartForestQueue(t, chartFenced())
 	wrapUpWire(api)
@@ -1293,7 +1293,7 @@ func TestWrapUpDrawFailureStillDispatches(t *testing.T) {
 // pairs belongs to no guessable region, so the dispatch leaves it exactly as
 // found and the refusal surfaces through the log — as it does on the sweep's
 // own write — while the wrap-up still queues (§forgejo/reconciliation/the-tracker-block,
-// s-git/maitred#232).
+// maitred#232).
 func TestWrapUpAmbiguousFencesLeftUntouched(t *testing.T) {
 	body := chartFenced() + "\n" + fenceBegin + "\n\nanother forest\n\n" + fenceEnd + "\n"
 	eng, api, q, log := chartForestQueue(t, body)
@@ -1313,7 +1313,7 @@ func TestWrapUpAmbiguousFencesLeftUntouched(t *testing.T) {
 // TestWrapUpDrawWritesTheTrackerAlone: the draw addresses the forest's
 // tracker and nothing else — the grouping issue's body drives a landing
 // decision through its digest and stays byte-for-byte as found
-// (§forgejo/decisions/sync-set, s-git/maitred#232).
+// (§forgejo/decisions/sync-set, maitred#232).
 func TestWrapUpDrawWritesTheTrackerAlone(t *testing.T) {
 	eng, api, q, _ := chartForestQueue(t, chartFenced())
 	wrapUpWire(api)
@@ -1342,7 +1342,7 @@ func TestWrapUpDrawWritesTheTrackerAlone(t *testing.T) {
 // TestWrapUpDrawMovesOnlyTheStampOnACurrentBlock: a tracker whose block the
 // tick already drew current gains, from the dispatch's draw, a moved
 // `Last revisited by maître d' engine:` stamp and nothing else
-// (§forgejo/reconciliation/the-tracker-block, s-git/maitred#232).
+// (§forgejo/reconciliation/the-tracker-block, maitred#232).
 func TestWrapUpDrawMovesOnlyTheStampOnACurrentBlock(t *testing.T) {
 	eng, api, q, _ := chartForestQueue(t, chartFenced())
 	wrapUpWire(api)
@@ -1369,7 +1369,7 @@ func TestWrapUpDrawMovesOnlyTheStampOnACurrentBlock(t *testing.T) {
 
 // The redraw: an admissible event that lands on an object of a forest draws that
 // forest as part of handling the event, in both sinks, instead of leaving the
-// picture to the next tick's step 5 (s-git/maitred#274,
+// picture to the next tick's step 5 (maitred#274,
 // §forgejo/reconciliation/the-tracker-block, §forgejo/webhook/the-pipeline).
 // Membership is the relation every other reader of the graph applies, so the
 // tests below hang membership edges on the fixtures rather than restating a rule.
@@ -1412,7 +1412,7 @@ func fencedChart(t *testing.T, region string) string {
 // TestRedrawOnAnEventLandsBothSinks: an event on a member draws its forest
 // within the event, and the one drawing lands in the tracker's block and the
 // outcomes payload together — the same bytes, the same stamp, neither sink a
-// tick behind the other (s-git/maitred#274, §forgejo/reconciliation/the-tracker-block).
+// tick behind the other (maitred#274, §forgejo/reconciliation/the-tracker-block).
 func TestRedrawOnAnEventLandsBothSinks(t *testing.T) {
 	eng, api, _, _ := chartForestQueue(t, chartFenced())
 	redrawWire(api)
@@ -1440,7 +1440,7 @@ func TestRedrawOnAnEventLandsBothSinks(t *testing.T) {
 
 // TestRedrawOnTheRootsOwnEvent: the root is the forest, so an event on it needs
 // no membership edge to read and draws the forest all the same
-// (§forgejo/decisions/commissioning, s-git/maitred#274).
+// (§forgejo/decisions/commissioning, maitred#274).
 func TestRedrawOnTheRootsOwnEvent(t *testing.T) {
 	eng, api, _, _ := chartForestQueue(t, chartFenced())
 	redrawSeed(t, eng)
@@ -1500,7 +1500,7 @@ func TestRedrawDrawsEveryForestTheObjectBelongsTo(t *testing.T) {
 // cascade's wrap-up and redraws the finished forest in the same event, so the
 // picture the forest leaves behind is the completion the task describes and the
 // outcomes view answers it without waiting for a tick (§forgejo/decisions/unblock-cascade,
-// s-git/maitred#232, s-git/maitred#274).
+// maitred#232, maitred#274).
 func TestRedrawClosesTheForestItWasDispatchedFrom(t *testing.T) {
 	eng, api, q, _ := chartForestQueue(t, chartFenced())
 	wrapUpWire(api)
@@ -1524,7 +1524,7 @@ func TestRedrawClosesTheForestItWasDispatchedFrom(t *testing.T) {
 // cascade dispatches is the sign that forest's picture moved, so the drawing
 // step reaches it too, in the same event and after the dispatch it follows
 // (§forgejo/decisions/unblock-cascade, §forgejo/webhook/the-pipeline,
-// s-git/maitred#232, s-git/maitred#274).
+// maitred#232, maitred#274).
 func TestRedrawDrawsTheForestTheCascadeReaches(t *testing.T) {
 	eng, api, q, log := chartForestQueue(t, chartFenced())
 	wrapUpWire(api)
@@ -1574,7 +1574,7 @@ func TestRedrawDrawsTheForestTheCascadeReaches(t *testing.T) {
 // drawing step belongs to that path too, judged by the roles of the
 // repositories the forest actually stands in
 // (§forgejo/webhook/repository-roles, §forgejo/decisions/unblock-cascade,
-// s-git/maitred#232).
+// maitred#232).
 func TestRedrawDrawsTheForestAnOutOfRemitCloseWakes(t *testing.T) {
 	eng, api, q, _ := chartForestQueue(t, chartFenced())
 	root, tracker := secondForestWire(api)
@@ -1601,7 +1601,7 @@ func TestRedrawDrawsTheForestAnOutOfRemitCloseWakes(t *testing.T) {
 // that repository admits nothing to the drawing — a forest standing wholly
 // inside it is no forest this path may write to, and its tracker's body stays
 // as its own forge left it (§forgejo/webhook/repository-roles,
-// §forgejo/decisions/unblock-cascade, s-git/maitred#232).
+// §forgejo/decisions/unblock-cascade, maitred#232).
 func TestRedrawDrawsNothingForAForestWhollyInTheInertRepository(t *testing.T) {
 	eng, api, q, log := chartForestQueue(t, chartFenced())
 	root := chartRoot()
@@ -1648,7 +1648,7 @@ func TestRedrawDrawsNothingForAForestWhollyInTheInertRepository(t *testing.T) {
 // unread, the next emission may not be dropped with it, and a tracker in a
 // role-less repository is refused before its rows are asked for at all
 // (§forgejo/webhook/repository-roles, §forgejo/observability/the-decision-log,
-// s-git/maitred#232).
+// maitred#232).
 func TestRedrawNamesTheCascadeReadItCouldNotMake(t *testing.T) {
 	eng, api, log := chartForestEngine(t, chartFenced())
 	secondForestWire(api) // root 8 gates tracker 9, both in the outcomes repository
@@ -1902,7 +1902,7 @@ func TestRedrawLeavesTheStandingPictureOnAFailedDraw(t *testing.T) {
 // TestRedrawRecordsTheChartTheWriteRefused: an ambiguous fence pair is a
 // refusal to write, not a refusal to draw, so the block stands as its deployment
 // left it while the payload carries the drawing — as it does on the tick's own
-// write (§forgejo/observability/the-outcomes-view, s-git/maitred#232).
+// write (§forgejo/observability/the-outcomes-view, maitred#232).
 func TestRedrawRecordsTheChartTheWriteRefused(t *testing.T) {
 	body := chartFenced() + "\n" + fenceBegin + "\n\nanother forest\n\n" + fenceEnd + "\n"
 	eng, api, _, _ := chartForestQueue(t, body)
@@ -1923,7 +1923,7 @@ func TestRedrawRecordsTheChartTheWriteRefused(t *testing.T) {
 // rather than asking what the event kind could have changed, and an event that
 // moved no row composes the bytes already there — so what it does not write is
 // the answer to "did this change the picture?", whatever minute the clock is in
-// (§forgejo/reconciliation/the-tracker-block, s-git/maitred#274).
+// (§forgejo/reconciliation/the-tracker-block, maitred#274).
 func TestRedrawOverAnUnchangedForestWritesNothing(t *testing.T) {
 	eng, api, _, _ := chartForestQueue(t, chartFenced())
 	redrawWire(api)

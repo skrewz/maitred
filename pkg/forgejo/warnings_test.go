@@ -527,7 +527,7 @@ func TestForestWarnings_ConnectedEdgeBlockerHoldsOffDoesNotWarn(t *testing.T) {
 // membership and no wait — the delivery's own stale wait stands, which is
 // what the ordinary tests say when nothing holds the merge back
 // (§forgejo/decisions/sync-set, §forgejo/observability/the-warnings-a-forest-carries,
-// s-git/maitred#211).
+// maitred#211).
 func TestForestWarnings_DirectSetRowHoldsNothingBack(t *testing.T) {
 	eng, api, _, _ := newTestEngine(t)
 	member := warningsMember(43, LabelAgenticAutoMerge)
@@ -1019,7 +1019,7 @@ func TestForestWarnings_WarningsArePerReference(t *testing.T) {
 }
 
 // TestForestWarnings_DeletedDeliveryIsHeldBack reproduces the failure
-// s-git/maitred#268 quotes: `warnings of forest ...: forgejo: HTTP 404`
+// maitred#268 quotes: `warnings of forest ...: forgejo: HTTP 404`
 // is wrapped only by the warning walk, so it names a read inside the
 // walk, not a root's blocks read — here, one of the delivery's own reads.
 // Each row erases the delivery at one of the two reads whose URL *is* it:
@@ -1030,7 +1030,7 @@ func TestForestWarnings_WarningsArePerReference(t *testing.T) {
 // hold is logged where the operator sees it, and the enumeration survives
 // — every tick dying with the whole view dark is the failure this
 // reproduces (§forgejo/observability/the-warnings-a-forest-carries,
-// §forgejo/webhook/re-fetch, s-git/maitred#268). Deleting either branch
+// §forgejo/webhook/re-fetch, maitred#268). Deleting either branch
 // must not leave its row green.
 func TestForestWarnings_DeletedDeliveryIsHeldBack(t *testing.T) {
 	notFound := &APIError{StatusCode: 404, Message: "The target couldn't be found."}
@@ -1087,7 +1087,7 @@ func TestForestWarnings_DeletedDeliveryIsHeldBack(t *testing.T) {
 // warning is held back and the enumeration survives, while a failure
 // that is not the forge's definitive answer still fails the walk whole
 // (§forgejo/observability/the-warnings-a-forest-carries,
-// §forgejo/webhook/re-fetch, s-git/maitred#268).
+// §forgejo/webhook/re-fetch, maitred#268).
 func TestForestWarnings_DeletedMemberIsHeldBack(t *testing.T) {
 	var log bytes.Buffer
 	eng, api, _, _ := newEngineWithLogger(t, slog.New(slog.NewJSONHandler(&log, nil)))
@@ -1120,7 +1120,7 @@ func TestForestWarnings_DeletedMemberIsHeldBack(t *testing.T) {
 // request delivering that member is a different object, read elsewhere,
 // and its stall is still a person's wait the view must publish
 // (§forgejo/observability/the-warnings-a-forest-carries,
-// s-git/maitred#268).
+// maitred#268).
 func TestForestWarnings_DeletedMemberStillChecksItsDelivery(t *testing.T) {
 	eng, api, _, _ := newTestEngine(t)
 	member := warningsMember(16, LabelHumanTask, LabelAgenticAutoMerge)
@@ -1154,7 +1154,7 @@ func TestForestWarnings_DeletedMemberStillChecksItsDelivery(t *testing.T) {
 // hold a real stall back while `warnings_walked: true` published the
 // forest as checked and clear, which is the state the fail-closed rule
 // refuses (§forgejo/observability/the-warnings-a-forest-carries,
-// s-git/maitred#268).
+// maitred#268).
 func TestForestWarnings_FailedNotFoundReadFailsTheEnumeration(t *testing.T) {
 	notFound := &APIError{StatusCode: 404, Message: "The target couldn't be found."}
 	for _, tc := range []struct {
