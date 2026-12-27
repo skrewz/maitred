@@ -31,9 +31,11 @@ This repository is mirrored to GitHub, so **everything committed becomes
 public**. Keep internal Forgejo and infrastructure details out of commit
 messages, PR titles/bodies, and — secondarily — code, config and docs:
 
-- **No internal hosts.** Never reference `forgejo.skrewz.net` (or any other
-  internal host) in commit messages, PR titles/bodies, or code/docs. Link
-  issues and PRs by number only (e.g. `Fixes #22`), not by full URL.
+- **No internal hosts.** Never reference an internal host in commit
+  messages, PR titles/bodies, or code/docs: the host this repository is
+  served from is whatever your checkout's remote declares, and is not
+  written here. Link issues and PRs by number only (e.g. `Fixes #22`), not
+  by full URL.
 - **No forge organisation names.** The forge's organisation name is
   confidential site-specific data: never write it in a commit message, a PR
   body or a committed file, in prose or in a citation. Cite issues and PRs
@@ -45,8 +47,9 @@ messages, PR titles/bodies, and — secondarily — code, config and docs:
   permanent history, so treat commit messages the way the merge-trailer
   limitation below is treated — a channel only the pre-mirror rewrite (#57)
   closes.
-- **No internal identities.** Do not put internal identities (`@skrewz.net`
-  email addresses, personal names) in commit metadata or messages.
+- **No internal identities.** Do not put internal identities (addresses at
+  the zone's mail domain, which is the forge host's parent domain, or
+  personal names) in commit metadata or messages.
 - **No personal asides.** Keep commit and PR bodies free of personal asides.
 - **Neutral naming.** Prefer neutral, generic names in code, config and
   examples over internal project or persona names. Where a specific
