@@ -723,14 +723,13 @@ func (e *Engine) forestGate(ev Event, issue *Issue, blockers []Issue) (*ForestDi
 // s-git/maitred#332): the issue is one the `implement` row reaches at
 // all — workItemHoldOff, the legs that row tests before it asks
 // anything of the graph — and an `ideation` root stands among its
-// blockers: an
-// issue no forest claims
-// pays no read at all, the way an issue no verdict speaks of pays none
-// — and that root stands under no teardown order, whose rows own the
-// forest being retired. The root's blocks are
-// then read once for the open tracker a verdict can stand on: a root
-// blocking no open outcome issue has no verdict that can stand, and its
-// members are dispatched exactly as today because the gate reads none.
+// blockers, one no teardown order stands over. An issue no forest
+// claims pays no read at all, the way an issue no verdict speaks of
+// pays none. The root's blocks are then read once for the open tracker
+// a verdict can stand on: a root blocking no open outcome issue has no
+// verdict that can stand, and its members are dispatched exactly as
+// today because the gate reads none.
+//
 // The read the gate pays is that one blocks listing and the forest
 // slot's load — never the whole fold, whose per-row reads the carriers'
 // rows already buy where they ask it. The verdict it reports is the
@@ -859,13 +858,13 @@ func (e *Engine) forestApprovalGate(ev Event, issue *Issue, blockers []Issue) (*
 // current — re-writing it would be a no-op with a disk touch), or when
 // the dispatch never landed — a failure returns before reaching here
 // and an inadmissible action never dispatches, leaving the stale slot so
-// the next sweep retries the run the queue never got — or when the slot
-// will not answer the refresh's own read under the lock: a digest gate
-// that swallowed a failed load hands here a gate carrying silence where
-// the record is, and rewriting the slot from that silence would erase
-// the coverage durably. The unreadable slot is left as the fault made
-// it, and the next sweep retries the run that landed, the way a failed
-// dispatch already leaves the stale slot (§forgejo/state/lossiness,
+// the next sweep retries the run the queue never got — or, for a refresh
+// that carries, when the slot will not answer that refresh's own read
+// under the lock: a digest gate that swallowed a failed load hands here
+// a gate carrying silence where the record is, and rewriting the slot
+// from that silence would erase the coverage durably. A refresh that
+// stamps has nothing to carry and writes anyway, which is what repairs a
+// slot the fault made unreadable (§forgejo/state/forest-digest,
 // s-git/maitred#332).
 //
 // A `forest-review` whose dispatch lands under an approval standing is
@@ -900,23 +899,22 @@ func (e *Engine) refreshForestDigest(st State, action Action) {
 	// lock, so a refresh reached from another key — a decompose run's
 	// under the root, a review's stamp under the tracker — cannot
 	// interleave and drop one of the two. The lock is also taken before
-	// the slot is read: the record a carrying refresh writes is the one
-	// the slot itself holds, and a slot that will not answer is a reason
-	// not to write at all — the digest gate's swallowed load must not
-	// become a durable fact here, because writing back what a failed read
-	// left unread would erase the coverage the slot promises to carry
-	// forward, and the stale slot costs the run only the next sweep's
-	// retry (§forgejo/state/concurrency, §forgejo/state/forest-digest,
+	// the slot is read only by a refresh that carries, for which an
+	// unreadable slot is a reason not to write; a stamping refresh needs
+	// nothing from the slot, and its landing repairs one the fault made
+	// unreadable (§forgejo/state/concurrency, §forgejo/state/forest-digest,
 	// §forgejo/state/lossiness, s-git/maitred#332).
 	e.store.WithKeyLock(key, func() {
-		stored, err := e.store.loadLocked(key)
-		if err != nil {
-			e.log.Warn("refresh forest digest leaves the slot alone (an unreadable slot is not rewritten from a failed read; the next sweep retries the run that landed)",
-				"forest", key.String(), "error", err)
-			return
-		}
-		if !stamp && stored != nil {
-			w.ApprovedMembers = stored.ApprovedMembers
+		if !stamp {
+			stored, err := e.store.loadLocked(key)
+			if err != nil {
+				e.log.Warn("refresh forest digest leaves the slot alone (an unreadable slot is not rewritten from a failed read; it stands until a forest-review lands under an approval and repairs it)",
+					"forest", key.String(), "error", err)
+				return
+			}
+			if stored != nil {
+				w.ApprovedMembers = stored.ApprovedMembers
+			}
 		}
 		if err := e.store.saveLocked(key, w); err != nil {
 			e.log.Error("save forest digest", "forest", key.String(), "error", err)

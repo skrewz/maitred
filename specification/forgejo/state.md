@@ -199,12 +199,14 @@ all states no such fact: reading it is a re-fetch failure, held off and
 asked again by the next sweep, never the "never approved" reading that
 would release the member that record holds back
 (§forgejo/webhook/the-pipeline, s-git/maitred#332). The same fault on
-the refresh's side is a reason not to write, not a fact to write: the
-digest gate reads a slot that will not parse as an unobserved forest,
-and the landed run's refresh leaves such a slot alone rather than
-rewriting it from what a failed read left unread — the unreadable slot
-costs that run the next sweep's retry, never the coverage it carries
-beside the digest (§forgejo/webhook/the-pipeline, s-git/maitred#332).
+the refresh's side is met by the refresh's own read under the key's
+lock: a refresh that only carries the record forward leaves an
+unreadable slot alone rather than rewriting it from what a failed read
+left unread, so the fault costs that run the next sweep's retry and not
+the coverage beside the digest; a refresh that stamps writes anyway,
+because the members it stamps come from the fold the read made and not
+from the slot — that landing is what repairs a slot the fault made
+unreadable (§forgejo/webhook/the-pipeline, s-git/maitred#332).
 
 ## Lossiness
 
