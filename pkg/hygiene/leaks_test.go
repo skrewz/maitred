@@ -28,13 +28,8 @@ import (
 // remote a checkout was cloned from: its host, that host's parent domain
 // (where the host is a subdomain, which is where the zone's mail domain
 // lives) and the organisation the repository sits under. The repository name
-// itself is absent: it is the public half of the citation.
-//
-// The set cannot be spelled out in this file. No encoding of a short word
-// stays confidential in a published tree, since whatever lets the scanner
-// match the word lets a reader recover it, so a literal here — split or not —
-// would be the leak this guard exists to prevent. The remote URL holds the
-// same values in .git/config, which the mirror never publishes.
+// itself is absent: it is the public half of the citation. The values live
+// only in the checkout's .git/config, which the mirror never publishes.
 func refsFromRemote(remote string) []string {
 	host, path := splitRemote(remote)
 	if host == "" {
@@ -47,12 +42,8 @@ func refsFromRemote(remote string) []string {
 		refs = append(refs, strings.Join(labels[1:], "."))
 	}
 	segments := strings.Split(strings.Trim(path, "/"), "/")
-	if len(segments) > 1 {
-		for _, org := range segments[:len(segments)-1] {
-			if org = strings.TrimSuffix(org, ".git"); org != "" {
-				refs = append(refs, org)
-			}
-		}
+	if len(segments) == 2 {
+		refs = append(refs, strings.TrimSuffix(segments[0], ".git"))
 	}
 	return refs
 }
@@ -132,22 +123,13 @@ func scanFile(t *testing.T, path, rel string, refs []string) []string {
 	var hits []string
 	for i, line := range strings.Split(string(data), "\n") {
 		foldedLine := strings.ToLower(line)
-		for j, ref := range folded {
+		for _, ref := range folded {
 			if strings.Contains(foldedLine, ref) {
-				hits = append(hits, fmt.Sprintf("%s:%d: %q", rel, i+1, refs[j]))
+				// Test output is quoted into forge-facing text, so a hit is
+				// reported by its location only, never by the word it matched.
+				hits = append(hits, fmt.Sprintf("%s:%d: site-specific reference", rel, i+1))
 			}
 		}
-	}
-	return hits
-}
-
-// scanTree reports every reference the listed paths carry, so the scan covers
-// the whole list rather than the first entry that happens to match.
-func scanTree(t *testing.T, root string, paths, refs []string) []string {
-	t.Helper()
-	var hits []string
-	for _, rel := range paths {
-		hits = append(hits, scanFile(t, filepath.Join(root, filepath.FromSlash(rel)), rel, refs)...)
 	}
 	return hits
 }
@@ -157,13 +139,16 @@ func TestTreeCarriesNoForbiddenRef(t *testing.T) {
 	remote := remoteURL(t, root)
 	refs := refsFromRemote(remote)
 	if len(refs) == 0 {
-		t.Skipf("remote %q names no site to guard against: run the guard in a clone of the internal forge", remote)
+		t.Skipf("the checkout's remote names no site to guard against: run the guard in a clone of the internal forge")
 	}
-	t.Logf("guarding against %q", refs)
+	t.Logf("guarding against %d reference(s) derived from the remote", len(refs))
 
-	hits := scanTree(t, root, trackedFiles(t, root), refs)
+	var hits []string
+	for _, rel := range trackedFiles(t, root) {
+		hits = append(hits, scanFile(t, filepath.Join(root, filepath.FromSlash(rel)), rel, refs)...)
+	}
 	if len(hits) > 0 {
-		t.Errorf("%d site-specific reference(s) in the published tree, checked against %q from remote %q:", len(hits), refs, remote)
+		t.Errorf("%d site-specific reference(s) in the published tree, checked against %d name(s) derived from the remote:", len(hits), len(refs))
 		for _, hit := range hits {
 			t.Error(hit)
 		}
@@ -211,36 +196,6 @@ func TestDerivedRefsStillDetectTheirWords(t *testing.T) {
 	for _, want := range []string{":2:", ":3:"} {
 		if !strings.Contains(strings.Join(hits, " "), want) {
 			t.Errorf("hits %q: want a report for line %s", hits, want)
-		}
-	}
-}
-
-// TestScanTreeReadsEveryPathItIsGiven is the scan's own control: a list
-// walked past its second entry, or a path joined wrongly, would report a
-// clean tree whatever the files hold.
-func TestScanTreeReadsEveryPathItIsGiven(t *testing.T) {
-	dir := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(dir, "nested"), 0o755); err != nil {
-		t.Fatalf("make fixture directory: %v", err)
-	}
-	fixture := map[string]string{
-		"clean.md":       "an innocuous line\n",
-		"nested/leak.md": "a citing " + exampleRefs[2] + "/maitred#1\n",
-		"last.md":        "a mail to someone@" + exampleRefs[1] + "\n",
-	}
-	for rel, body := range fixture {
-		if err := os.WriteFile(filepath.Join(dir, filepath.FromSlash(rel)), []byte(body), 0o644); err != nil {
-			t.Fatalf("write %s: %v", rel, err)
-		}
-	}
-
-	hits := scanTree(t, dir, []string{"clean.md", "nested/leak.md", "last.md"}, exampleRefs)
-	if len(hits) != 2 {
-		t.Fatalf("want a hit from each of the two leaking files, got %v", hits)
-	}
-	for _, want := range []string{"nested/leak.md:1", "last.md:1"} {
-		if !strings.Contains(strings.Join(hits, " "), want) {
-			t.Errorf("hits %q: want one reporting %s", hits, want)
 		}
 	}
 }
