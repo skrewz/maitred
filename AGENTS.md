@@ -44,11 +44,12 @@ messages, PR titles/bodies, and — secondarily — code, config and docs:
   guard in `pkg/hygiene` fails `make test` if the organisation, the forge
   host or that host's parent domain figures in a tracked file, and derives
   all three from the checkout's remote so that this page names none of them
-  (maitred#334). That guard sees files, not git history: a commit
-  message carrying the word passes `make test` and reaches the mirror as
-  permanent history, so treat commit messages the way the merge-trailer
-  limitation below is treated — a channel only the pre-mirror rewrite (#57)
-  closes.
+  (maitred#334). That guard sees files, not git history: a commit message
+  carrying the word passes `make test` and reaches the mirror as permanent
+  history. The merge-trailer limitation below covers the part of that
+  channel the forge writes itself — #57 is about those trailers and the
+  host they carry. Rewriting the messages people author belongs to no issue
+  yet, so treat a commit message as its own channel to keep clean.
 - **No internal identities.** Do not put internal identities (addresses at
   the zone's mail domain, which is the forge host's parent domain, or
   personal names) in commit metadata or messages.
