@@ -693,15 +693,6 @@ func (e *Engine) forestGate(ev Event, issue *Issue, blockers []Issue) (*ForestDi
 		return nil, err
 	}
 	key := ForestKey(root.Repository, root.Number)
-	// The digest's own load downgrades a failed read to "unobserved" and
-	// carries on, which errs towards dispatching the read a corrupt slot
-	// would otherwise suppress; the coverage record's load in
-	// forestApprovalGate turns the same failure into a re-fetch failure,
-	// because the record's downgrade would err towards starting the work
-	// that record holds back. The two answers differ because the two
-	// costs do; neither site is the rule for the other
-	// (§forgejo/state/lossiness, §forgejo/webhook/the-pipeline,
-	// s-git/maitred#332).
 	stored, err := e.store.Load(key)
 	if err != nil {
 		e.log.Warn("load forest digest (treating the forest as unobserved)", "forest", key.String(), "error", err)
@@ -730,8 +721,9 @@ func (e *Engine) forestGate(ev Event, issue *Issue, blockers []Issue) (*ForestDi
 // cascade's leg beside them, which pays these reads itself
 // (§forgejo/decisions/actions, §forgejo/state/forest-digest,
 // s-git/maitred#332): the issue is one the `implement` row reaches at
-// all — workItemLegOf, the legs that row tests before it asks anything
-// of the graph — and an `ideation` root stands among its blockers: an
+// all — workItemHoldOff, the legs that row tests before it asks
+// anything of the graph — and an `ideation` root stands among its
+// blockers: an
 // issue no forest claims
 // pays no read at all, the way an issue no verdict speaks of pays none
 // — and that root stands under no teardown order, whose rows own the
@@ -750,10 +742,10 @@ func (e *Engine) forestGate(ev Event, issue *Issue, blockers []Issue) (*ForestDi
 // read is a re-fetch failure, a hold-off the next sweep backstops, never
 // a decision from a half-read forest.
 func (e *Engine) forestApprovalGate(ev Event, issue *Issue, blockers []Issue) (*ForestApprovalGate, error) {
-	// The row's own first legs, asked through the one list it asks them
-	// from, so the gate pays no read for work `implement` would not
+	// The row's own first legs, asked through the one sentence it asks
+	// them in, so the gate pays no read for work `implement` would not
 	// dispatch and stays armed for all the work it would.
-	if workItemLegOf(issue) != startableWorkItem {
+	if _, held := workItemHoldOff(issue); held {
 		return nil, nil
 	}
 	root := ideationGate(blockers)
@@ -835,11 +827,7 @@ func (e *Engine) forestApprovalGate(ev Event, issue *Issue, blockers []Issue) (*
 	// read here is one — a hold-off the next sweep backstops. Downgrading
 	// it to "never approved" would release exactly the member the record
 	// holds back, which is this gate's own control bypassed on the path
-	// where its state went unreadable. forestGate's load of the same slot
-	// answers the same failure by treating the forest as unobserved, and
-	// that reading is right there and wrong here for one reason: a stale
-	// digest costs a read, a downgraded record costs the hold-off the
-	// record exists to state (§forgejo/webhook/the-pipeline,
+	// where its state went unreadable (§forgejo/webhook/the-pipeline,
 	// §forgejo/state/lossiness, s-git/maitred#332).
 	stored, err := e.store.Load(key)
 	if err != nil {
@@ -884,14 +872,10 @@ func (e *Engine) forestApprovalGate(ev Event, issue *Issue, blockers []Issue) (*
 // the read that stamps the coverage record beside the digest: the
 // members this fold read are the members that read covered, written
 // from the fold the read made (§forgejo/state/forest-digest,
-// s-git/maitred#332). The ask certifies the coverage, not the report —
-// stamping is the one point at which the engine holds both the member
-// set a read would see and a fact that the read was owed, and the
-// alternative, a record of reads asked but not answered, is state this
-// rule does not carry. The cost is stated where the record is: a review
-// run that died in the queue leaves the members it never read covered,
-// and the next member the forest gains is where the ask comes from
-// again. A read that landed under no approval — neither verdict
+// s-git/maitred#332). What the stamp certifies, and what a run that died
+// in the queue therefore leaves covered unread, is stated where the
+// record is (§forgejo/state/forest-digest). A read that landed under no
+// approval — neither verdict
 // standing, or the reviewer's rejection — stamps nothing: it covers no
 // member for an approval that does not stand, and the record of the last
 // one that stood stays readable, so a curation run that clears a verdict

@@ -879,39 +879,27 @@ func hashInputFacts(facts []string) string {
 // state re-fetched, the wrong kind reached) and its watermark pacing
 // stay with the row.
 
-// workItemLeg names which of the legs the `implement` row asks of the
-// issue's own row — before anything of its graph — an issue fails. The
-// list has one home because two seats ask it: implementReady words each
-// leg's hold-off, and the approval gate arms only where the row can
-// reach the issue at all (forestApprovalGate). Written out twice, a leg
-// added to the row and not to the gate would switch the gate off for
-// exactly the work items it exists to hold off, with nothing failing to
-// say so (§forgejo/decisions/actions, §forgejo/webhook/re-fetch,
-// s-git/maitred#332).
-type workItemLeg uint8
-
-const (
-	// startableWorkItem is the open work item whose implementation work
-	// the row starts once its graph is asked.
-	startableWorkItem workItemLeg = iota
-	closedWorkItem
-	labelledNeverWorkItem
-	labelledTransientHoldOff
-	workItemUnderTeardownOrder
-)
-
-func workItemLegOf(issue *Issue) workItemLeg {
+// workItemHoldOff is the legs the `implement` row asks of the issue's
+// own row — before anything of its graph — stated once as the hold-off
+// sentences they give, because two seats ask them: implementReady
+// returns what they say straight through, and the approval gate arms
+// only where the row can reach the issue at all (forestApprovalGate).
+// Written out twice, a leg added to the row and not to the gate would
+// switch the gate off for exactly the work items it exists to hold off,
+// with nothing failing to say so (§forgejo/decisions/actions,
+// §forgejo/webhook/re-fetch, s-git/maitred#332).
+func workItemHoldOff(issue *Issue) (Decision, bool) {
 	switch {
 	case issue.State != "open":
-		return closedWorkItem
+		return holdOffUnsatisfied(ActionImplement, fmt.Sprintf("issue %d is %q, not open", issue.Number, issue.State), "issue.state"), true
 	case neverWorkItemLabel(issue.Labels) != "":
-		return labelledNeverWorkItem
+		return holdOffNeverImplement(ActionImplement, issue.Number, neverWorkItemLabel(issue.Labels)), true
 	case transientHoldOffLabel(issue.Labels) != "":
-		return labelledTransientHoldOff
+		return holdOffForestSeeding(ActionImplement, issue.Number, transientHoldOffLabel(issue.Labels)), true
 	case hasLabel(issue, LabelTeardownForest):
-		return workItemUnderTeardownOrder
+		return holdOffTeardownWithoutRoot(ActionImplement, issue.Number), true
 	}
-	return startableWorkItem
+	return Decision{}, false
 }
 
 // implementReady is implement's predicate: the open issue is a work
@@ -928,15 +916,8 @@ func implementReady(_ Event, s State) (Decision, readyAnswer) {
 	if issue == nil {
 		return holdOffUnreadIssueState(ActionImplement), readyUnproven
 	}
-	switch workItemLegOf(issue) {
-	case closedWorkItem:
-		return holdOffUnsatisfied(ActionImplement, fmt.Sprintf("issue %d is %q, not open", issue.Number, issue.State), "issue.state"), readyNo
-	case labelledNeverWorkItem:
-		return holdOffNeverImplement(ActionImplement, issue.Number, neverWorkItemLabel(issue.Labels)), readyNo
-	case labelledTransientHoldOff:
-		return holdOffForestSeeding(ActionImplement, issue.Number, transientHoldOffLabel(issue.Labels)), readyNo
-	case workItemUnderTeardownOrder:
-		return holdOffTeardownWithoutRoot(ActionImplement, issue.Number), readyNo
+	if hold, held := workItemHoldOff(issue); held {
+		return hold, readyNo
 	}
 	if open := openBlockers(s.Blockers); len(open) > 0 {
 		return holdOffUnsatisfied(ActionImplement, fmt.Sprintf("issue %d is blocked by %d open issue(s)", issue.Number, len(open)), "blockers.states"), readyNo
