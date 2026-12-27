@@ -7,7 +7,9 @@
 // git's index — and fails on any file carrying a reference the site must
 // never publish (maitred#334). Because that mirror publishes whatever is
 // committed, a site-specific reference becomes public even when no code
-// reads it.
+// reads it. The check fails closed: standing down with nothing to match takes
+// a positive reason, either a clone of the public forge or a checkout declared
+// quiet with git config hygiene.skip true.
 package hygiene
 
 import (
@@ -23,6 +25,27 @@ import (
 	"strings"
 	"testing"
 )
+
+// publicForgeHost is the public forge this repository is mirrored to. It is
+// public information the tree already links, and a checkout whose remote is it
+// is the mirror itself, where the guard has nothing left to withhold.
+const publicForgeHost = "github.com"
+
+// onPublicForge reports whether a remote is that public forge rather than an
+// internal site.
+func onPublicForge(remote string) bool {
+	host, _ := splitRemote(remote)
+	return host == publicForgeHost
+}
+
+// publishesNothing reports the declaration a checkout carries that it publishes
+// nothing. It lives in the checkout's git config, which the mirror does not
+// publish, so unlike the site's names it can never travel into the tree.
+func publishesNothing(t *testing.T, root string) bool {
+	t.Helper()
+	out, _ := exec.Command("git", "-C", root, "config", "--bool", "hygiene.skip").Output()
+	return strings.TrimSpace(string(out)) == "true"
+}
 
 // refsFromRemote derives the references the site must never publish from the
 // remote a checkout was cloned from: its host, that host's parent domain
@@ -46,6 +69,34 @@ func refsFromRemote(remote string) []string {
 		refs = append(refs, strings.TrimSuffix(segments[0], ".git"))
 	}
 	return refs
+}
+
+// guardPlan is what asking a checkout about its site yields: the references a
+// sync of this tree would publish, or the reason the guard reports that it read
+// nothing rather than approving whatever the tree holds.
+type guardPlan struct {
+	refs []string
+	skip string
+	fail string
+}
+
+// planFor decides the tree check's stance. Standing down with nothing to match
+// takes a positive reason — a checkout cloned from the public forge, where this
+// tree is published already, or one whose owner has declared it publishes
+// nothing. A remote that simply names no site is the unconfigured state of a
+// publication filter, and "publish everything" is not what that state means.
+func planFor(remote string, declared bool) guardPlan {
+	if onPublicForge(remote) {
+		return guardPlan{skip: "this checkout is a clone of the public forge, whose tree is published already"}
+	}
+	refs := refsFromRemote(remote)
+	if len(refs) > 0 {
+		return guardPlan{refs: refs}
+	}
+	if declared {
+		return guardPlan{skip: "this checkout declares it publishes nothing (git config hygiene.skip)"}
+	}
+	return guardPlan{fail: "the checkout's remote names no site, so nothing was checked: run the guard in a clone of the internal forge, and reach for git config hygiene.skip true only in a checkout that will never publish anything"}
 }
 
 // splitRemote separates a remote's host from its path across the URL and the
@@ -78,9 +129,12 @@ func splitRemote(remote string) (host, path string) {
 // which includes a path added despite naming a pattern in .gitignore.
 func trackedFiles(t *testing.T, root string) []string {
 	t.Helper()
-	out, err := exec.Command("git", "-C", root, "ls-files", "-z").Output()
+	cmd := exec.Command("git", "-C", root, "ls-files", "-z")
+	var stderr strings.Builder
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
 	if err != nil {
-		t.Fatalf("enumerate the tracked tree: %v", err)
+		t.Fatalf("enumerate the tracked tree: %v: %s", err, strings.TrimSpace(stderr.String()))
 	}
 	var paths []string
 	for _, path := range strings.Split(string(out), "\x00") {
@@ -110,7 +164,7 @@ func scanFile(t *testing.T, path, rel string, refs []string) []string {
 		return []string{rel + ": tracked but absent from the worktree: stage the deletion so the guard reads what the mirror publishes"}
 	}
 	if err != nil {
-		t.Fatalf("read %s: %v", path, err)
+		t.Fatalf("read %s: %v", rel, err)
 	}
 
 	// Forge logins resolve in any capitalisation, so the comparison folds
@@ -136,11 +190,14 @@ func scanFile(t *testing.T, path, rel string, refs []string) []string {
 
 func TestTreeCarriesNoForbiddenRef(t *testing.T) {
 	root := repoRoot(t)
-	remote := remoteURL(t, root)
-	refs := refsFromRemote(remote)
-	if len(refs) == 0 {
-		t.Skipf("the checkout's remote names no site to guard against: run the guard in a clone of the internal forge")
+	plan := planFor(remoteURL(t, root), publishesNothing(t, root))
+	if plan.fail != "" {
+		t.Fatal(plan.fail)
 	}
+	if plan.skip != "" {
+		t.Skip(plan.skip)
+	}
+	refs := plan.refs
 	t.Logf("guarding against %d reference(s) derived from the remote", len(refs))
 
 	var hits []string
@@ -171,25 +228,52 @@ func TestTrackedFileListIsNotEmpty(t *testing.T) {
 
 var exampleRefs = []string{"forge.example.com", "example.com", "s-example"}
 
-// TestDerivedRefsStillDetectTheirWords pins the derivation and the scan
-// together on a site made of example.com names, so the mechanism the guard
-// relies on is checked at every commit whatever the checkout's remote holds.
-func TestDerivedRefsStillDetectTheirWords(t *testing.T) {
-	refs := refsFromRemote("https://forge.example.com/s-example/maitred.git")
-	if !slices.Equal(refs, exampleRefs) {
-		t.Fatalf("refs = %q; want %q", refs, exampleRefs)
+// TestCheckoutStancesPinTheGate pins the gate itself: every transport yields
+// the names it should, and the two checkouts that stand down are the declared
+// ones — a remote naming no site fails rather than passing.
+func TestCheckoutStancesPinTheGate(t *testing.T) {
+	for _, test := range []struct {
+		name     string
+		remote   string
+		declared bool
+		refs     []string
+		skip     bool
+		fail     bool
+	}{
+		{name: "https", remote: "https://forge.example.com/s-example/maitred.git", refs: exampleRefs},
+		{name: "scp-like", remote: "git@forge.example.com:s-example/maitred.git", refs: exampleRefs},
+		{name: "ssh with port", remote: "ssh://git@forge.example.com:22/s-example/maitred.git", refs: exampleRefs},
+		{name: "public forge", remote: "https://github.com/someone/maitred.git", skip: true},
+		{name: "local path", remote: "/srv/git/maitred.git", fail: true},
+		{name: "no remote", remote: "", fail: true},
+		{name: "declared quiet", remote: "", declared: true, skip: true},
+	} {
+		plan := planFor(test.remote, test.declared)
+		switch {
+		case (plan.fail != "") != test.fail:
+			t.Errorf("%s: fail=%q, want fail=%v", test.name, plan.fail, test.fail)
+		case (plan.skip != "") != test.skip:
+			t.Errorf("%s: skip=%q, want skip=%v", test.name, plan.skip, test.skip)
+		case !slices.Equal(plan.refs, test.refs):
+			t.Errorf("%s: refs = %q; want %q", test.name, plan.refs, test.refs)
+		}
 	}
+}
 
+// TestDerivedRefsStillDetectTheirWords pins the scan on a site made of
+// example.com names, so the mechanism the guard relies on is checked at every
+// commit whatever the checkout's remote holds.
+func TestDerivedRefsStillDetectTheirWords(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "leaked.md")
 	body := "an innocuous line\n" +
-		"a mail to someone@" + refs[1] + "\n" +
-		"a citing " + strings.ToUpper(refs[2]) + "/maitred#1\n"
+		"a mail to someone@" + exampleRefs[1] + "\n" +
+		"a citing " + strings.ToUpper(exampleRefs[2]) + "/maitred#1\n"
 	if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
 		t.Fatalf("write fixture: %v", err)
 	}
 
-	hits := scanFile(t, path, "leaked.md", refs)
+	hits := scanFile(t, path, "leaked.md", exampleRefs)
 	if len(hits) != 2 {
 		t.Fatalf("want 2 hits, got %d (%v)", len(hits), hits)
 	}

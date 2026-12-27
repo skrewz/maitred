@@ -40,18 +40,20 @@ messages, PR titles/bodies, and — secondarily — code, config and docs:
   confidential site-specific data: never write it in a commit message, a PR
   body or a committed file, in prose or in a citation. Cite issues and PRs
   as `repo#N` (e.g. `maitred#334`), never as `org/repo#N`, and never address
-  owners or teams through `@org/...` paths. In a clone whose remote names
-  this site, the guard in `pkg/hygiene` fails `make test` if the
-  organisation, the forge host or that host's parent domain figures in a
-  tracked file, and derives all three from the checkout's remote so that
-  this page names none of them; a checkout cloned by path, or from the
-  public mirror, skips loudly instead (maitred#334). That guard sees files,
-  not git history: a commit message
-  carrying the word passes `make test` and reaches the mirror as permanent
-  history. The merge-trailer limitation below covers the part of that
-  channel the forge writes itself — #57 is about those trailers and the
-  host they carry. Rewriting the messages people author belongs to no issue
-  yet, so treat a commit message as its own channel to keep clean.
+  owners or teams through `@org/...` paths. The guard in `pkg/hygiene`
+  fails `make test` if the organisation, the forge host or that host's
+  parent domain — all three derived from the checkout's remote, so that
+  this page names none of them — figures in a tracked file. It fails
+  closed: only a clone of the public mirror skips, its tree being
+  published already, or a checkout whose owner declared it publishes
+  nothing with `git config hygiene.skip true`; a remote that names no site
+  is an error, not a pass (maitred#334). That guard sees files, not
+  git history: a commit message carrying the word passes `make test` and
+  reaches the mirror as permanent history. The merge-trailer limitation
+  below covers the part of that channel the forge writes itself — #57 is
+  about those trailers and the host they carry. Rewriting the messages
+  people author belongs to no issue yet, so treat a commit message as its
+  own channel to keep clean.
 - **No internal identities.** Do not put internal identities (addresses at
   the zone's mail domain, which is the forge host's parent domain, or
   personal names) in commit metadata or messages.
