@@ -873,11 +873,18 @@ func (e *Engine) forestApprovalGate(ev Event, issue *Issue, blockers []Issue) (*
 // and an inadmissible action never dispatches, leaving the stale slot so
 // the next sweep retries the run the queue never got.
 //
-// A landed `forest-review` is the read of the tracker's verdict, and it
-// stamps the coverage record beside the digest: under an approval
-// standing, the members this fold read are the members that read
-// covered, written from the fold the read made (§forgejo/state/forest-digest,
-// s-git/maitred#332). A read that landed under no approval — neither verdict
+// A `forest-review` whose dispatch lands under an approval standing is
+// the read that stamps the coverage record beside the digest: the
+// members this fold read are the members that read covered, written
+// from the fold the read made (§forgejo/state/forest-digest,
+// s-git/maitred#332). The ask certifies the coverage, not the report —
+// stamping is the one point at which the engine holds both the member
+// set a read would see and a fact that the read was owed, and the
+// alternative, a record of reads asked but not answered, is state this
+// rule does not carry. The cost is stated where the record is: a review
+// run that died in the queue leaves the members it never read covered,
+// and the next member the forest gains is where the ask comes from
+// again. A read that landed under no approval — neither verdict
 // standing, or the reviewer's rejection — stamps nothing: it covers no
 // member for an approval that does not stand, and the record of the last
 // one that stood stays readable, so a curation run that clears a verdict

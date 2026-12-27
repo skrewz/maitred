@@ -153,13 +153,21 @@ blocker and comment — so the gate that finds a moved digest can name
 which component moved (§forgejo/decisions/actionable-state-digest,
 s-git/maitred#209). Beside them the slot carries the **approval coverage
 record** — **approved_members** — the references of the members the last
-read of the tracker's verdict covered: a `forest-review` that lands while
-the fold observes `approved-forest` standing stamps into the slot the
-members its own fold read, and every other write carries the stored
-record forward untouched, so the coverage survives the digest moving
-under it, a curation run clearing a verdict, and a restart
-(§forgejo/decisions/actionable-state-digest, s-git/maitred#332). It is
-the durable answer to the question the digest cannot ask — not whether a
+read of the tracker's verdict covered: a `forest-review` whose dispatch
+lands while the fold observes `approved-forest` standing stamps into the
+slot the members its own fold read, and every other write carries the
+stored record forward untouched, so the coverage survives the digest
+moving under it, a curation run clearing a verdict, and a restart
+(§forgejo/decisions/actionable-state-digest, s-git/maitred#332). The
+stamp rides the read's **dispatch** and not its report: the dispatch is
+the one moment the engine both holds the member set the read would see
+and knows the read was owed, and certifying the report instead would
+need a record of reads asked but never answered, which this rule does
+not carry. The cost is stated here for the same reason: a review run
+that dies in the queue leaves the members it never read covered, and the
+next member the forest gains is where the ask comes from again
+(s-git/maitred#332). The record is the durable answer to the question
+the digest cannot ask — not whether a
 component moved since the last observation, but which members stood in
 the forest when an approval was read — and the `implement` row consults
 it, never a clock, when it asks whether a member's implementation work
