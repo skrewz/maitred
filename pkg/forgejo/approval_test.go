@@ -525,13 +525,14 @@ func TestForestFold_ReportsTheMembersAndTheApproval(t *testing.T) {
 // s-git/maitred#332).
 func TestRefreshForestDigest_StampsTheReadThatLanded(t *testing.T) {
 	// stampedGate is the state a refresh is asked with: the fold's own
-	// observation, beside the coverage record the same re-fetch read off
-	// the slot — the refresh writes those two and loads nothing itself.
-	stampedGate := func(approved bool, current string, members, carried []string) State {
+	// observation; the refresh loads the slot itself, under the key's
+	// lock, and writes the digest beside either the members it stamped
+	// or the record the slot holds.
+	stampedGate := func(approved bool, current string, members []string) State {
 		return State{ForestGate: &ForestDigestGate{
 			RootRepo: "o/r", RootNumber: approvalRoot,
 			Current: current, Stored: "stored-digest",
-			Approved: approved, Members: members, ApprovedMembers: carried,
+			Approved: approved, Members: members,
 		}}
 	}
 	readSlot := func(t *testing.T, store *Store) *Watermark {
@@ -545,7 +546,7 @@ func TestRefreshForestDigest_StampsTheReadThatLanded(t *testing.T) {
 	t.Run("a review landing under an approval stamps the members it read", func(t *testing.T) {
 		eng, _, _, store := newTestEngine(t)
 		approvalRecord(t, store, []string{"o/r#80"}, "stored-digest")
-		eng.refreshForestDigest(stampedGate(true, "current-digest", []string{"o/r#80", "o/r#82"}, nil), ActionForestReview)
+		eng.refreshForestDigest(stampedGate(true, "current-digest", []string{"o/r#80", "o/r#82"}), ActionForestReview)
 		w := readSlot(t, store)
 		if w.Digest != "current-digest" {
 			t.Errorf("digest = %q, want the observation the read made", w.Digest)
@@ -557,7 +558,7 @@ func TestRefreshForestDigest_StampsTheReadThatLanded(t *testing.T) {
 	t.Run("a review landing that stamps writes beside an unmoved digest", func(t *testing.T) {
 		eng, _, _, store := newTestEngine(t)
 		approvalRecord(t, store, []string{"o/r#80"}, "stored-digest")
-		eng.refreshForestDigest(stampedGate(true, "stored-digest", []string{"o/r#80", "o/r#82"}, nil), ActionForestReview)
+		eng.refreshForestDigest(stampedGate(true, "stored-digest", []string{"o/r#80", "o/r#82"}), ActionForestReview)
 		w := readSlot(t, store)
 		if !slices.Equal(w.ApprovedMembers, []string{"o/r#80", "o/r#82"}) {
 			t.Errorf("record = %v, want the stamp to survive the digest-equality skip", w.ApprovedMembers)
@@ -566,7 +567,7 @@ func TestRefreshForestDigest_StampsTheReadThatLanded(t *testing.T) {
 	t.Run("a review landing under no verdict stamps nothing", func(t *testing.T) {
 		eng, _, _, store := newTestEngine(t)
 		approvalRecord(t, store, []string{"o/r#80"}, "stored-digest")
-		eng.refreshForestDigest(stampedGate(false, "current-digest", []string{"o/r#80", "o/r#82"}, []string{"o/r#80"}), ActionForestReview)
+		eng.refreshForestDigest(stampedGate(false, "current-digest", []string{"o/r#80", "o/r#82"}), ActionForestReview)
 		w := readSlot(t, store)
 		if !slices.Equal(w.ApprovedMembers, []string{"o/r#80"}) {
 			t.Errorf("record = %v, want the last approval's coverage kept by a read that covers none", w.ApprovedMembers)
@@ -575,13 +576,30 @@ func TestRefreshForestDigest_StampsTheReadThatLanded(t *testing.T) {
 	t.Run("any other refresh carries the record forward", func(t *testing.T) {
 		eng, _, _, store := newTestEngine(t)
 		approvalRecord(t, store, []string{"o/r#80"}, "stored-digest")
-		eng.refreshForestDigest(stampedGate(true, "current-digest", []string{"o/r#80", "o/r#82"}, []string{"o/r#80"}), ActionDecompose)
+		eng.refreshForestDigest(stampedGate(true, "current-digest", []string{"o/r#80", "o/r#82"}), ActionDecompose)
 		w := readSlot(t, store)
 		if w.Digest != "current-digest" {
 			t.Errorf("digest = %q, want the moved digest refreshed", w.Digest)
 		}
 		if !slices.Equal(w.ApprovedMembers, []string{"o/r#80"}) {
 			t.Errorf("record = %v, want the curation run to leave the standing coverage as it found it", w.ApprovedMembers)
+		}
+	})
+	t.Run("a slot that will not answer is not written over", func(t *testing.T) {
+		// The digest gate hands a corrupt slot back as an unobserved
+		// forest: the moved digest beside no stored value and no record.
+		// Writing that silence back would erase the coverage durably, so
+		// the refresh leaves the slot as the fault made it and the next
+		// sweep retries the run that landed (§forgejo/state/lossiness,
+		// s-git/maitred#332).
+		eng, _, _, store := newTestEngine(t)
+		approvalRecord(t, store, []string{"o/r#80", "o/r#81"}, "stored-digest")
+		corruptForestSlot(t, store, "o/r", approvalRoot)
+		eng.refreshForestDigest(State{ForestGate: &ForestDigestGate{
+			RootRepo: "o/r", RootNumber: approvalRoot, Current: "current-digest",
+		}}, ActionDecompose)
+		if _, err := store.Load(ForestKey("o/r", approvalRoot)); err == nil {
+			t.Fatal("the refresh wrote over a slot it could not read, erasing the coverage record")
 		}
 	})
 }
@@ -702,6 +720,47 @@ func TestEvent_ForestApproval_UnreadableRecordHoldsTheMember(t *testing.T) {
 	eng.HandleEvent(Event{Type: EventIssueOpened, Repo: "o/r", Kind: KindIssue, Number: newcomer.Number, Sender: "alice"})
 	if tasks := q.all(); len(tasks) != 0 {
 		t.Fatalf("got %d tasks, want no work started on a record the engine could not read", len(tasks))
+	}
+	d := decisionFor(t, eng, Key{Repo: "o/r", Kind: KindIssue, Number: newcomer.Number})
+	if !strings.Contains(d.Reason, "forest approval gate could not be proven") {
+		t.Errorf("reason = %q, want it to name the input that went unread", d.Reason)
+	}
+}
+
+// TestEvent_ForestApproval_UnreadableSlotSurvivesALandedRefresh states
+// the same fault at the other seat: the digest gate reads a slot that
+// will not parse as an unobserved forest, so a run whose row consulted
+// that gate lands beside a record the read never returned. The refresh
+// that follows must not turn the silence into a written fact — the slot
+// stays as the fault made it, the stale digest asks the next sweep
+// again, and the member an erased record would have released is still
+// held, naming the input that went unread, until the slot can be read
+// again (§forgejo/state/lossiness, §forgejo/state/forest-digest,
+// s-git/maitred#332).
+func TestEvent_ForestApproval_UnreadableSlotSurvivesALandedRefresh(t *testing.T) {
+	eng, api, q, store := newTestEngine(t)
+	eng.cfg.ForestReviewerIdentity = "forest-reviewer"
+	newcomer, _ := approvalForest(t, api)
+	approvalRecord(t, store, []string{"o/r#80", "o/r#81"}, "a-digest-no-path-recalls")
+	corruptForestSlot(t, store, "o/r", approvalRoot)
+
+	// The tracker's sweep row lands a run whose row consulted the digest
+	// gate — the swallowed load says the forest moved. What the refresh
+	// writes, it must first be able to read.
+	eng.HandleEvent(Event{Type: EventReconcile, Repo: "o/out", Kind: KindIssue, Number: approvalTracker, Sender: "alice"})
+	if _, err := store.Load(ForestKey("o/r", approvalRoot)); err == nil {
+		t.Fatal("the landed refresh rewrote the unreadable slot, erasing the coverage record")
+	}
+
+	// A curation report clears both verdicts — the state in which only
+	// the record holds the newcomer — and the opening still starts no
+	// work: the slot says nothing, which is not the same as no approval
+	// ever having stood.
+	api.issues[approvalTracker].Labels = []string{LabelOutcome}
+	before := len(q.all())
+	eng.HandleEvent(Event{Type: EventIssueOpened, Repo: "o/r", Kind: KindIssue, Number: newcomer.Number, Sender: "alice"})
+	if tasks := len(q.all()); tasks != before {
+		t.Fatalf("got %d tasks, want the member still held while the slot stays unreadable", tasks)
 	}
 	d := decisionFor(t, eng, Key{Repo: "o/r", Kind: KindIssue, Number: newcomer.Number})
 	if !strings.Contains(d.Reason, "forest approval gate could not be proven") {

@@ -871,7 +871,14 @@ func (e *Engine) forestApprovalGate(ev Event, issue *Issue, blockers []Issue) (*
 // current — re-writing it would be a no-op with a disk touch), or when
 // the dispatch never landed — a failure returns before reaching here
 // and an inadmissible action never dispatches, leaving the stale slot so
-// the next sweep retries the run the queue never got.
+// the next sweep retries the run the queue never got — or when the slot
+// will not answer the refresh's own read under the lock: a digest gate
+// that swallowed a failed load hands here a gate carrying silence where
+// the record is, and rewriting the slot from that silence would erase
+// the coverage durably. The unreadable slot is left as the fault made
+// it, and the next sweep retries the run that landed, the way a failed
+// dispatch already leaves the stale slot (§forgejo/state/lossiness,
+// s-git/maitred#332).
 //
 // A `forest-review` whose dispatch lands under an approval standing is
 // the read that stamps the coverage record beside the digest: the
@@ -889,7 +896,8 @@ func (e *Engine) forestApprovalGate(ev Event, issue *Issue, blockers []Issue) (*
 // member for an approval that does not stand, and the record of the last
 // one that stood stays readable, so a curation run that clears a verdict
 // before touching a member stalls no work already in flight. Every other
-// refresh carries the record this re-fetch read forward untouched.
+// refresh carries forward, under the key's own lock, the record the slot
+// itself holds.
 func (e *Engine) refreshForestDigest(st State, action Action) {
 	g := st.ForestGate
 	if g == nil || g.Current == "" {
@@ -903,19 +911,29 @@ func (e *Engine) refreshForestDigest(st State, action Action) {
 	w := Watermark{Digest: g.Current, DigestParts: g.CurrentParts}
 	if stamp {
 		w.ApprovedMembers = g.Members
-	} else {
-		w.ApprovedMembers = g.ApprovedMembers
 	}
-	// Both facts travel in the one write, under the forest key's own lock:
-	// the record this observation read (or stamped) is written beside the
-	// digest it was read with, so a refresh reached from another key — a
-	// decompose run's under the root, a review's stamp under the tracker —
-	// cannot interleave and drop one of the two. The record needs no load
-	// of its own: the gate carries the one this re-fetch read, and writing
-	// what a failed load left unread would erase the coverage the slot
-	// promises to carry forward (§forgejo/state/concurrency,
-	// §forgejo/state/forest-digest, s-git/maitred#332).
+	// Both facts travel in the one write, under the forest key's own
+	// lock, so a refresh reached from another key — a decompose run's
+	// under the root, a review's stamp under the tracker — cannot
+	// interleave and drop one of the two. The lock is also taken before
+	// the slot is read: the record a carrying refresh writes is the one
+	// the slot itself holds, and a slot that will not answer is a reason
+	// not to write at all — the digest gate's swallowed load must not
+	// become a durable fact here, because writing back what a failed read
+	// left unread would erase the coverage the slot promises to carry
+	// forward, and the stale slot costs the run only the next sweep's
+	// retry (§forgejo/state/concurrency, §forgejo/state/forest-digest,
+	// §forgejo/state/lossiness, s-git/maitred#332).
 	e.store.WithKeyLock(key, func() {
+		stored, err := e.store.loadLocked(key)
+		if err != nil {
+			e.log.Warn("refresh forest digest leaves the slot alone (an unreadable slot is not rewritten from a failed read; the next sweep retries the run that landed)",
+				"forest", key.String(), "error", err)
+			return
+		}
+		if !stamp && stored != nil {
+			w.ApprovedMembers = stored.ApprovedMembers
+		}
 		if err := e.store.saveLocked(key, w); err != nil {
 			e.log.Error("save forest digest", "forest", key.String(), "error", err)
 		}

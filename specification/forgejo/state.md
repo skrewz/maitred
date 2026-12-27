@@ -198,7 +198,13 @@ hunting for a label (s-git/maitred#332). A slot that will not parse at
 all states no such fact: reading it is a re-fetch failure, held off and
 asked again by the next sweep, never the "never approved" reading that
 would release the member that record holds back
-(§forgejo/webhook/the-pipeline, s-git/maitred#332).
+(§forgejo/webhook/the-pipeline, s-git/maitred#332). The same fault on
+the refresh's side is a reason not to write, not a fact to write: the
+digest gate reads a slot that will not parse as an unobserved forest,
+and the landed run's refresh leaves such a slot alone rather than
+rewriting it from what a failed read left unread — the unreadable slot
+costs that run the next sweep's retry, never the coverage it carries
+beside the digest (§forgejo/webhook/the-pipeline, s-git/maitred#332).
 
 ## Lossiness
 
