@@ -178,9 +178,14 @@ func (e *Engine) forestFold(root *Issue, engineAccount, decomposerIdentity strin
 		} else {
 			// A member row is recorded for the coverage record beside
 			// its facts: which issues the forest holds, as this read of
-			// the graph saw them (§forgejo/state/forest-digest,
-			// s-git/maitred#332).
-			f.member(ref)
+			// the graph saw them. A pull-request row is not one of them,
+			// the way every other reading of a forest's members holds
+			// pull requests out: naming one would owe the forest a read
+			// for an edge that is a delivery, not a member
+			// (§forgejo/state/forest-digest, s-git/maitred#332).
+			if !b.IsPull {
+				f.member(ref)
+			}
 		}
 		// Every forest row contributes its state: a closed tracker ends
 		// the forest and a closed member is done, either of which is

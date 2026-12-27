@@ -398,6 +398,27 @@ func TestForestApprovalGate_AssemblesTheStandingFromTheGraph(t *testing.T) {
 			t.Fatalf("gate = %+v, want the rejection standing", g)
 		}
 	})
+	t.Run("an approval standing beside a stale rejection is the standing verdict", func(t *testing.T) {
+		// The precedence verdictStanding states has two readers: the fold
+		// beside the digest, and this gate, which pays no fold. A stale
+		// rejection read as standing here would hold the whole forest off
+		// while the fold that moved curation called the forest approved
+		// (§forgejo/decisions/actionable-state-digest, s-git/maitred#332).
+		eng, api, _, store := newTestEngine(t)
+		newcomer, _ := approvalForest(t, api)
+		api.blocks[approvalRoot][0].Labels = []string{LabelOutcome, LabelApprovedForest, LabelUnapprovedForest}
+		approvalRecord(t, store, []string{"o/r#80"}, "d")
+		g, err := eng.forestApprovalGate(Event{Type: EventIssueOpened, Repo: "o/r"}, &newcomer, api.deps[newcomer.Number])
+		if err != nil {
+			t.Fatalf("forestApprovalGate: %v", err)
+		}
+		if g == nil || !g.Approved || g.Unapproved {
+			t.Fatalf("gate = %+v, want the approval outranking the rejection standing beside it", g)
+		}
+		if g.coversMember() {
+			t.Error("the newcomer is covered by a record that does not carry it")
+		}
+	})
 	t.Run("a failed membership read is a failed re-fetch", func(t *testing.T) {
 		eng, api, _, _ := newTestEngine(t)
 		newcomer, _ := approvalForest(t, api)
@@ -479,6 +500,20 @@ func TestForestFold_ReportsTheMembersAndTheApproval(t *testing.T) {
 	}
 	if !slices.Equal(obs.members, want) {
 		t.Errorf("members = %v, want the membership the forest still holds", obs.members)
+	}
+	// A pull-request edge into the root is a delivery, not a member, the
+	// way every other reading of a forest's members holds pull requests
+	// out; naming one would owe the forest a read for it
+	// (§forgejo/state/forest-digest, s-git/maitred#332).
+	pull := approvalIssue("o/r", 95, "open")
+	pull.IsPull = true
+	api.blocks[approvalRoot] = append(api.blocks[approvalRoot], pull)
+	obs, err = digestFold(t, api, api.issues[approvalRoot])
+	if err != nil {
+		t.Fatalf("fold beside a pull-request edge: %v", err)
+	}
+	if !slices.Equal(obs.members, want) {
+		t.Errorf("members = %v, want the pull-request edge left out of the membership", obs.members)
 	}
 }
 

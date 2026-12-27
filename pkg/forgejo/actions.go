@@ -879,6 +879,41 @@ func hashInputFacts(facts []string) string {
 // state re-fetched, the wrong kind reached) and its watermark pacing
 // stay with the row.
 
+// workItemLeg names which of the legs the `implement` row asks of the
+// issue's own row — before anything of its graph — an issue fails. The
+// list has one home because two seats ask it: implementReady words each
+// leg's hold-off, and the approval gate arms only where the row can
+// reach the issue at all (forestApprovalGate). Written out twice, a leg
+// added to the row and not to the gate would switch the gate off for
+// exactly the work items it exists to hold off, with nothing failing to
+// say so (§forgejo/decisions/actions, §forgejo/webhook/re-fetch,
+// s-git/maitred#332).
+type workItemLeg uint8
+
+const (
+	// startableWorkItem is the open work item whose implementation work
+	// the row starts once its graph is asked.
+	startableWorkItem workItemLeg = iota
+	closedWorkItem
+	labelledNeverWorkItem
+	labelledTransientHoldOff
+	workItemUnderTeardownOrder
+)
+
+func workItemLegOf(issue *Issue) workItemLeg {
+	switch {
+	case issue.State != "open":
+		return closedWorkItem
+	case neverWorkItemLabel(issue.Labels) != "":
+		return labelledNeverWorkItem
+	case transientHoldOffLabel(issue.Labels) != "":
+		return labelledTransientHoldOff
+	case hasLabel(issue, LabelTeardownForest):
+		return workItemUnderTeardownOrder
+	}
+	return startableWorkItem
+}
+
 // implementReady is implement's predicate: the open issue is a work
 // item — no reserved or transient label, no teardown order standing
 // over a root row — with no open blocker and no delivery already in
@@ -893,16 +928,14 @@ func implementReady(_ Event, s State) (Decision, readyAnswer) {
 	if issue == nil {
 		return holdOffUnreadIssueState(ActionImplement), readyUnproven
 	}
-	if issue.State != "open" {
+	switch workItemLegOf(issue) {
+	case closedWorkItem:
 		return holdOffUnsatisfied(ActionImplement, fmt.Sprintf("issue %d is %q, not open", issue.Number, issue.State), "issue.state"), readyNo
-	}
-	if label := neverWorkItemLabel(issue.Labels); label != "" {
-		return holdOffNeverImplement(ActionImplement, issue.Number, label), readyNo
-	}
-	if label := transientHoldOffLabel(issue.Labels); label != "" {
-		return holdOffForestSeeding(ActionImplement, issue.Number, label), readyNo
-	}
-	if hasLabel(issue, LabelTeardownForest) {
+	case labelledNeverWorkItem:
+		return holdOffNeverImplement(ActionImplement, issue.Number, neverWorkItemLabel(issue.Labels)), readyNo
+	case labelledTransientHoldOff:
+		return holdOffForestSeeding(ActionImplement, issue.Number, transientHoldOffLabel(issue.Labels)), readyNo
+	case workItemUnderTeardownOrder:
 		return holdOffTeardownWithoutRoot(ActionImplement, issue.Number), readyNo
 	}
 	if open := openBlockers(s.Blockers); len(open) > 0 {
