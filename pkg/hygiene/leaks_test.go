@@ -3,82 +3,208 @@
 // public forge stays free of site-specific references no matter what is
 // committed next.
 //
-// The guard walks the whole tree and fails on any file carrying a reference
-// the mirror must never carry (maitred#334). Because that mirror publishes
-// whatever is committed, a site-specific reference becomes public even when
-// no code reads it.
+// The guard enumerates the tree as the mirror publishes it — the paths in
+// git's index — and fails on any file carrying a reference the site must
+// never publish (maitred#334). Because that mirror publishes whatever is
+// committed, a site-specific reference becomes public even when no code
+// reads it.
 package hygiene
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
+	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 )
 
-// forbiddenRefs lists the references the mirrored tree must never carry,
-// assembled at run time from halves so this file names no match.
-// TestScannerStillDetectsAssembledRef pins the same word spelled apart a
-// second, different way, so editing either half fails there rather than
-// turning the guard into a no-op.
-var forbiddenRefs = []string{"s-" + "git"}
+// refsFromRemote derives the references the site must never publish from the
+// remote a checkout was cloned from: its host, that host's parent domain
+// (where the host is a subdomain, which is where the zone's mail domain
+// lives) and the organisation the repository sits under. The repository name
+// itself is absent: it is the public half of the citation.
+//
+// The set cannot be spelled out in this file. No encoding of a short word
+// stays confidential in a published tree, since whatever lets the scanner
+// match the word lets a reader recover it, so a literal here — split or not —
+// would be the leak this guard exists to prevent. The remote URL holds the
+// same values in .git/config, which the mirror never publishes.
+func refsFromRemote(remote string) []string {
+	host, path := splitRemote(remote)
+	if host == "" {
+		// A remote that is a filesystem path names a directory, not a site:
+		// its parent directory is nobody's organisation.
+		return nil
+	}
+	refs := []string{host}
+	if labels := strings.Split(host, "."); len(labels) > 2 {
+		refs = append(refs, strings.Join(labels[1:], "."))
+	}
+	segments := strings.Split(strings.Trim(path, "/"), "/")
+	if len(segments) > 1 {
+		for _, org := range segments[:len(segments)-1] {
+			if org = strings.TrimSuffix(org, ".git"); org != "" {
+				refs = append(refs, org)
+			}
+		}
+	}
+	return refs
+}
+
+// splitRemote separates a remote's host from its path across the URL and the
+// scp-like ssh form; a local-path remote has no host to name.
+func splitRemote(remote string) (host, path string) {
+	switch {
+	case remote == "":
+		return "", ""
+	case strings.Contains(remote, "://"):
+		u, err := url.Parse(remote)
+		if err != nil {
+			return "", ""
+		}
+		return u.Hostname(), u.Path
+	case strings.HasPrefix(remote, "/"):
+		return "", remote
+	default:
+		host, path, found := strings.Cut(remote, ":")
+		if !found {
+			return "", remote
+		}
+		if at := strings.LastIndex(host, "@"); at >= 0 {
+			host = host[at+1:]
+		}
+		return host, path
+	}
+}
+
+// trackedFiles is the tree the mirror publishes: every path in git's index,
+// which includes a path added despite naming a pattern in .gitignore.
+func trackedFiles(t *testing.T, root string) []string {
+	t.Helper()
+	out, err := exec.Command("git", "-C", root, "ls-files", "-z").Output()
+	if err != nil {
+		t.Fatalf("enumerate the tracked tree: %v", err)
+	}
+	var paths []string
+	for _, path := range strings.Split(string(out), "\x00") {
+		if path != "" {
+			paths = append(paths, path)
+		}
+	}
+	return paths
+}
+
+func remoteURL(t *testing.T, root string) string {
+	t.Helper()
+	out, err := exec.Command("git", "-C", root, "config", "--get", "remote.origin.url").Output()
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(out))
+}
+
+func scanFile(t *testing.T, path, rel string, refs []string) []string {
+	t.Helper()
+	data, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		// Git holds content the mirror publishes even where the worktree has
+		// moved on, so an unreadable tracked path is reported rather than
+		// passed over.
+		return []string{rel + ": tracked but absent from the worktree: stage the deletion so the guard reads what the mirror publishes"}
+	}
+	if err != nil {
+		t.Fatalf("read %s: %v", path, err)
+	}
+
+	// Forge logins resolve in any capitalisation, so the comparison folds
+	// case rather than trusting one spelling.
+	folded := make([]string, len(refs))
+	for i, ref := range refs {
+		folded[i] = strings.ToLower(ref)
+	}
+
+	var hits []string
+	for i, line := range strings.Split(string(data), "\n") {
+		foldedLine := strings.ToLower(line)
+		for j, ref := range folded {
+			if strings.Contains(foldedLine, ref) {
+				hits = append(hits, fmt.Sprintf("%s:%d: %q", rel, i+1, refs[j]))
+			}
+		}
+	}
+	return hits
+}
+
+// scanTree reports every reference the listed paths carry, so the scan covers
+// the whole list rather than the first entry that happens to match.
+func scanTree(t *testing.T, root string, paths, refs []string) []string {
+	t.Helper()
+	var hits []string
+	for _, rel := range paths {
+		hits = append(hits, scanFile(t, filepath.Join(root, filepath.FromSlash(rel)), rel, refs)...)
+	}
+	return hits
+}
 
 func TestTreeCarriesNoForbiddenRef(t *testing.T) {
 	root := repoRoot(t)
-	patterns := ignorePatterns(t, root)
-	var hits []string
-	walkErr := filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		// VCS state and whatever .gitignore holds out of commits are not
-		// mirrored, so the walk passes over them; the root itself is never
-		// one of them, or a checkout directory named like a skip would empty
-		// the scan.
-		if path != root && (d.Name() == ".git" || skipped(patterns, d.Name())) {
-			if d.IsDir() {
-				return filepath.SkipDir
-			}
-			return nil
-		}
-		if d.IsDir() {
-			return nil
-		}
-		hits = append(hits, scanFile(t, path, root)...)
-		return nil
-	})
-	if walkErr != nil {
-		t.Fatalf("walk the tree at %s: %v", root, walkErr)
+	remote := remoteURL(t, root)
+	refs := refsFromRemote(remote)
+	if len(refs) == 0 {
+		t.Skipf("remote %q names no site to guard against: run the guard in a clone of the internal forge", remote)
 	}
+	t.Logf("guarding against %q", refs)
+
+	hits := scanTree(t, root, trackedFiles(t, root), refs)
 	if len(hits) > 0 {
-		t.Errorf("%d forbidden site-specific reference(s) in the tree:", len(hits))
+		t.Errorf("%d site-specific reference(s) in the published tree, checked against %q from remote %q:", len(hits), refs, remote)
 		for _, hit := range hits {
 			t.Error(hit)
 		}
 	}
 }
 
-func TestScannerStillDetectsAssembledRef(t *testing.T) {
-	// The forbidden word spelled apart differently from forbiddenRefs: the two
-	// spellings agree only while both halves are intact, so an edit to either
-	// fails here rather than silencing the scan.
-	const assembled = "s" + "-" + "g" + "i" + "t"
-	if len(forbiddenRefs) != 1 || forbiddenRefs[0] != assembled {
-		t.Fatalf("forbiddenRefs = %q; want exactly the word %q", forbiddenRefs, assembled)
+// TestTrackedFileListIsNotEmpty tests the enumeration the scan depends on: a
+// list that came back empty would approve whatever the tree holds.
+func TestTrackedFileListIsNotEmpty(t *testing.T) {
+	paths := trackedFiles(t, repoRoot(t))
+	if len(paths) < 50 {
+		t.Fatalf("enumerated %d paths; want the whole repository", len(paths))
+	}
+	for _, want := range []string{"go.mod", "AGENTS.md", "CODEOWNERS"} {
+		if !slices.Contains(paths, want) {
+			t.Errorf("enumeration lacks %s", want)
+		}
+	}
+}
+
+var exampleRefs = []string{"forge.example.com", "example.com", "s-example"}
+
+// TestDerivedRefsStillDetectTheirWords pins the derivation and the scan
+// together on a site made of example.com names, so the mechanism the guard
+// relies on is checked at every commit whatever the checkout's remote holds.
+func TestDerivedRefsStillDetectTheirWords(t *testing.T) {
+	refs := refsFromRemote("https://forge.example.com/s-example/maitred.git")
+	if !slices.Equal(refs, exampleRefs) {
+		t.Fatalf("refs = %q; want %q", refs, exampleRefs)
 	}
 
 	dir := t.TempDir()
 	path := filepath.Join(dir, "leaked.md")
 	body := "an innocuous line\n" +
-		"one citing " + assembled + "/maitred#1\n" +
-		"one citing " + strings.ToUpper(assembled) + "/maitred#2\n"
+		"a mail to someone@" + refs[1] + "\n" +
+		"a citing " + strings.ToUpper(refs[2]) + "/maitred#1\n"
 	if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
 		t.Fatalf("write fixture: %v", err)
 	}
 
-	hits := scanFile(t, path, dir)
+	hits := scanFile(t, path, "leaked.md", refs)
 	if len(hits) != 2 {
 		t.Fatalf("want 2 hits, got %d (%v)", len(hits), hits)
 	}
@@ -89,71 +215,34 @@ func TestScannerStillDetectsAssembledRef(t *testing.T) {
 	}
 }
 
-// ignorePatterns returns the name patterns in .gitignore, so what the guard
-// passes over is what git keeps out of commits — and so out of the mirror —
-// rather than a second list that drifts away from it. A pattern committed
-// despite being ignored (`git add -f`) is the one blind spot the mirror would
-// publish and this scan would pass over. A pattern the guard cannot weigh as
-// a name — a path with a slash, or a negation — fails the test rather than
-// being guessed at, so .gitignore can never widen the blind spot quietly.
-func ignorePatterns(t *testing.T, root string) []string {
-	t.Helper()
-	data, err := os.ReadFile(filepath.Join(root, ".gitignore"))
-	if err != nil {
-		t.Fatalf("read .gitignore: %v", err)
+// TestScanTreeReadsEveryPathItIsGiven is the scan's own control: a list
+// walked past its second entry, or a path joined wrongly, would report a
+// clean tree whatever the files hold.
+func TestScanTreeReadsEveryPathItIsGiven(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "nested"), 0o755); err != nil {
+		t.Fatalf("make fixture directory: %v", err)
 	}
-	var patterns []string
-	for _, line := range strings.Split(string(data), "\n") {
-		line = strings.TrimSpace(line)
-		if line == "" || strings.HasPrefix(line, "#") {
-			continue
-		}
-		if strings.HasPrefix(line, "!") || strings.Contains(strings.TrimSuffix(line, "/"), "/") {
-			t.Fatalf("path pattern %q in .gitignore: the guard skips by name, so name what it must not skip here instead", line)
-		}
-		patterns = append(patterns, strings.TrimSuffix(line, "/"))
+	fixture := map[string]string{
+		"clean.md":       "an innocuous line\n",
+		"nested/leak.md": "a citing " + exampleRefs[2] + "/maitred#1\n",
+		"last.md":        "a mail to someone@" + exampleRefs[1] + "\n",
 	}
-	return patterns
-}
-
-func skipped(patterns []string, name string) bool {
-	for _, pattern := range patterns {
-		if ok, _ := filepath.Match(pattern, name); ok {
-			return true
+	for rel, body := range fixture {
+		if err := os.WriteFile(filepath.Join(dir, filepath.FromSlash(rel)), []byte(body), 0o644); err != nil {
+			t.Fatalf("write %s: %v", rel, err)
 		}
 	}
-	return false
-}
 
-func scanFile(t *testing.T, path, root string) []string {
-	t.Helper()
-	data, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatalf("read %s: %v", path, err)
+	hits := scanTree(t, dir, []string{"clean.md", "nested/leak.md", "last.md"}, exampleRefs)
+	if len(hits) != 2 {
+		t.Fatalf("want a hit from each of the two leaking files, got %v", hits)
 	}
-	rel, err := filepath.Rel(root, path)
-	if err != nil {
-		rel = path
-	}
-
-	// Forge logins are case-insensitive, so any other capitalisation of a
-	// reference resolves from the public mirror just as this one does: the scan
-	// therefore compares lower-cased text.
-	folded := make([]string, len(forbiddenRefs))
-	for i, ref := range forbiddenRefs {
-		folded[i] = strings.ToLower(ref)
-	}
-
-	var hits []string
-	for i, line := range strings.Split(string(data), "\n") {
-		foldedLine := strings.ToLower(line)
-		for j, ref := range folded {
-			if strings.Contains(foldedLine, ref) {
-				hits = append(hits, fmt.Sprintf("%s:%d: %q", rel, i+1, forbiddenRefs[j]))
-			}
+	for _, want := range []string{"nested/leak.md:1", "last.md:1"} {
+		if !strings.Contains(strings.Join(hits, " "), want) {
+			t.Errorf("hits %q: want one reporting %s", hits, want)
 		}
 	}
-	return hits
 }
 
 func repoRoot(t *testing.T) string {

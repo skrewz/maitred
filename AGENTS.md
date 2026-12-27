@@ -41,8 +41,10 @@ messages, PR titles/bodies, and — secondarily — code, config and docs:
   body or a committed file, in prose or in a citation. Cite issues and PRs
   as `repo#N` (e.g. `maitred#334`), never as `org/repo#N`, and address
   owners and teams by bare login handles rather than `@org/...` paths. The
-  guard test in `pkg/hygiene` fails `make test` if such a reference figures
-  in the tree (maitred#334). That guard sees files, not git history: a commit
+  guard in `pkg/hygiene` fails `make test` if the organisation, the forge
+  host or that host's parent domain figures in a tracked file, and derives
+  all three from the checkout's remote so that this page names none of them
+  (maitred#334). That guard sees files, not git history: a commit
   message carrying the word passes `make test` and reaches the mirror as
   permanent history, so treat commit messages the way the merge-trailer
   limitation below is treated — a channel only the pre-mirror rewrite (#57)
