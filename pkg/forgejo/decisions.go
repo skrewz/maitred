@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -287,8 +288,8 @@ type State struct {
 	// ForestApproval is what the re-fetch observed of the forest
 	// claiming the issue under consideration, assembled exactly where
 	// an `implement` row can reach an issue a forest claims: the
-	// standing of its tracker's verdict and whether the standing
-	// approval's coverage record covers this issue
+	// standing of its tracker's verdict and the coverage record the
+	// standing approval left beside the forest's digest
 	// (§forgejo/decisions/actions, §forgejo/state/forest-digest,
 	// s-git/maitred#332). Nil exactly when no forest claims the issue
 	// for this row: no `ideation` root among its blockers, the issue is
@@ -297,46 +298,61 @@ type State struct {
 	// stands under the teardown order, the root blocks no open tracker
 	// for a verdict to stand on, or the path never asks the `implement`
 	// row. While armed, the verdict and the record answer on every path
-	// that dispatches `implement`, so no path starts work the others
-	// hold off (s-git/maitred#332).
+	// that dispatches `implement` — the opened row, the sweep and the
+	// cascade's leg — so no path starts the work the others hold off.
+	// The `reassess` row is not one of those paths, and asks nothing of
+	// this gate: it dispatches an agent to read the issue, and whether
+	// that agent starts implementation work is its prompt's question —
+	// the prompt the other member of this forest rewrites
+	// (s-git/maitred#332, s-puppet#420).
 	ForestApproval *ForestApprovalGate
 }
 
 // ForestApprovalGate is what the re-fetch observed of the forest
 // claiming one work item: the verdict standing on the forest's open
-// tracker, and whether the standing approval's coverage record — the
-// members the last read of that verdict covered, read back from the
-// forest's slot beside its digest — includes the issue under
-// consideration (§forgejo/decisions/actions, §forgejo/state/forest-digest,
+// tracker, and the coverage record — the members the last read of that
+// verdict covered, read back from the forest's slot beside its digest —
+// beside the reference of the member under consideration
+// (§forgejo/decisions/actions, §forgejo/state/forest-digest,
 // s-git/maitred#332). Whether a standing approval covers a member is a
 // fact about the graph and never about clocks: no field of this gate is
 // a timestamp, and no rule reading one compares when an issue was
 // touched with when a label was written. The reads belong to the
-// pipeline, the answer to the predicate, keeping Decide pure.
+// pipeline, the answer to the predicate, keeping Decide pure: the record
+// is carried here once, in the shape the slot holds it, and the
+// predicate asks the one coverage question of it.
 type ForestApprovalGate struct {
 	// TrackerRepo and TrackerNumber name the forest's open outcome
 	// tracker — the object the verdict stands on, and the name the
 	// hold-off gives when the gate holds implementation work off.
 	TrackerRepo   string
 	TrackerNumber int
-	// Approved and Unapproved state which verdict label stands on that
-	// open tracker, the approval outranking a rejection standing beside
-	// it — the precedence the fold states (§forgejo/decisions/transition-table,
-	// s-git/maitred#302).
+	// Approved and Unapproved state which verdict stands on that open
+	// tracker, read through verdictStanding — so the approval is what
+	// outranks a rejection standing beside it, the precedence the fold
+	// states (§forgejo/decisions/transition-table, §forgejo/decisions/
+	// actionable-state-digest, s-git/maitred#302).
 	Approved   bool
 	Unapproved bool
-	// Covered states that the coverage record includes the issue under
-	// consideration: the last read that landed under an approval
-	// standing saw this member among the forest's rows.
-	Covered bool
-	// EverApproved states that an approval has stood over this forest
-	// at a landed read at all, which is what it means for the record
-	// to exist. A member outside a record is a member the forest gained
-	// since an approval; with no record there has been no approval to
-	// gain since, and a forest never yet approved is dispatched for its
-	// members exactly as before, a review being no prerequisite for
-	// work to start (s-git/maitred#332).
-	EverApproved bool
+	// Member is the work item under consideration, by the reference the
+	// coverage record is keyed by — the same shape the fold stamps.
+	Member string
+	// ApprovedMembers is the coverage record itself: the members the
+	// last read that landed under an approval standing saw in the
+	// forest. Absence is the answer to two different questions, and this
+	// field states both — a member not in it is one the forest gained
+	// since that read, and no record at all is a forest no approval has
+	// ever stood over, whose members are dispatched as work items no
+	// verdict speaks of, a review being no prerequisite for work to
+	// start (s-git/maitred#332).
+	ApprovedMembers []string
+}
+
+// coversMember is the one coverage question the gate answers: did a
+// read that landed under an approval standing see this member in the
+// forest (§forgejo/state/forest-digest, s-git/maitred#332)?
+func (g *ForestApprovalGate) coversMember() bool {
+	return slices.Contains(g.ApprovedMembers, g.Member)
 }
 
 // ForestDigestGate is what the re-fetch observed of one forest's

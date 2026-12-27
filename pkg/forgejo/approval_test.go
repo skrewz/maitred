@@ -79,17 +79,27 @@ func approvalRecord(t *testing.T, store *Store, members []string, digest string)
 	}
 }
 
-// approvalGate is the gate the assembly answers with for a member of a
-// forest whose tracker stands under the labels given.
+// approvalGate is the gate the assembly answers with for member #7 of a
+// forest whose tracker stands under the labels given: the coverage
+// record, in the shape the slot holds it, carrying that member exactly
+// when covered says it does, and no record at all when everApproved
+// says no approval ever stood (§forgejo/state/forest-digest,
+// s-git/maitred#332).
 func approvalGate(approved, unapproved, covered, everApproved bool) *ForestApprovalGate {
-	return &ForestApprovalGate{
+	g := &ForestApprovalGate{
 		TrackerRepo:   "o/out",
 		TrackerNumber: approvalTracker,
 		Approved:      approved,
 		Unapproved:    unapproved,
-		Covered:       covered,
-		EverApproved:  everApproved,
+		Member:        "o/r#7",
 	}
+	if everApproved {
+		g.ApprovedMembers = []string{"o/r#60"}
+		if covered {
+			g.ApprovedMembers = append(g.ApprovedMembers, g.Member)
+		}
+	}
+	return g
 }
 
 // corruptForestSlot makes the forest's slot unreadable — a file that
@@ -290,7 +300,7 @@ func TestForestApprovalGate_AssemblesTheStandingFromTheGraph(t *testing.T) {
 		if err != nil {
 			t.Fatalf("forestApprovalGate: %v", err)
 		}
-		if g == nil || !g.Approved || g.Unapproved || !g.Covered || !g.EverApproved {
+		if g == nil || !g.Approved || g.Unapproved || !g.coversMember() || g.ApprovedMembers == nil {
 			t.Fatalf("gate = %+v, want the approval standing and the member covered by the record", g)
 		}
 		if g.TrackerRepo != "o/out" || g.TrackerNumber != approvalTracker {
@@ -305,7 +315,7 @@ func TestForestApprovalGate_AssemblesTheStandingFromTheGraph(t *testing.T) {
 		if err != nil {
 			t.Fatalf("forestApprovalGate: %v", err)
 		}
-		if g == nil || !g.Approved || g.Covered || !g.EverApproved {
+		if g == nil || !g.Approved || g.coversMember() || g.ApprovedMembers == nil {
 			t.Fatalf("gate = %+v, want the approval standing and the newcomer uncovered", g)
 		}
 	})
@@ -404,14 +414,14 @@ func TestForestApprovalGate_AssemblesTheStandingFromTheGraph(t *testing.T) {
 		if err != nil {
 			t.Fatalf("forestApprovalGate: %v", err)
 		}
-		if g == nil || g.EverApproved || g.Covered || g.Approved || g.Unapproved {
+		if g == nil || g.ApprovedMembers != nil || g.Approved || g.Unapproved {
 			t.Fatalf("gate = %+v, want a forest no approval has ever stood over", g)
 		}
 	})
 	t.Run("a member whose read named no repository is keyed as the record holds it", func(t *testing.T) {
 		// A single-object read may carry no repository object, and the
 		// reference the fold stamped is the root's repository beside the
-		// number: built from the empty field alone the member would be
+		// number: built from the empty field alone, the member would be
 		// "#82", which no record can contain, and the hold-off would name
 		// a read the engine had decided it did not owe
 		// (§forgejo/webhook/re-fetch, s-git/maitred#332).
@@ -424,7 +434,7 @@ func TestForestApprovalGate_AssemblesTheStandingFromTheGraph(t *testing.T) {
 		if err != nil {
 			t.Fatalf("forestApprovalGate: %v", err)
 		}
-		if g == nil || !g.Covered {
+		if g == nil || !g.coversMember() {
 			t.Fatalf("gate = %+v, want the event's repository to key the member's reference", g)
 		}
 	})
@@ -643,9 +653,9 @@ func TestDispatchCascade_ForestMemberOutsideTheApproval(t *testing.T) {
 // TestEvent_ForestApproval_UnreadableRecordHoldsTheMember states the
 // failure mode the gate must not have: a slot that cannot be read is no
 // forest that was never approved. The member the record holds back is
-// dispatched by nothing until the slot can be read again — the hold-off
-// names the input that went unread, and the sweep asks again
-// (§forgejo/state/lossiness, §forgejo/webhook/the-pipeline,
+// dispatched by nothing until the slot can be read again — the
+// hold-off names the input that went unread, and the sweep asks
+// again (§forgejo/state/lossiness, §forgejo/webhook/the-pipeline,
 // s-git/maitred#332).
 func TestEvent_ForestApproval_UnreadableRecordHoldsTheMember(t *testing.T) {
 	eng, api, q, store := newTestEngine(t)

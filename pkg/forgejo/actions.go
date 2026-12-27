@@ -242,10 +242,12 @@ func init() {
 			digest: declaredDigestFor(ActionTeardownForest),
 		},
 		// The forest-review declaration reads the tracker's own labels,
-		// the rows gating it and the one declaration beside them: a
-		// tracker carrying neither verdict label is a forest owed a read,
-		// either label standing is a verdict already given, and the
-		// declared identity names the login the review goes out under.
+		// the rows gating it, the forest's own digest beside them and the
+		// one declaration more: a tracker carrying neither verdict label
+		// is a forest owed a read, either label standing is a verdict
+		// already given, the digest says which forest that read is owed
+		// of, and the declared identity names the login the review goes
+		// out under.
 		// The read is owed of a forest, so the gate is read in the
 		// predicate rather than beside the asking rows, and a path
 		// asking the declaration alone owes no read of no forest
@@ -670,14 +672,13 @@ var declaredInputFolds = map[string]func(subject string, s State) []string{
 		return []string{"forest " + forestRef(s.ForestGate.RootRepo, s.ForestGate.RootNumber) + " " + s.ForestGate.Current}
 	},
 	"forest approval gate": func(_ string, s State) []string {
-		// The gate states a fact only where it holds the member off:
-		// every released answer folds as the nothing the row folded
-		// before the gate existed, so the gate's arrival moves no digest
-		// of a member it releases and the hold itself watermarks nothing
-		// — no dispatch records it. The answer is derived through the
-		// one seat that words the hold-offs, so the fold and the
-		// predicate cannot disagree on where the rule decides
-		// (§forgejo/decisions/inputs, §forgejo/state/forest-digest,
+		// The gate states a fact only where it holds the member off: a
+		// member it releases folds as nothing, so no digest of a released
+		// member moved when the gate arrived, and the hold itself
+		// watermarks nothing — no dispatch records it. The answer is
+		// derived through the one seat that words the hold-offs, so the
+		// fold and the predicate cannot disagree on where the rule
+		// decides (§forgejo/decisions/inputs, §forgejo/state/forest-digest,
 		// s-git/maitred#332).
 		g := s.ForestApproval
 		if g == nil || s.Issue == nil {
@@ -935,19 +936,20 @@ func implementReady(_ Event, s State) (Decision, readyAnswer) {
 // that owes it is inert naming that, and no member waits on it — the
 // same answer an undeclared identity gives every row that dispatches
 // under an identity. ok reports that the gate holds the member off; a
-// released member dispatches as it did before the gate existed.
+// member the record carries dispatches as any work item no verdict
+// speaks of does.
 func forestApprovalHoldOff(a Action, number int, g *ForestApprovalGate, reviewer string) (Decision, bool) {
 	tracker := forestRef(g.TrackerRepo, g.TrackerNumber)
 	switch {
-	case g.Unapproved && !g.Approved:
+	case g.Unapproved:
 		return holdOffUnsatisfied(a,
 			fmt.Sprintf("issue %d is a member of the forest tracked by %s standing under %s: the reviewer's rejection holds every member of its forest, and the curation that verdict woke is where the wait ends",
 				number, tracker, LabelUnapprovedForest), "forest approval gate"), true
-	case g.Approved && !g.Covered && reviewer != "":
+	case g.Approved && !g.coversMember() && reviewer != "":
 		return holdOffUnsatisfied(a,
 			fmt.Sprintf("issue %d is a member of the forest tracked by %s standing under %s: the standing approval does not cover the member, and the forest is owed the fresh read that would cover it",
 				number, tracker, LabelApprovedForest), "forest approval gate"), true
-	case !g.Approved && !g.Unapproved && !g.Covered && g.EverApproved && reviewer != "":
+	case !g.Approved && !g.Unapproved && len(g.ApprovedMembers) > 0 && !g.coversMember() && reviewer != "":
 		return holdOffUnsatisfied(a,
 			fmt.Sprintf("issue %d is a member of the forest tracked by %s carrying neither %s nor %s: the member was gained since the forest last stood approved, and waits for the read that verdict will come from",
 				number, tracker, LabelApprovedForest, LabelUnapprovedForest), "forest approval gate"), true

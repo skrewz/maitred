@@ -359,13 +359,24 @@ func (f *fold) memberRefs() []string {
 
 // unapproved is the verdict the fold reports: an open tracker of the
 // forest carries the reviewer's rejection and no tracker carries the
-// approval. The approval is what outranks a rejection because it is the
-// stable state — the one in which neither curation nor review asks — and
-// both verdicts standing at once is a reviewer having read the forest
-// the rejection asked for while the stale label stood
-// (§forgejo/decisions/transition-table, s-git/maitred#302).
+// approval — verdictStanding's answer for the two labels as this fold
+// read them (§forgejo/decisions/transition-table, s-git/maitred#302).
 func (f *fold) unapproved() bool {
-	return f.verdictRejected && !f.verdictApproved
+	_, rejected := verdictStanding(f.verdictApproved, f.verdictRejected)
+	return rejected
+}
+
+// verdictStanding is the precedence a forest's two verdict labels stand
+// by, stated once for both readers of a verdict: the fold beside the
+// digest, and the approval gate's one blocks listing on the paths that
+// pay no fold. The approval outranks a rejection standing beside it
+// because it is the stable state — the one in which neither curation nor
+// review asks — and both verdicts standing at once is a reviewer having
+// read the forest the rejection asked for while the stale label stood
+// (§forgejo/decisions/transition-table, §forgejo/decisions/actionable-
+// state-digest, s-git/maitred#302, s-git/maitred#332).
+func verdictStanding(approved, unapproved bool) (standing, rejected bool) {
+	return approved, unapproved && !approved
 }
 
 // foldedFact is one fact: its component and its encoded text.
