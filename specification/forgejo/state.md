@@ -183,14 +183,14 @@ whose digest moved but whose components cannot be localised, so the
 gate dispatches with its reason naming no component beyond the digest
 itself. A slot carrying no coverage record reads as a forest no
 approval has ever stood over: under no verdict its members are
-dispatched as before the gate, and under a standing approval they wait
-for the fresh read the `forest-review` row owes, which lands the record
-again — the loss costs a read, not a person hunting for a label
-(s-git/maitred#332). A slot that will not parse at all states no such
-fact: reading it is a re-fetch failure, held off and asked again by the
-next sweep, never the "never approved" reading that would release the
-member that record holds back (§forgejo/webhook/the-pipeline,
-s-git/maitred#332).
+dispatched as any work item no verdict speaks of is, and under a
+standing approval they wait for the fresh read the `forest-review` row
+owes, which lands the record again — the loss costs a read, not a person
+hunting for a label (s-git/maitred#332). A slot that will not parse at
+all states no such fact: reading it is a re-fetch failure, held off and
+asked again by the next sweep, never the "never approved" reading that
+would release the member that record holds back
+(§forgejo/webhook/the-pipeline, s-git/maitred#332).
 
 ## Lossiness
 
