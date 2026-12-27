@@ -186,7 +186,11 @@ approval has ever stood over: under no verdict its members are
 dispatched as before the gate, and under a standing approval they wait
 for the fresh read the `forest-review` row owes, which lands the record
 again — the loss costs a read, not a person hunting for a label
-(s-git/maitred#332).
+(s-git/maitred#332). A slot that will not parse at all states no such
+fact: reading it is a re-fetch failure, held off and asked again by the
+next sweep, never the "never approved" reading that would release the
+member that record holds back (§forgejo/webhook/the-pipeline,
+s-git/maitred#332).
 
 ## Lossiness
 

@@ -1479,9 +1479,12 @@ compares when an issue was touched with when a label was written: which
 members a standing approval covers is a fact of the graph, held in the
 store rather than inferred from a clock (s-git/maitred#332). Absent — the
 gate unarmed — is not unproven: it is the standing the row decided on
-before the gate existed. A failed membership read is a re-fetch failure
-like any other: a hold-off the next sweep backstops, never a decision
-from a half-read forest (§forgejo/webhook/re-fetch).
+before the gate existed. A failed membership read, and a coverage record
+that will not parse, are re-fetch failures like any other: a hold-off the
+next sweep backstops, never a decision from a half-read forest, and never
+the reading "never approved" that would release the member the record
+holds back (§forgejo/webhook/re-fetch, §forgejo/state/lossiness,
+s-git/maitred#332).
 
 **Watermark** — the last dispatch for the object's key
 (§forgejo/state/watermark), or none.

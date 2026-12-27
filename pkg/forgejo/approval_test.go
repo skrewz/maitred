@@ -2,6 +2,8 @@ package forgejo
 
 import (
 	"errors"
+	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -87,6 +89,19 @@ func approvalGate(approved, unapproved, covered, everApproved bool) *ForestAppro
 		Unapproved:    unapproved,
 		Covered:       covered,
 		EverApproved:  everApproved,
+	}
+}
+
+// corruptForestSlot makes the forest's slot unreadable — a file that
+// will not parse, which is what a torn write or a hand-edited store
+// leaves — so a test can ask what the engine does when the coverage
+// record cannot be read at all (§forgejo/state/lossiness,
+// s-git/maitred#332).
+func corruptForestSlot(t *testing.T, store *Store, repo string, rootNumber int) {
+	t.Helper()
+	path := filepath.Join(store.dir, ForestKey(repo, rootNumber).fileName())
+	if err := os.WriteFile(path, []byte("{ not the slot's json"), 0o600); err != nil {
+		t.Fatalf("corrupt the forest slot: %v", err)
 	}
 }
 
@@ -393,6 +408,37 @@ func TestForestApprovalGate_AssemblesTheStandingFromTheGraph(t *testing.T) {
 			t.Fatalf("gate = %+v, want a forest no approval has ever stood over", g)
 		}
 	})
+	t.Run("a member whose read named no repository is keyed as the record holds it", func(t *testing.T) {
+		// A single-object read may carry no repository object, and the
+		// reference the fold stamped is the root's repository beside the
+		// number: built from the empty field alone the member would be
+		// "#82", which no record can contain, and the hold-off would name
+		// a read the engine had decided it did not owe
+		// (§forgejo/webhook/re-fetch, s-git/maitred#332).
+		eng, api, _, store := newTestEngine(t)
+		newcomer, _ := approvalForest(t, api)
+		approvalRecord(t, store, []string{"o/r#80", "o/r#81", "o/r#82"}, "d")
+		unnamed := newcomer
+		unnamed.Repository = ""
+		g, err := eng.forestApprovalGate(Event{Type: EventIssueOpened, Repo: "o/r"}, &unnamed, api.deps[newcomer.Number])
+		if err != nil {
+			t.Fatalf("forestApprovalGate: %v", err)
+		}
+		if g == nil || !g.Covered {
+			t.Fatalf("gate = %+v, want the event's repository to key the member's reference", g)
+		}
+	})
+	t.Run("a slot that will not parse is a failed read, not a forest never approved", func(t *testing.T) {
+		// Absence is a fact about the forest; an unreadable slot says
+		// nothing, and reading it as "never approved" would release the
+		// very member the record holds back.
+		eng, api, _, store := newTestEngine(t)
+		newcomer, _ := approvalForest(t, api)
+		corruptForestSlot(t, store, "o/r", approvalRoot)
+		if _, err := eng.forestApprovalGate(Event{Type: EventIssueOpened, Repo: "o/r"}, &newcomer, api.deps[newcomer.Number]); err == nil {
+			t.Fatal("forestApprovalGate answered, want the unreadable record as a failed read")
+		}
+	})
 }
 
 // TestForestFold_ReportsTheMembersAndTheApproval: the fold a read makes
@@ -433,11 +479,14 @@ func TestForestFold_ReportsTheMembersAndTheApproval(t *testing.T) {
 // carries the stored record forward untouched (§forgejo/state/forest-digest,
 // s-git/maitred#332).
 func TestRefreshForestDigest_StampsTheReadThatLanded(t *testing.T) {
-	stampedGate := func(approved bool, current string, members []string) State {
+	// stampedGate is the state a refresh is asked with: the fold's own
+	// observation, beside the coverage record the same re-fetch read off
+	// the slot — the refresh writes those two and loads nothing itself.
+	stampedGate := func(approved bool, current string, members, carried []string) State {
 		return State{ForestGate: &ForestDigestGate{
 			RootRepo: "o/r", RootNumber: approvalRoot,
 			Current: current, Stored: "stored-digest",
-			Approved: approved, Members: members,
+			Approved: approved, Members: members, ApprovedMembers: carried,
 		}}
 	}
 	readSlot := func(t *testing.T, store *Store) *Watermark {
@@ -451,7 +500,7 @@ func TestRefreshForestDigest_StampsTheReadThatLanded(t *testing.T) {
 	t.Run("a review landing under an approval stamps the members it read", func(t *testing.T) {
 		eng, _, _, store := newTestEngine(t)
 		approvalRecord(t, store, []string{"o/r#80"}, "stored-digest")
-		eng.refreshForestDigest(stampedGate(true, "current-digest", []string{"o/r#80", "o/r#82"}), ActionForestReview)
+		eng.refreshForestDigest(stampedGate(true, "current-digest", []string{"o/r#80", "o/r#82"}, nil), ActionForestReview)
 		w := readSlot(t, store)
 		if w.Digest != "current-digest" {
 			t.Errorf("digest = %q, want the observation the read made", w.Digest)
@@ -463,7 +512,7 @@ func TestRefreshForestDigest_StampsTheReadThatLanded(t *testing.T) {
 	t.Run("a review landing that stamps writes beside an unmoved digest", func(t *testing.T) {
 		eng, _, _, store := newTestEngine(t)
 		approvalRecord(t, store, []string{"o/r#80"}, "stored-digest")
-		eng.refreshForestDigest(stampedGate(true, "stored-digest", []string{"o/r#80", "o/r#82"}), ActionForestReview)
+		eng.refreshForestDigest(stampedGate(true, "stored-digest", []string{"o/r#80", "o/r#82"}, nil), ActionForestReview)
 		w := readSlot(t, store)
 		if !slices.Equal(w.ApprovedMembers, []string{"o/r#80", "o/r#82"}) {
 			t.Errorf("record = %v, want the stamp to survive the digest-equality skip", w.ApprovedMembers)
@@ -472,7 +521,7 @@ func TestRefreshForestDigest_StampsTheReadThatLanded(t *testing.T) {
 	t.Run("a review landing under no verdict stamps nothing", func(t *testing.T) {
 		eng, _, _, store := newTestEngine(t)
 		approvalRecord(t, store, []string{"o/r#80"}, "stored-digest")
-		eng.refreshForestDigest(stampedGate(false, "current-digest", []string{"o/r#80", "o/r#82"}), ActionForestReview)
+		eng.refreshForestDigest(stampedGate(false, "current-digest", []string{"o/r#80", "o/r#82"}, []string{"o/r#80"}), ActionForestReview)
 		w := readSlot(t, store)
 		if !slices.Equal(w.ApprovedMembers, []string{"o/r#80"}) {
 			t.Errorf("record = %v, want the last approval's coverage kept by a read that covers none", w.ApprovedMembers)
@@ -481,7 +530,7 @@ func TestRefreshForestDigest_StampsTheReadThatLanded(t *testing.T) {
 	t.Run("any other refresh carries the record forward", func(t *testing.T) {
 		eng, _, _, store := newTestEngine(t)
 		approvalRecord(t, store, []string{"o/r#80"}, "stored-digest")
-		eng.refreshForestDigest(stampedGate(true, "current-digest", []string{"o/r#80", "o/r#82"}), ActionDecompose)
+		eng.refreshForestDigest(stampedGate(true, "current-digest", []string{"o/r#80", "o/r#82"}, []string{"o/r#80"}), ActionDecompose)
 		w := readSlot(t, store)
 		if w.Digest != "current-digest" {
 			t.Errorf("digest = %q, want the moved digest refreshed", w.Digest)
@@ -589,4 +638,28 @@ func TestDispatchCascade_ForestMemberOutsideTheApproval(t *testing.T) {
 	t.Run("a covered member lands from the closure as today", func(t *testing.T) {
 		run(t, []string{"o/r#80", "o/r#81", "o/r#82"})
 	})
+}
+
+// TestEvent_ForestApproval_UnreadableRecordHoldsTheMember states the
+// failure mode the gate must not have: a slot that cannot be read is no
+// forest that was never approved. The member the record holds back is
+// dispatched by nothing until the slot can be read again — the hold-off
+// names the input that went unread, and the sweep asks again
+// (§forgejo/state/lossiness, §forgejo/webhook/the-pipeline,
+// s-git/maitred#332).
+func TestEvent_ForestApproval_UnreadableRecordHoldsTheMember(t *testing.T) {
+	eng, api, q, store := newTestEngine(t)
+	eng.cfg.ForestReviewerIdentity = "forest-reviewer"
+	newcomer, _ := approvalForest(t, api)
+	approvalRecord(t, store, []string{"o/r#80", "o/r#81"}, "a-digest-no-path-recalls")
+	corruptForestSlot(t, store, "o/r", approvalRoot)
+
+	eng.HandleEvent(Event{Type: EventIssueOpened, Repo: "o/r", Kind: KindIssue, Number: newcomer.Number, Sender: "alice"})
+	if tasks := q.all(); len(tasks) != 0 {
+		t.Fatalf("got %d tasks, want no work started on a record the engine could not read", len(tasks))
+	}
+	d := decisionFor(t, eng, Key{Repo: "o/r", Kind: KindIssue, Number: newcomer.Number})
+	if !strings.Contains(d.Reason, "forest approval gate could not be proven") {
+		t.Errorf("reason = %q, want it to name the input that went unread", d.Reason)
+	}
 }

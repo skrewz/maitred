@@ -753,9 +753,21 @@ func (e *Engine) forestApprovalGate(ev Event, issue *Issue, blockers []Issue) (*
 	if err != nil {
 		return nil, fmt.Errorf("forgejo: forest approval: scope of the root %s: %w", forestRef(rootRepo, root.Number), err)
 	}
+	// The member's reference is keyed the way the root's is: a
+	// single-object read may name no repository, and the reference the
+	// coverage record holds is the one the fold built from the root's own
+	// listing, where a row that lists no repository lives where the root
+	// does. Left empty here, the member would be `#82`, which no record
+	// can contain, and the hold-off would name a read the engine has
+	// decided it does not owe (§forgejo/webhook/re-fetch,
+	// §forgejo/state/forest-digest).
+	memberRepo := issue.Repository
+	if memberRepo == "" {
+		memberRepo = ev.Repo
+	}
 	if !admits {
 		e.log.Debug("approval gate skips a root in a repository no maitred role names",
-			"root", forestRef(rootRepo, root.Number), "member", forestRef(issue.Repository, issue.Number))
+			"root", forestRef(rootRepo, root.Number), "member", forestRef(memberRepo, issue.Number))
 		return nil, nil
 	}
 	rootOwner, rootName := splitRepo(rootRepo)
@@ -800,10 +812,18 @@ func (e *Engine) forestApprovalGate(ev Event, issue *Issue, blockers []Issue) (*
 		return nil, nil
 	}
 	key := ForestKey(rootRepo, root.Number)
+	// Absence and an unreadable slot are different answers, and only the
+	// first is a fact: no slot is a forest no approval has ever stood
+	// over, while a slot that will not parse says nothing at all. The
+	// second is therefore the re-fetch's own failure, the way every other
+	// read here is one — a hold-off the next sweep backstops. Downgrading
+	// it to "never approved" would release exactly the member the record
+	// holds back, which is this gate's own control bypassed on the path
+	// where its state went unreadable (§forgejo/webhook/the-pipeline,
+	// §forgejo/state/lossiness, s-git/maitred#332).
 	stored, err := e.store.Load(key)
 	if err != nil {
-		e.log.Warn("load forest approval record (treating the forest as never approved)", "forest", key.String(), "error", err)
-		stored = nil
+		return nil, fmt.Errorf("forgejo: forest approval: reading the coverage record for %s: %w", key.String(), err)
 	}
 	record := []string(nil)
 	if stored != nil {
@@ -814,7 +834,7 @@ func (e *Engine) forestApprovalGate(ev Event, issue *Issue, blockers []Issue) (*
 		TrackerNumber: tracker.Number,
 		Approved:      approved,
 		Unapproved:    unapproved,
-		Covered:       slices.Contains(record, forestRef(issue.Repository, issue.Number)),
+		Covered:       slices.Contains(record, forestRef(memberRepo, issue.Number)),
 		EverApproved:  record != nil,
 	}, nil
 }
@@ -841,8 +861,8 @@ func (e *Engine) forestApprovalGate(ev Event, issue *Issue, blockers []Issue) (*
 // covers no member for an approval that does not stand, and the record
 // of the last one that stood stays readable, so a curation run that
 // clears a verdict before touching a member stalls no work already in
-// flight. Every other refresh carries the stored record forward
-// untouched.
+// flight. Every other refresh carries the record this re-fetch read
+// forward untouched.
 func (e *Engine) refreshForestDigest(st State, action Action) {
 	g := st.ForestGate
 	if g == nil || g.Current == "" {
@@ -857,16 +877,22 @@ func (e *Engine) refreshForestDigest(st State, action Action) {
 	if stamp {
 		w.ApprovedMembers = g.Members
 	} else {
-		stored, err := e.store.Load(key)
-		if err != nil {
-			e.log.Warn("load forest slot before refresh (the record may be lost)", "forest", key.String(), "error", err)
-		} else if stored != nil {
-			w.ApprovedMembers = stored.ApprovedMembers
+		w.ApprovedMembers = g.ApprovedMembers
+	}
+	// Both facts travel in the one write, under the forest key's own lock:
+	// the record this observation read (or stamped) is written beside the
+	// digest it was read with, so a refresh reached from another key — a
+	// decompose run's under the root, a review's stamp under the tracker —
+	// cannot interleave and drop one of the two. The record needs no load
+	// of its own: the gate carries the one this re-fetch read, and writing
+	// what a failed load left unread would erase the coverage the slot
+	// promises to carry forward (§forgejo/state/concurrency,
+	// §forgejo/state/forest-digest, s-git/maitred#332).
+	e.store.WithKeyLock(key, func() {
+		if err := e.store.saveLocked(key, w); err != nil {
+			e.log.Error("save forest digest", "forest", key.String(), "error", err)
 		}
-	}
-	if err := e.store.Save(key, w); err != nil {
-		e.log.Error("save forest digest", "forest", key.String(), "error", err)
-	}
+	})
 }
 
 // connectedIssues fetches the one hop the merge gate and the landing-set
