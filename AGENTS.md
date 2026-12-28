@@ -52,9 +52,8 @@ messages, PR titles/bodies, and — secondarily — code, config and docs:
   a checkout whose owner declared it publishes nothing with `git config
   hygiene.skip true`; a remote that names no site is an error, not a pass
   (maitred#334). A sibling repository's name is beyond that derivation: nothing
-  in this tree or in a remote names it, so only the rule above guards those,
-  until a check that knows the site's repositories runs at the mirror's own
-  sync step. That guard sees files, not git history: a commit message carrying
+  in this tree or in a remote names it, so only the rule above guards those.
+  That guard sees files, not git history: a commit message carrying
   the word passes `make test` and reaches the mirror as permanent history. The
   merge-trailer limitation below covers the part of that channel the forge
   writes itself — #57 is about those trailers and the host they carry.
