@@ -513,6 +513,20 @@ func TestForestFold_ReportsTheMembersAndTheApproval(t *testing.T) {
 	if !slices.Equal(obs.members, want) {
 		t.Errorf("members = %v, want the pull-request edge left out of the membership", obs.members)
 	}
+	// A closed row is no member a standing approval covers, the way every
+	// other reading of a forest's members holds closed rows out: it waits
+	// for no implementation work, so naming it would owe the forest a
+	// fresh read for nothing and would leave it covered unread were it
+	// reopened later (§forgejo/state/forest-digest, s-git/maitred#332).
+	api.blocks[approvalRoot] = append(api.blocks[approvalRoot],
+		approvalIssue("o/r", 96, "closed", LabelAgenticAutoMerge))
+	obs, err = digestFold(t, api, api.issues[approvalRoot])
+	if err != nil {
+		t.Fatalf("fold beside a closed member: %v", err)
+	}
+	if !slices.Equal(obs.members, want) {
+		t.Errorf("members = %v, want the closed row left out of the membership", obs.members)
+	}
 }
 
 // TestRefreshForestDigest_StampsTheReadThatLanded states who writes the

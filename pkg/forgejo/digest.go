@@ -178,12 +178,17 @@ func (e *Engine) forestFold(root *Issue, engineAccount, decomposerIdentity strin
 		} else {
 			// A member row is recorded for the coverage record beside
 			// its facts: which issues the forest holds, as this read of
-			// the graph saw them. A pull-request row is not one of them,
-			// the way every other reading of a forest's members holds
-			// pull requests out: naming one would owe the forest a read
-			// for an edge that is a delivery, not a member
-			// (§forgejo/state/forest-digest, s-git/maitred#332).
-			if !b.IsPull {
+			// the graph saw them. A closed row and a pull-request row are
+			// not among them, the way every other reading of a forest's
+			// members holds closed rows and pull requests out: the record
+			// answers whose implementation work waits, and a closed row
+			// waits for nothing while a pull request is a delivery, not a
+			// member. Naming either would owe the forest a read for work
+			// no member is waiting on, and a row closed at the read and
+			// reopened later would stand covered by a verdict that never
+			// saw it (§forgejo/state/forest-digest,
+			// s-git/maitred#332).
+			if b.State == "open" && !b.IsPull {
 				f.member(ref)
 			}
 		}

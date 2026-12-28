@@ -153,7 +153,10 @@ blocker and comment — so the gate that finds a moved digest can name
 which component moved (§forgejo/decisions/actionable-state-digest,
 s-git/maitred#209). Beside them the slot carries the **approval coverage
 record** — **approved_members** — the references of the members the last
-read of the tracker's verdict covered: a `forest-review` whose dispatch
+read of the tracker's verdict covered: the forest's **open** rows, a
+closed row and a pull request held out as every other reading of its
+members holds them, so a row closed at the read and reopened later is
+owed the read it never had. A `forest-review` whose dispatch
 lands while the fold observes `approved-forest` standing stamps into the
 slot the members its own fold read, and every other write carries the
 stored record forward untouched, so the coverage survives the digest
