@@ -398,14 +398,7 @@ func TestCheckoutStancesPinTheGate(t *testing.T) {
 		{name: "no remote", remote: "", fail: true},
 		{name: "site host, root-level repository", remote: "https://forge.example.com/maitred.git", fail: true},
 		{name: "site host, nested group", remote: "https://forge.example.com/infra/s-example/maitred.git", fail: true},
-		// A fork of this repository on the site's forge is indistinguishable
-		// from the site's own repository by remote alone, so the organisation
-		// half reads the fork's account (maitred#334's blind spot).
-		{
-			name:   "site host, fork of this repository",
-			remote: "https://forge.example.com/someone/maitred.git",
-			refs:   siteRefs{locations: exampleRefs.locations, org: "someone"},
-		},
+		{name: "site host, fork of this repository", remote: "https://forge.example.com/someone/maitred.git", refs: siteRefs{locations: exampleRefs.locations, org: "someone"}},
 		{name: "declared quiet", remote: "", declared: true, skip: true},
 	} {
 		plan := planFor(test.remote, test.declared)
