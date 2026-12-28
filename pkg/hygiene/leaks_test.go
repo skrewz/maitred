@@ -29,6 +29,14 @@ import (
 // is the mirror itself, where the guard has nothing left to withhold.
 const publicForgeHost = "github.com"
 
+// replicatedAsIs names the tracked paths the mirror is ruled to publish exactly as
+// this tree holds them, site reference included (maitred#334). CODEOWNERS is the
+// one so far: a grant line has to name a team at the forge this repository is
+// served from to be worth anything there, and that form carries the organisation
+// word. The guard reads these paths and counts what it finds rather than passing
+// them unread.
+var replicatedAsIs = []string{"CODEOWNERS"}
+
 // publishesNothing reports the declaration a checkout carries that it publishes
 // nothing. It lives in the checkout's git config, which the mirror does not
 // publish, so unlike the site's names it can never travel into the tree.
@@ -194,9 +202,27 @@ func TestTreeCarriesNoForbiddenRef(t *testing.T) {
 	refs := plan.refs
 	t.Logf("guarding against %d reference(s) derived from the remote", len(refs))
 
-	var hits []string
+	var hits, ruled []string
+	ruledPaths := 0
 	for _, rel := range trackedFiles(t, root) {
-		hits = append(hits, scanFile(t, filepath.Join(root, filepath.FromSlash(rel)), rel, refs)...)
+		found := scanFile(t, filepath.Join(root, filepath.FromSlash(rel)), rel, refs)
+		if slices.Contains(replicatedAsIs, rel) {
+			ruled = append(ruled, found...)
+			ruledPaths++
+			continue
+		}
+		hits = append(hits, found...)
+	}
+	t.Logf("%d site-specific reference(s) knowingly published in the %d path(s) ruled to replicate as-is",
+		len(ruled), ruledPaths)
+	// The exemption reaches the listed paths and no further, and each earns its
+	// place by carrying the reference the ruling is about.
+	if ruledPaths != len(replicatedAsIs) {
+		t.Errorf("%d path(s) exempted where the ruling names %d", ruledPaths, len(replicatedAsIs))
+	}
+	if len(ruled) < len(replicatedAsIs) {
+		t.Errorf("%d site-specific reference(s) across %d ruled path(s): a ruled path carrying none belongs off the list",
+			len(ruled), len(replicatedAsIs))
 	}
 	if len(hits) > 0 {
 		t.Errorf("%d site-specific reference(s) in the published tree, checked against %d name(s) derived from the remote:", len(hits), len(refs))

@@ -1,2 +1,2 @@
-# Review lenses (managed by the forge administrator)
-* @reviewer-minimalism @reviewer-maintainability @reviewer-security
+# Review lenses (managed by s-forgejo-admin)
+* @s-git/review-minimalism @s-git/review-maintainability @s-git/review-security
