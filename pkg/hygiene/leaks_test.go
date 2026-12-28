@@ -7,9 +7,7 @@
 // git's index — and fails on any file carrying a reference the site must
 // never publish (maitred#334). Because that mirror publishes whatever is
 // committed, a site-specific reference becomes public even when no code
-// reads it. The check fails closed: standing down with nothing to match takes
-// a positive reason, either a clone of the public forge or a checkout declared
-// quiet with git config hygiene.skip true.
+// reads it.
 package hygiene
 
 import (
@@ -30,13 +28,6 @@ import (
 // public information the tree already links, and a checkout whose remote is it
 // is the mirror itself, where the guard has nothing left to withhold.
 const publicForgeHost = "github.com"
-
-// onPublicForge reports whether a remote is that public forge rather than an
-// internal site.
-func onPublicForge(remote string) bool {
-	host, _ := splitRemote(remote)
-	return host == publicForgeHost
-}
 
 // publishesNothing reports the declaration a checkout carries that it publishes
 // nothing. It lives in the checkout's git config, which the mirror does not
@@ -83,10 +74,9 @@ type guardPlan struct {
 // planFor decides the tree check's stance. Standing down with nothing to match
 // takes a positive reason — a checkout cloned from the public forge, where this
 // tree is published already, or one whose owner has declared it publishes
-// nothing. A remote that simply names no site is the unconfigured state of a
-// publication filter, and "publish everything" is not what that state means.
+// nothing.
 func planFor(remote string, declared bool) guardPlan {
-	if onPublicForge(remote) {
+	if host, _ := splitRemote(remote); host == publicForgeHost {
 		return guardPlan{skip: "this checkout is a clone of the public forge, whose tree is published already"}
 	}
 	refs := refsFromRemote(remote)
