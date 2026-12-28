@@ -61,10 +61,8 @@ func (k Key) fileName() string {
 	return strings.ReplaceAll(k.Repo, "/", "__") + "." + string(k.Kind) + "." + strconv.Itoa(k.Number) + ".json"
 }
 
-// slotFile is the file one key's watermark lives in. The store reads and
-// writes through it, and a log line naming a fault states the object a
-// person has to repair or remove rather than a key they must first turn
-// into a path (§forgejo/state/storage).
+// slotFile is the file one key's watermark lives in; the store reads and
+// writes through it (§forgejo/state/storage).
 func (s *Store) slotFile(k Key) string {
 	return filepath.Join(s.dir, k.fileName())
 }

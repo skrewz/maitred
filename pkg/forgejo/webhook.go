@@ -918,11 +918,8 @@ func (e *Engine) refreshForestDigest(st State, action Action) {
 			return
 		}
 		if stamp {
-			// The coverage record is the state that decides whether a
-			// member's work starts, so the landing that rewrites it says so:
-			// one line per read that certified a member set
-			// (§forgejo/state/forest-digest, s-git/maitred#332).
-			e.log.Info("stamp forest approval coverage", "forest", key.String(), "members", len(g.Members))
+			e.log.Info("stamp forest approval coverage",
+				"forest", key.String(), "members", g.Members)
 		}
 	})
 }
