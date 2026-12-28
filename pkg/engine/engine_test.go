@@ -1027,7 +1027,7 @@ triggers:
   - id: "persona-test"
     type: periodic
     schedule: "@every 500ms"
-    persona: s-autonomics-implementer
+    persona: implementer
     prompt: "implement a feature"
 `
 	if err := os.WriteFile(filepath.Join(dir, "triggers.yaml"), []byte(configYAML), 0o644); err != nil {
@@ -1058,8 +1058,8 @@ triggers:
 		t.Fatalf("expected at least 1 task, got %d", len(tasks))
 	}
 
-	if tasks[0].Persona != "s-autonomics-implementer" {
-		t.Errorf("expected persona 's-autonomics-implementer', got %q", tasks[0].Persona)
+	if tasks[0].Persona != "implementer" {
+		t.Errorf("expected persona 'implementer', got %q", tasks[0].Persona)
 	}
 }
 

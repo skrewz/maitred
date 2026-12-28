@@ -185,7 +185,7 @@ func openPRBy(author, sha string) *PullRequest {
 
 // testImplementerIdentity is the configured implementer identity used
 // by the ownership-gate fixtures (§forgejo/config/implementer-identity).
-const testImplementerIdentity = "s-autonomics-implementer"
+const testImplementerIdentity = "implementer"
 
 // gateBlocker returns an issue blocker on a connected issue, for the
 // merge gate (§forgejo/decisions/merge-gate).
@@ -808,7 +808,7 @@ func TestDecide(t *testing.T) {
 			event: prEvent(EventPRReviewed, "carol"),
 			state: State{
 				ReviewLenses:        testLenses,
-				PR:                  openPRBy("skrewz-bot", "abc"),
+				PR:                  openPRBy("alice", "abc"),
 				Reviews:             []Review{review(ReviewChangesRequested, "carol", testTime)},
 				ImplementerIdentity: testImplementerIdentity,
 			},
@@ -829,7 +829,7 @@ func TestDecide(t *testing.T) {
 			// as before, whatever the author (§forgejo/config/implementer-identity).
 			name:       "PR review changes-requested with no implementer identity configured dispatches fix-feedback whatever the author",
 			event:      prEvent(EventPRReviewed, "carol"),
-			state:      State{ReviewLenses: testLenses, PR: openPRBy("skrewz-bot", "abc"), Reviews: []Review{review(ReviewChangesRequested, "carol", testTime)}},
+			state:      State{ReviewLenses: testLenses, PR: openPRBy("alice", "abc"), Reviews: []Review{review(ReviewChangesRequested, "carol", testTime)}},
 			wantAction: ActionFixFeedback,
 		},
 		{
@@ -857,7 +857,7 @@ func TestDecide(t *testing.T) {
 			event: prEvent(EventPRReviewed, "carol"),
 			state: optedIntoMerge(State{
 				ReviewLenses:        testLenses,
-				PR:                  openPRBy("skrewz-bot", "abc"),
+				PR:                  openPRBy("alice", "abc"),
 				Reviews:             []Review{review("APPROVED", "carol", testTime)},
 				ImplementerIdentity: testImplementerIdentity,
 			}),
@@ -1193,7 +1193,7 @@ func TestDecide(t *testing.T) {
 			event: prEvent(EventReconcile, "maitred"),
 			state: State{
 				ReviewLenses:        testLenses,
-				PR:                  openPRBy("skrewz-bot", "abc"),
+				PR:                  openPRBy("alice", "abc"),
 				Reviews:             []Review{review(ReviewChangesRequested, "carol", testTime)},
 				ImplementerIdentity: testImplementerIdentity,
 			},
@@ -1203,7 +1203,7 @@ func TestDecide(t *testing.T) {
 			event: prEvent(EventReconcile, "maitred"),
 			state: State{
 				ReviewLenses:        testLenses,
-				PR:                  openPRBy("skrewz-bot", "abc"),
+				PR:                  openPRBy("alice", "abc"),
 				Reviews:             []Review{review("COMMENT", "carol", testTime)},
 				ImplementerIdentity: testImplementerIdentity,
 			},
@@ -1228,7 +1228,7 @@ func TestDecide(t *testing.T) {
 			event: prEvent(EventReconcile, "maitred"),
 			state: optedIntoMerge(State{
 				ReviewLenses:        testLenses,
-				PR:                  openPRBy("skrewz-bot", "abc"),
+				PR:                  openPRBy("alice", "abc"),
 				Reviews:             []Review{review("APPROVED", "carol", testTime)},
 				ImplementerIdentity: testImplementerIdentity,
 			}),
@@ -1236,8 +1236,8 @@ func TestDecide(t *testing.T) {
 		},
 		{
 			name:       "PR synced on a PR not authored by the implementer identity dispatches review",
-			event:      prEvent(EventPRSynced, "skrewz-bot"),
-			state:      State{ReviewLenses: testLenses, PR: openPRBy("skrewz-bot", "abc"), ImplementerIdentity: testImplementerIdentity},
+			event:      prEvent(EventPRSynced, "alice"),
+			state:      State{ReviewLenses: testLenses, PR: openPRBy("alice", "abc"), ImplementerIdentity: testImplementerIdentity},
 			wantAction: ActionReview,
 		},
 		{
@@ -1756,17 +1756,17 @@ func TestDecide_FixFeedbackOwnershipHoldOffNamesAuthor(t *testing.T) {
 		{
 			name:  "review submitted, changes requested",
 			event: prEvent(EventPRReviewed, "carol"),
-			state: State{ReviewLenses: testLenses, PR: openPRBy("skrewz-bot", "abc"), Reviews: []Review{review(ReviewChangesRequested, "carol", testTime)}, ImplementerIdentity: testImplementerIdentity},
+			state: State{ReviewLenses: testLenses, PR: openPRBy("alice", "abc"), Reviews: []Review{review(ReviewChangesRequested, "carol", testTime)}, ImplementerIdentity: testImplementerIdentity},
 		},
 		{
 			name:  "reconcile standing at a changes-requested review",
 			event: prEvent(EventReconcile, "maitred"),
-			state: State{ReviewLenses: testLenses, PR: openPRBy("skrewz-bot", "abc"), Reviews: []Review{review(ReviewChangesRequested, "carol", testTime)}, ImplementerIdentity: testImplementerIdentity},
+			state: State{ReviewLenses: testLenses, PR: openPRBy("alice", "abc"), Reviews: []Review{review(ReviewChangesRequested, "carol", testTime)}, ImplementerIdentity: testImplementerIdentity},
 		},
 		{
 			name:  "reconcile standing at a comment review",
 			event: prEvent(EventReconcile, "maitred"),
-			state: State{ReviewLenses: testLenses, PR: openPRBy("skrewz-bot", "abc"), Reviews: []Review{review("COMMENT", "carol", testTime)}, ImplementerIdentity: testImplementerIdentity},
+			state: State{ReviewLenses: testLenses, PR: openPRBy("alice", "abc"), Reviews: []Review{review("COMMENT", "carol", testTime)}, ImplementerIdentity: testImplementerIdentity},
 		},
 	}
 	for _, tc := range cases {
@@ -1775,7 +1775,7 @@ func TestDecide_FixFeedbackOwnershipHoldOffNamesAuthor(t *testing.T) {
 			if !d.HoldOff() {
 				t.Fatalf("HoldOff() = false with action %q, want hold-off (reason: %s)", d.Action, d.Reason)
 			}
-			for _, want := range []string{"skrewz-bot", testImplementerIdentity} {
+			for _, want := range []string{"alice", testImplementerIdentity} {
 				if !strings.Contains(d.Reason, want) {
 					t.Errorf("reason %q does not name %q", d.Reason, want)
 				}

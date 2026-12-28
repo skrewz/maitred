@@ -204,7 +204,7 @@ func TestListOpenPullRequests(t *testing.T) {
 				"merged": false, "mergeable": true,
 				"head":       map[string]any{"sha": "abc123"},
 				"labels":     []map[string]any{{"name": "ready"}},
-				"user":       map[string]any{"login": "skrewz-bot"},
+				"user":       map[string]any{"login": "alice"},
 				"body":       "Summary.\n\nFixes #48",
 				"updated_at": "2026-09-18T02:56:38Z",
 				"html_url":   "https://forge.example.com/acme/maitred/pulls/58",
@@ -235,8 +235,8 @@ func TestListOpenPullRequests(t *testing.T) {
 	// The PR's author is the login of its user: the fix-feedback
 	// ownership gate reads it (§forgejo/client/operations,
 	// maitred#143).
-	if pulls[0].Author != "skrewz-bot" {
-		t.Errorf("Author = %q, want skrewz-bot", pulls[0].Author)
+	if pulls[0].Author != "alice" {
+		t.Errorf("Author = %q, want alice", pulls[0].Author)
 	}
 	// The listing carries the PR's body: the sync predicate resolves a
 	// member's delivering PR through the auto-close reference it holds
@@ -378,7 +378,7 @@ func TestGetPullRequest(t *testing.T) {
 			"number": 58, "title": "a PR", "state": "closed",
 			"merged": true, "mergeable": true,
 			"head":       map[string]any{"sha": "4db2ef6"},
-			"user":       map[string]any{"login": "s-autonomics-implementer"},
+			"user":       map[string]any{"login": "implementer"},
 			"body":       "Summary.\n\nFixes #48",
 			"updated_at": "2026-09-18T02:56:38Z",
 			"html_url":   "https://forge.example.com/acme/maitred/pulls/58",
@@ -398,8 +398,8 @@ func TestGetPullRequest(t *testing.T) {
 	}
 	// The re-fetch carries the PR's author for the fix-feedback
 	// ownership gate (§forgejo/client/operations, maitred#143).
-	if pr.Author != "s-autonomics-implementer" {
-		t.Errorf("Author = %q, want s-autonomics-implementer", pr.Author)
+	if pr.Author != "implementer" {
+		t.Errorf("Author = %q, want implementer", pr.Author)
 	}
 	if pr.Body != "Summary.\n\nFixes #48" {
 		t.Errorf("Body = %q, want the PR's text", pr.Body)

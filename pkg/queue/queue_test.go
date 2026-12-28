@@ -40,11 +40,11 @@ func TestTask_Persona(t *testing.T) {
 		Prompt:  "test prompt",
 		Tags:    []string{"business-default"},
 		Timeout: 3600,
-		Persona: "s-autonomics-implementer",
+		Persona: "implementer",
 	}
 
-	if task.Persona != "s-autonomics-implementer" {
-		t.Errorf("expected persona 's-autonomics-implementer', got %q", task.Persona)
+	if task.Persona != "implementer" {
+		t.Errorf("expected persona 'implementer', got %q", task.Persona)
 	}
 
 	// Empty persona should be zero-value
