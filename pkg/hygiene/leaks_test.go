@@ -4,10 +4,10 @@
 // committed next.
 //
 // The guard enumerates the tree as the mirror publishes it — the paths in
-// git's index — and fails on any file carrying a reference the site must
-// never publish (maitred#334). Because that mirror publishes whatever is
-// committed, a site-specific reference becomes public even when no code
-// reads it.
+// git's index — and fails on any path, or any file, carrying a reference the
+// site must never publish (maitred#334). Because that mirror publishes
+// whatever is committed, a site-specific reference becomes public even when
+// no code reads it.
 package hygiene
 
 import (
@@ -29,12 +29,12 @@ import (
 // is the mirror itself, where the guard has nothing left to withhold.
 const publicForgeHost = "github.com"
 
-// replicatedAsIs names the tracked paths the mirror is ruled to publish exactly as
-// this tree holds them, site reference included (maitred#334). CODEOWNERS is the
-// one so far: a grant line has to name a team at the forge this repository is
-// served from to be worth anything there, and that form carries the organisation
-// word. The guard reads these paths and counts what it finds rather than passing
-// them unread.
+// replicatedAsIs names the tracked paths the mirror is ruled to publish
+// exactly as this tree holds them, site reference included (maitred#334).
+// CODEOWNERS is the one so far: a grant line has to name a team at the forge
+// this repository is served from to be worth anything there, and that form
+// carries the organisation word. The guard reads these paths and counts what
+// it finds rather than passing them unread.
 var replicatedAsIs = []string{"CODEOWNERS"}
 
 // publishesNothing reports the declaration a checkout carries that it publishes
@@ -154,6 +154,22 @@ func remoteURL(t *testing.T, root string) string {
 
 func scanFile(t *testing.T, path, rel string, refs []string) []string {
 	t.Helper()
+	// Forge logins resolve in any capitalisation, so the comparison folds
+	// case rather than trusting one spelling.
+	folded := make([]string, len(refs))
+	for i, ref := range refs {
+		folded[i] = strings.ToLower(ref)
+	}
+
+	// A path reaches the mirror as part of a clickable URL, so one carrying a
+	// site name leaks without a single byte of content changing.
+	foldedPath := strings.ToLower(rel)
+	for _, ref := range folded {
+		if strings.Contains(foldedPath, ref) {
+			return []string{rel + ": site-specific reference in the path"}
+		}
+	}
+
 	data, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		// Git holds content the mirror publishes even where the worktree has
@@ -163,13 +179,6 @@ func scanFile(t *testing.T, path, rel string, refs []string) []string {
 	}
 	if err != nil {
 		t.Fatalf("read %s: %v", rel, err)
-	}
-
-	// Forge logins resolve in any capitalisation, so the comparison folds
-	// case rather than trusting one spelling.
-	folded := make([]string, len(refs))
-	for i, ref := range refs {
-		folded[i] = strings.ToLower(ref)
 	}
 
 	var hits []string
@@ -302,6 +311,21 @@ func TestDerivedRefsStillDetectTheirWords(t *testing.T) {
 		if !strings.Contains(strings.Join(hits, " "), want) {
 			t.Errorf("hits %q: want a report for line %s", hits, want)
 		}
+	}
+
+	// A path is published alongside its contents, so a name carrying one of
+	// the references is reported for its name alone.
+	leakedName := exampleRefs[2] + ".md"
+	fixture := filepath.Join(dir, leakedName)
+	if err := os.WriteFile(fixture, []byte("an innocuous line\n"), 0o644); err != nil {
+		t.Fatalf("write the path fixture: %v", err)
+	}
+	nameHits := scanFile(t, fixture, leakedName, exampleRefs)
+	if len(nameHits) != 1 {
+		t.Fatalf("a path carrying a reference reported %q; want one report", nameHits)
+	}
+	if !strings.HasSuffix(nameHits[0], " in the path") {
+		t.Errorf("report %q: want it to name the path as the carrier", nameHits[0])
 	}
 }
 
