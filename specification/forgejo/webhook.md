@@ -132,16 +132,22 @@ On each `POST`:
    canned prompt under that lens's declared login and timeout, and each
    writing its own subject slot in the watermark.
    The task also **names its work**: its `title` is composed by one helper
-   for both event kinds — the action's verb, the title of the object the
-   state carries (the pull request where one is present, the issue
-   otherwise), and the `repo#number` reference, e.g.
-   `Review: Make everything awesome and pink (o/r#1337)` — never elided:
-   a long title runs to its full length and the queue system's container
-   cuts off the overflow, so the engine names the work in full.
+   for both event kinds, and it **leads with the object it names** — the
+   title of the object the state carries (the pull request where one is
+   present, the issue otherwise), then the `repo#number` reference, then the
+   action's verb in a parenthesis last, e.g.
+   `Make everything awesome and pink (o/r#1337) (Review as lens-a)`. The
+   verb goes last because the queue system's row already carries the
+   identity doing the work as its avatar, so leading with that verb would
+   push the object's own name off a truncated row (maitred#337).
+   The name is never elided: a long title runs to its full length and the
+   queue system's container cuts off the overflow, so the engine names the
+   work in full.
    Its `url` is the pull request's `html_url` where the state carries one,
    the issue's otherwise, and empty where the state carries neither — the
-   engine never invents a link. A state with no object at all therefore
-   yields a title naming only the action and the reference, and no URL.
+   engine never invents a link. A state with no object at all has no name to
+   lead with, so its title names the action and the reference and nothing
+   else — `Wrap-up (o/r#7)` — and carries no URL.
    Its `priority` names the tier the queue should serve the task at, and is
    the `vip` label's doing alone: unset unless a carrier wears that label,
    per §forgejo/webhook/vip-priority.

@@ -1906,13 +1906,13 @@ func TestDispatch_DedupKeyDistinctRepos(t *testing.T) {
 	}
 }
 
-// TestDispatch_TitleAndRefURL: a dispatch names its work. The title reads
-// as the action's verb, the subject's issue or PR title, and the
-// `repo#number` reference; the URL is the pull request's when the state
-// carries one and the issue's otherwise — empty where the state carries
-// neither, since the engine invents no link. A long subject is not
-// truncated: the title runs to its full length and the queue system's
-// container cuts off the overflow (§forgejo/webhook/the-pipeline).
+// TestDispatch_TitleAndRefURL: a dispatch names its work. The title leads
+// with the subject's issue or PR title and the `repo#number` reference and
+// ends with the action's verb in a parenthesis; the URL is the pull
+// request's when the state carries one and the issue's otherwise — empty
+// where the state carries neither, since the engine invents no link. A long
+// subject is not truncated: the title runs to its full length and the queue
+// system's container cuts off the overflow (§forgejo/webhook/the-pipeline).
 func TestDispatch_TitleAndRefURL(t *testing.T) {
 	long := strings.Repeat("x", 200)
 
@@ -1931,7 +1931,7 @@ func TestDispatch_TitleAndRefURL(t *testing.T) {
 			ev:     Event{Type: EventIssueOpened, Repo: "o/r", Kind: KindIssue, Number: 7, Sender: "alice"},
 			st:     State{Issue: testIssue(7, "open")},
 			action: ActionImplement,
-			want:   "Implement: issue 7 (o/r#7)",
+			want:   "issue 7 (o/r#7) (Implement)",
 			url:    "https://forge.example.com/o/r/issues/7",
 		},
 		{
@@ -1940,7 +1940,7 @@ func TestDispatch_TitleAndRefURL(t *testing.T) {
 			st:     State{PR: testPR(9, "open", true)},
 			action: ActionReview,
 			lens:   true,
-			want:   "Review as bob: pr 9 (o/r#9)",
+			want:   "pr 9 (o/r#9) (Review as bob)",
 			url:    "https://forge.example.com/o/r/pulls/9",
 		},
 		{
@@ -1950,13 +1950,13 @@ func TestDispatch_TitleAndRefURL(t *testing.T) {
 			ev:     Event{Type: EventPRSynced, Repo: "o/r", Kind: KindPR, Number: 9, Sender: "alice"},
 			st:     State{Issue: testIssue(7, "open"), PR: testPR(9, "open", true)},
 			action: ActionMergeOrWait,
-			want:   "Merge-or-wait: pr 9 (o/r#9)",
+			want:   "pr 9 (o/r#9) (Merge-or-wait)",
 			url:    "https://forge.example.com/o/r/pulls/9",
 		},
 		{
-			// The state carries neither object, so the title names only
-			// the action and the reference and no URL is invented. A
-			// prompt naming no URL placeholder keeps dispatching
+			// The state carries neither object, so there is no name to lead
+			// with and the title names the action and the reference alone.
+			// A prompt naming no URL placeholder keeps dispatching
 			// (§forgejo/config/canned-prompts).
 			name:   "state with no object",
 			prompt: &PromptConfig{Prompt: "/housekeeping {{.Repo}}", Identity: "sweeper", Timeout: time.Hour},
@@ -1966,14 +1966,14 @@ func TestDispatch_TitleAndRefURL(t *testing.T) {
 			want:   "Wrap-up (o/r#7)",
 		},
 		{
-			// A long subject runs to its full length: the engine elides
-			// nothing and leaves the overflow to be cut off by the queue
-			// system's container.
+			// A long subject still runs to its full length ahead of the
+			// reference and the verb: the engine elides nothing and leaves the
+			// overflow to be cut off by the queue system's container.
 			name:   "long subject is not truncated",
 			ev:     Event{Type: EventIssueOpened, Repo: "o/r", Kind: KindIssue, Number: 7, Sender: "alice"},
 			st:     State{Issue: &Issue{Number: 7, Title: long, State: "open", HTMLURL: "https://forge.example.com/o/r/issues/7"}},
 			action: ActionImplement,
-			want:   "Implement: " + long + " (o/r#7)",
+			want:   long + " (o/r#7) (Implement)",
 			url:    "https://forge.example.com/o/r/issues/7",
 		},
 		{
@@ -1983,7 +1983,7 @@ func TestDispatch_TitleAndRefURL(t *testing.T) {
 			ev:     Event{Type: EventIssueOpened, Repo: strings.Repeat("r", 200), Kind: KindIssue, Number: 7, Sender: "alice"},
 			st:     State{Issue: testIssue(7, "open")},
 			action: ActionImplement,
-			want:   "Implement: issue 7 (" + strings.Repeat("r", 200) + "#7)",
+			want:   "issue 7 (" + strings.Repeat("r", 200) + "#7) (Implement)",
 			url:    "https://forge.example.com/o/r/issues/7",
 		},
 	}

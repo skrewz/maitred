@@ -1139,18 +1139,20 @@ func wrapUpWire(api *fakeAPI) {
 
 // wrapUpQueuedAt is where a wrap-up dispatch stands in the fake's ordered log,
 // or -1 when none queued: the queue records into that log, so whether a write
-// came before a dispatch is one index in it (s-git/maitred#232).
+// came before a dispatch is one index in it (s-git/maitred#232). The verb the
+// title ends with is what names the dispatch, since a title leads with the
+// object it names (§forgejo/webhook/the-pipeline, maitred#337).
 func wrapUpQueuedAt(api *fakeAPI) int {
-	return callIndex(api, "AddTask:Wrap-up")
+	return callIndex(api, " (Wrap-up)")
 }
 
-// callIndex is where the first API call carrying prefix stands in the fake's
+// callIndex is where the first API call carrying needle stands in the fake's
 // ordered log, or -1 when no call did.
-func callIndex(api *fakeAPI, prefix string) int {
+func callIndex(api *fakeAPI, needle string) int {
 	api.mu.Lock()
 	defer api.mu.Unlock()
 	for i, call := range api.calls {
-		if strings.HasPrefix(call, prefix) {
+		if strings.Contains(call, needle) {
 			return i
 		}
 	}
