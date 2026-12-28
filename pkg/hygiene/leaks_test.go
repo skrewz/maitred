@@ -3,17 +3,16 @@
 // public forge stays free of site-specific references no matter what is
 // committed next.
 //
-// The guard enumerates the tree as the mirror publishes it — the paths in
-// git's index — and fails on any path, or any file, carrying a reference the
-// site must never publish (maitred#334). Because that mirror publishes
-// whatever is committed, a site-specific reference becomes public even when
-// no code reads it.
+// The guard reads the tree as the mirror publishes it — the paths in git's
+// index and the bytes the index holds for them — and fails on any path, or any
+// file, carrying a reference the site must never publish (maitred#334). Because
+// that mirror publishes whatever is committed, a site-specific reference
+// becomes public even when no code reads it.
 package hygiene
 
 import (
 	"errors"
 	"fmt"
-	"io/fs"
 	"net/url"
 	"os"
 	"os/exec"
@@ -120,7 +119,7 @@ type guardPlan struct {
 // planFor decides the tree check's stance.
 func planFor(remote string, declared bool) guardPlan {
 	if host, _ := splitRemote(remote); host == publicForgeHost {
-		return guardPlan{skip: "this checkout is a clone of the public forge, whose tree is published already"}
+		return guardPlan{skip: "this checkout is a clone of the public mirror, whose tree is published already"}
 	}
 	refs := refsFromRemote(remote)
 	if len(refs.locations) > 0 {
@@ -186,14 +185,27 @@ func remoteURL(t *testing.T, root string) string {
 	return strings.TrimSpace(gitConfig(t, root, "--local", "--get", "remote.origin.url"))
 }
 
-// scanFile weighs one path — its name and then its lines — against a site's
-// references. A hit on one of the site's locations is always a leak; a hit on
-// the organisation is the ruling's cost, tallied apart rather than failed, and
-// only on a ruled path. It also reports whether the path went unread: git's
-// index hands the mirror content the worktree no longer holds, and content
-// nobody read is not evidence of anything.
-func scanFile(t *testing.T, path, rel string, refs siteRefs, ruled bool) (leaks, ruledHits []string, unread bool) {
+// publishedContent is the bytes a commit would carry for a tracked path: the
+// blob git's index holds for it, however the worktree has since changed. The
+// mirror publishes the index, so weighing the worktree instead would let a
+// reference staged and then overwritten clean ride a commit unseen.
+func publishedContent(t *testing.T, root, rel string) []byte {
 	t.Helper()
+	cmd := exec.Command("git", "-C", root, "cat-file", "blob", ":"+rel)
+	var stderr strings.Builder
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("read the published content of %s: %v: %s", rel, err, strings.TrimSpace(stderr.String()))
+	}
+	return out
+}
+
+// scanFile weighs one path — its name and then the lines it carries — against
+// a site's references. A hit on one of the site's locations is always a leak; a
+// hit on the organisation is the ruling's cost, tallied apart rather than
+// failed, and only on a ruled path.
+func scanFile(rel string, content []byte, refs siteRefs, ruled bool) (leaks, ruledHits []string) {
 	// Forge logins resolve in any capitalisation, so the comparison folds
 	// case rather than trusting one spelling.
 	locations := make([]string, len(refs.locations))
@@ -220,20 +232,12 @@ func scanFile(t *testing.T, path, rel string, refs siteRefs, ruled bool) (leaks,
 	// A path reaches the mirror as part of a clickable URL, so one carrying a
 	// site name leaks without a single byte of content changing.
 	if leak, exempt := weigh(strings.ToLower(rel)); leak {
-		return []string{rel + ": site-specific reference in the path"}, nil, false
+		return []string{rel + ": site-specific reference in the path"}, nil
 	} else if exempt {
-		return nil, []string{rel + ": site-specific reference in the path"}, false
+		return nil, []string{rel + ": site-specific reference in the path"}
 	}
 
-	data, err := os.ReadFile(path)
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil, nil, true
-	}
-	if err != nil {
-		t.Fatalf("read %s: %v", rel, err)
-	}
-
-	for i, line := range strings.Split(string(data), "\n") {
+	for i, line := range strings.Split(string(content), "\n") {
 		// Test output is quoted into forge-facing text, so a hit is reported
 		// by its location only, never by the word it matched.
 		hit := fmt.Sprintf("%s:%d: site-specific reference", rel, i+1)
@@ -243,7 +247,26 @@ func scanFile(t *testing.T, path, rel string, refs siteRefs, ruled bool) (leaks,
 			ruledHits = append(ruledHits, hit)
 		}
 	}
-	return leaks, ruledHits, false
+	return leaks, ruledHits
+}
+
+// scanTree weighs the tree a commit would publish — every path in git's index,
+// by name and by the bytes the index holds for it — against a site's
+// references, and counts the paths ruled to replicate as-is.
+func scanTree(t *testing.T, root string, refs siteRefs) (leaks, ruled []string, ruledPaths int) {
+	for _, rel := range trackedFiles(t, root) {
+		ruledPath := slices.Contains(replicatedAsIs, rel)
+		found, carried := scanFile(rel, publishedContent(t, root, rel), refs, ruledPath)
+		leaks = append(leaks, found...)
+		if ruledPath {
+			ruledPaths++
+			if len(carried) == 0 {
+				t.Errorf("%s is ruled to replicate as-is but carries none of what the ruling covers: retract the ruling", rel)
+			}
+			ruled = append(ruled, carried...)
+		}
+	}
+	return leaks, ruled, ruledPaths
 }
 
 func TestTreeCarriesNoForbiddenRef(t *testing.T) {
@@ -258,40 +281,11 @@ func TestTreeCarriesNoForbiddenRef(t *testing.T) {
 	refs := plan.refs
 	t.Logf("guarding against %d reference(s) derived from the remote", len(refs.all()))
 
-	var hits, ruled, unread []string
-	ruledPaths := 0
-	for _, rel := range trackedFiles(t, root) {
-		full := filepath.Join(root, filepath.FromSlash(rel))
-		// Every path is weighed against every derived name in one read; on a
-		// ruled path the hits on the organisation word — the ruling's one
-		// subject — are tallied instead of failed.
-		ruledPath := slices.Contains(replicatedAsIs, rel)
-		found, carried, missing := scanFile(t, full, rel, refs, ruledPath)
-		if missing {
-			unread = append(unread, rel)
-			continue
-		}
-		hits = append(hits, found...)
-		if ruledPath {
-			ruledPaths++
-			if len(carried) == 0 {
-				t.Errorf("%s is ruled to replicate as-is but carries none of what the ruling covers: retract the ruling", rel)
-			}
-			ruled = append(ruled, carried...)
-		}
-	}
+	hits, ruled, ruledPaths := scanTree(t, root, refs)
 	// The exemption reaches the listed paths and no further, and each earns its
 	// place by carrying the reference the ruling is about.
 	if ruledPaths != len(replicatedAsIs) {
 		t.Errorf("%d path(s) exempted where the ruling names %d", ruledPaths, len(replicatedAsIs))
-	}
-	// A path the guard could not read is its own finding, so the count of
-	// leaks stays the number it claims to be.
-	if len(unread) > 0 {
-		t.Errorf("%d tracked path(s) absent from the worktree, so never read — the index hands their content to the mirror whatever the worktree holds:", len(unread))
-		for _, rel := range unread {
-			t.Error(rel + ": tracked but never read")
-		}
 	}
 	// What a quiet guard knowingly publishes stays on the record.
 	t.Logf("%d reference(s) knowingly published in the %d path(s) ruled to replicate as-is", len(ruled), ruledPaths)
@@ -319,6 +313,39 @@ func TestTrackedFileListIsNotEmpty(t *testing.T) {
 }
 
 var exampleRefs = siteRefs{locations: []string{"forge.example.com", "example.com"}, org: "s-example"}
+
+// TestStagedContentIsWhatTheGuardWeighs pins which tree the guard reads. The
+// mirror publishes the index, so a reference that is staged and then
+// overwritten with clean bytes — or whose path the worktree has dropped — must
+// still be a leak rather than a pass.
+func TestStagedContentIsWhatTheGuardWeighs(t *testing.T) {
+	dir := t.TempDir()
+	if out, err := exec.Command("git", "-C", dir, "init", "-q").CombinedOutput(); err != nil {
+		t.Fatalf("git init: %v: %s", err, strings.TrimSpace(string(out)))
+	}
+	path := filepath.Join(dir, "leaked.md")
+	if err := os.WriteFile(path, []byte("a host "+exampleRefs.locations[0]+"\n"), 0o644); err != nil {
+		t.Fatalf("write the leaking fixture: %v", err)
+	}
+	if out, err := exec.Command("git", "-C", dir, "add", "leaked.md").CombinedOutput(); err != nil {
+		t.Fatalf("stage the fixture: %v: %s", err, strings.TrimSpace(string(out)))
+	}
+	for _, shape := range []struct {
+		name   string
+		adjust func() error
+	}{
+		{"worktree overwritten clean", func() error { return os.WriteFile(path, []byte("an innocuous line\n"), 0o644) }},
+		{"worktree path removed", func() error { return os.Remove(path) }},
+	} {
+		if err := shape.adjust(); err != nil {
+			t.Fatalf("%s: %v", shape.name, err)
+		}
+		leaks, _, _ := scanTree(t, dir, exampleRefs)
+		if len(leaks) != 1 {
+			t.Errorf("with the %s, the scan reported %q; want the one leak the index still carries", shape.name, leaks)
+		}
+	}
+}
 
 // TestCheckoutStancesPinTheGate pins the gate itself: every transport yields
 // the names it should, and the two checkouts that stand down are the declared
@@ -379,20 +406,12 @@ func TestDeclarationReadIsTheGate(t *testing.T) {
 // example.com names, so the mechanism the guard relies on is checked at every
 // commit whatever the checkout's remote holds.
 func TestDerivedRefsStillDetectTheirWords(t *testing.T) {
-	dir := t.TempDir()
-	path := filepath.Join(dir, "leaked.md")
-	body := "an innocuous line\n" +
+	fixture := []byte("an innocuous line\n" +
 		"a mail to someone@" + exampleRefs.locations[1] + "\n" +
 		"a citing " + strings.ToUpper(exampleRefs.org) + "/maitred#1\n" +
-		"a host " + exampleRefs.locations[0] + " naming two of them\n"
-	if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
-		t.Fatalf("write fixture: %v", err)
-	}
+		"a host " + exampleRefs.locations[0] + " naming two of them\n")
 
-	hits, carried, unread := scanFile(t, path, "leaked.md", exampleRefs, false)
-	if unread {
-		t.Fatalf("the fixture went unread")
-	}
+	hits, carried := scanFile("leaked.md", fixture, exampleRefs, false)
 	if len(carried) != 0 {
 		t.Fatalf("an unruled path tallied %q as a ruling's cost", carried)
 	}
@@ -408,7 +427,7 @@ func TestDerivedRefsStillDetectTheirWords(t *testing.T) {
 	// The ruling exempts the organisation word alone: the same fixture on a
 	// ruled path still leaks on the locations and tallies only the line
 	// carrying the organisation.
-	ruledLeaks, ruledCarried, _ := scanFile(t, path, "leaked.md", exampleRefs, true)
+	ruledLeaks, ruledCarried := scanFile("leaked.md", fixture, exampleRefs, true)
 	if len(ruledLeaks) != 2 || !strings.Contains(ruledLeaks[0], ":2:") {
 		t.Errorf("a ruled path leaked %q; want the two lines carrying a location", ruledLeaks)
 	}
@@ -416,22 +435,10 @@ func TestDerivedRefsStillDetectTheirWords(t *testing.T) {
 		t.Errorf("a ruled path tallied %q; want the one line carrying the organisation", ruledCarried)
 	}
 
-	// Content git's index still carries after the worktree dropped it is
-	// reported as unread rather than passed over: the mirror publishes the
-	// index.
-	_, _, goneUnread := scanFile(t, filepath.Join(dir, "gone.md"), "gone.md", exampleRefs, false)
-	if !goneUnread {
-		t.Error("a tracked path absent from the worktree read as though it had been scanned")
-	}
-
 	// A path is published alongside its contents, so a name carrying one of
 	// the references is reported for its name alone.
 	leakedName := exampleRefs.org + ".md"
-	fixture := filepath.Join(dir, leakedName)
-	if err := os.WriteFile(fixture, []byte("an innocuous line\n"), 0o644); err != nil {
-		t.Fatalf("write the path fixture: %v", err)
-	}
-	nameHits, _, _ := scanFile(t, fixture, leakedName, exampleRefs, false)
+	nameHits, _ := scanFile(leakedName, []byte("an innocuous line\n"), exampleRefs, false)
 	if len(nameHits) != 1 {
 		t.Fatalf("a path carrying a reference reported %q; want one report", nameHits)
 	}
