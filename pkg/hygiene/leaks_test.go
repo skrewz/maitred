@@ -166,7 +166,11 @@ func remoteURL(t *testing.T, root string) string {
 	return strings.TrimSpace(gitConfig(t, root, "--get", "remote.origin.url"))
 }
 
-func scanFile(t *testing.T, path, rel string, refs []string) []string {
+// scanFile weighs one path — its name and then its lines — against refs. It
+// also reports whether the path went unread: git's index hands the mirror
+// content the worktree no longer holds, and content nobody read is not
+// evidence of anything.
+func scanFile(t *testing.T, path, rel string, refs []string) (hits []string, unread bool) {
 	t.Helper()
 	// Forge logins resolve in any capitalisation, so the comparison folds
 	// case rather than trusting one spelling.
@@ -180,22 +184,18 @@ func scanFile(t *testing.T, path, rel string, refs []string) []string {
 	foldedPath := strings.ToLower(rel)
 	for _, ref := range folded {
 		if strings.Contains(foldedPath, ref) {
-			return []string{rel + ": site-specific reference in the path"}
+			return []string{rel + ": site-specific reference in the path"}, false
 		}
 	}
 
 	data, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
-		// Git holds content the mirror publishes even where the worktree has
-		// moved on, so an unreadable tracked path is reported rather than
-		// passed over.
-		return []string{rel + ": tracked but absent from the worktree: stage the deletion so the guard reads what the mirror publishes"}
+		return nil, true
 	}
 	if err != nil {
 		t.Fatalf("read %s: %v", rel, err)
 	}
 
-	var hits []string
 	for i, line := range strings.Split(string(data), "\n") {
 		foldedLine := strings.ToLower(line)
 		// The references nest, the host containing its parent domain, so one
@@ -210,7 +210,7 @@ func scanFile(t *testing.T, path, rel string, refs []string) []string {
 			}
 		}
 	}
-	return hits
+	return hits, false
 }
 
 func TestTreeCarriesNoForbiddenRef(t *testing.T) {
@@ -225,10 +225,14 @@ func TestTreeCarriesNoForbiddenRef(t *testing.T) {
 	refs := plan.refs
 	t.Logf("guarding against %d reference(s) derived from the remote", len(refs))
 
-	var hits, ruled []string
+	var hits, ruled, unread []string
 	ruledPaths := 0
 	for _, rel := range trackedFiles(t, root) {
-		found := scanFile(t, filepath.Join(root, filepath.FromSlash(rel)), rel, refs)
+		found, missing := scanFile(t, filepath.Join(root, filepath.FromSlash(rel)), rel, refs)
+		if missing {
+			unread = append(unread, rel)
+			continue
+		}
 		if slices.Contains(replicatedAsIs, rel) {
 			ruled = append(ruled, found...)
 			ruledPaths++
@@ -246,6 +250,14 @@ func TestTreeCarriesNoForbiddenRef(t *testing.T) {
 	if len(ruled) < len(replicatedAsIs) {
 		t.Errorf("%d site-specific reference(s) across %d ruled path(s): a ruled path carrying none belongs off the list",
 			len(ruled), len(replicatedAsIs))
+	}
+	// A path the guard could not read is its own finding, so the count of
+	// leaks stays the number it claims to be.
+	if len(unread) > 0 {
+		t.Errorf("%d tracked path(s) absent from the worktree, so never read — the index hands their content to the mirror whatever the worktree holds:", len(unread))
+		for _, rel := range unread {
+			t.Error(rel + ": tracked but never read")
+		}
 	}
 	if len(hits) > 0 {
 		t.Errorf("%d site-specific reference(s) in the published tree, checked against %d name(s) derived from the remote:", len(hits), len(refs))
@@ -338,7 +350,10 @@ func TestDerivedRefsStillDetectTheirWords(t *testing.T) {
 		t.Fatalf("write fixture: %v", err)
 	}
 
-	hits := scanFile(t, path, "leaked.md", exampleRefs)
+	hits, unread := scanFile(t, path, "leaked.md", exampleRefs)
+	if unread {
+		t.Fatalf("the fixture went unread")
+	}
 	if len(hits) != 3 {
 		t.Fatalf("want 3 hits, got %d (%v)", len(hits), hits)
 	}
@@ -350,9 +365,9 @@ func TestDerivedRefsStillDetectTheirWords(t *testing.T) {
 
 	// Content git's index still carries after the worktree dropped it is
 	// reported rather than passed over: the mirror publishes the index.
-	missing := scanFile(t, filepath.Join(dir, "gone.md"), "gone.md", exampleRefs)
-	if len(missing) != 1 || !strings.Contains(missing[0], "gone.md") {
-		t.Errorf("a tracked path absent from the worktree reported %q; want one report naming it", missing)
+	_, goneUnread := scanFile(t, filepath.Join(dir, "gone.md"), "gone.md", exampleRefs)
+	if !goneUnread {
+		t.Error("a tracked path absent from the worktree read as though it had been scanned")
 	}
 
 	// A path is published alongside its contents, so a name carrying one of
@@ -362,7 +377,7 @@ func TestDerivedRefsStillDetectTheirWords(t *testing.T) {
 	if err := os.WriteFile(fixture, []byte("an innocuous line\n"), 0o644); err != nil {
 		t.Fatalf("write the path fixture: %v", err)
 	}
-	nameHits := scanFile(t, fixture, leakedName, exampleRefs)
+	nameHits, _ := scanFile(t, fixture, leakedName, exampleRefs)
 	if len(nameHits) != 1 {
 		t.Fatalf("a path carrying a reference reported %q; want one report", nameHits)
 	}
