@@ -44,10 +44,8 @@ messages, PR titles/bodies, and — secondarily — code, config and docs:
   paths, and call a repository beside this one by its role ("the deployment
   repository") rather than its name. The one exception is a repository
   the public forge already publishes under that name: the name is public
-  surface there, as this repository's own mirror address is, so naming and
-  linking it publishes nothing this mirror has not published already. The
-  guard in `pkg/hygiene` fails `make
-  test` if the organisation, the forge host or that host's parent domain — all
+  surface there. The guard in `pkg/hygiene` fails `make test` if the
+  organisation, the forge host or that host's parent domain — all
   three derived from the checkout's remote, so that this page names none of
   them — figures in a tracked path or file, weighing what git's index holds
   because the index is what a commit publishes. `CODEOWNERS` is excepted: that

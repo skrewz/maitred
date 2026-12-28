@@ -42,10 +42,8 @@ var replicatedAsIs = []string{"CODEOWNERS"}
 
 // qualifiedGrant is the @organisation/team form a CODEOWNERS grant takes when
 // it names a team on the forge this repository is served from. The grant's
-// shape, not the derived organisation word, is what earns a ruled path its
-// exemption: a fork-shaped remote derives the forker's account, a word no line
-// of the tree carries, so a word-keyed cross-check would fail every run in a
-// fork while pointing at the edit that disarms it (maitred#334).
+// shape, not any one account's name, is what earns a ruled path its
+// exemption (maitred#334).
 var qualifiedGrant = regexp.MustCompile(`@[A-Za-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9][A-Za-z0-9._-]*`)
 
 // gitConfig runs git's own reader over the checkout. An absent key is git's way
@@ -359,22 +357,34 @@ func TestTrackedFileListIsNotEmpty(t *testing.T) {
 
 var exampleRefs = siteRefs{locations: []string{"forge.example.com", "example.com"}, org: "s-example"}
 
+// newCheckout makes a scratch checkout whose index holds the file name with
+// content, and returns its root. An empty name stages nothing.
+func newCheckout(t *testing.T, name, content string) string {
+	t.Helper()
+	dir := t.TempDir()
+	if out, err := exec.Command("git", "-C", dir, "init", "-q").CombinedOutput(); err != nil {
+		t.Fatalf("git init: %v: %s", err, strings.TrimSpace(string(out)))
+	}
+	if name == "" {
+		return dir
+	}
+	if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o644); err != nil {
+		t.Fatalf("write %s: %v", name, err)
+	}
+	if out, err := exec.Command("git", "-C", dir, "add", name).CombinedOutput(); err != nil {
+		t.Fatalf("stage %s: %v: %s", name, err, strings.TrimSpace(string(out)))
+	}
+	return dir
+}
+
 // TestStagedContentIsWhatTheGuardWeighs pins which tree the guard reads. The
 // mirror publishes the index, so a reference that is staged and then
 // overwritten with clean bytes — or whose path the worktree has dropped — must
 // still be a leak rather than a pass.
 func TestStagedContentIsWhatTheGuardWeighs(t *testing.T) {
-	dir := t.TempDir()
-	if out, err := exec.Command("git", "-C", dir, "init", "-q").CombinedOutput(); err != nil {
-		t.Fatalf("git init: %v: %s", err, strings.TrimSpace(string(out)))
-	}
-	path := filepath.Join(dir, "leaked.md")
-	if err := os.WriteFile(path, []byte("a host "+exampleRefs.locations[0]+"\n"), 0o644); err != nil {
-		t.Fatalf("write the leaking fixture: %v", err)
-	}
-	if out, err := exec.Command("git", "-C", dir, "add", "leaked.md").CombinedOutput(); err != nil {
-		t.Fatalf("stage the fixture: %v: %s", err, strings.TrimSpace(string(out)))
-	}
+	name := "leaked.md"
+	dir := newCheckout(t, name, "a host "+exampleRefs.locations[0]+"\n")
+	path := filepath.Join(dir, name)
 	for _, shape := range []struct {
 		name   string
 		adjust func() error
@@ -407,16 +417,7 @@ func TestRuledPathCrossCheckIsPinned(t *testing.T) {
 		{name: "grant of another account, the fork shape", owners: "* @someone/review-security", stale: 0},
 		{name: "no qualified grant to rule on", owners: "* @someone", stale: 1},
 	} {
-		dir := t.TempDir()
-		if out, err := exec.Command("git", "-C", dir, "init", "-q").CombinedOutput(); err != nil {
-			t.Fatalf("git init: %v: %s", err, strings.TrimSpace(string(out)))
-		}
-		if err := os.WriteFile(filepath.Join(dir, "CODEOWNERS"), []byte(test.owners+"\n"), 0o644); err != nil {
-			t.Fatalf("write the ruled fixture: %v", err)
-		}
-		if out, err := exec.Command("git", "-C", dir, "add", "CODEOWNERS").CombinedOutput(); err != nil {
-			t.Fatalf("stage the ruled fixture: %v: %s", err, strings.TrimSpace(string(out)))
-		}
+		dir := newCheckout(t, "CODEOWNERS", test.owners+"\n")
 		leaks, _, stale, ruledPaths := scanTree(t, dir, exampleRefs)
 		if len(leaks) != 0 {
 			t.Errorf("%s: the scan leaked %q; want a clean tree", test.name, leaks)
@@ -476,10 +477,7 @@ func TestCheckoutStancesPinTheGate(t *testing.T) {
 // the only positive reason a checkout stands down is a key in its git config,
 // which the mirror does not publish.
 func TestDeclarationReadIsTheGate(t *testing.T) {
-	dir := t.TempDir()
-	if out, err := exec.Command("git", "-C", dir, "init", "-q").CombinedOutput(); err != nil {
-		t.Fatalf("git init: %v: %s", err, strings.TrimSpace(string(out)))
-	}
+	dir := newCheckout(t, "", "")
 	if publishesNothing(t, dir) {
 		t.Error("an undeclared checkout reads as one that publishes nothing")
 	}
