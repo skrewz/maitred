@@ -85,15 +85,6 @@ func (r siteRefs) all() []string {
 	return append(slices.Clone(r.locations), r.org)
 }
 
-// organisation names the one reference a ruling may exempt, and is empty in a
-// checkout whose remote carries no organisation to exempt.
-func (r siteRefs) organisation() []string {
-	if r.org == "" {
-		return nil
-	}
-	return []string{r.org}
-}
-
 // refsFromRemote derives the references the site must never publish from the
 // remote a checkout was cloned from: its host, that host's parent domain
 // (where the host is a subdomain, which is where the zone's mail domain
@@ -195,51 +186,64 @@ func remoteURL(t *testing.T, root string) string {
 	return strings.TrimSpace(gitConfig(t, root, "--local", "--get", "remote.origin.url"))
 }
 
-// scanFile weighs one path — its name and then its lines — against refs. It
-// also reports whether the path went unread: git's index hands the mirror
-// content the worktree no longer holds, and content nobody read is not
-// evidence of anything.
-func scanFile(t *testing.T, path, rel string, refs []string) (hits []string, unread bool) {
+// scanFile weighs one path — its name and then its lines — against a site's
+// references. A hit on one of the site's locations is always a leak; a hit on
+// the organisation is the ruling's cost, tallied apart rather than failed, and
+// only on a ruled path. It also reports whether the path went unread: git's
+// index hands the mirror content the worktree no longer holds, and content
+// nobody read is not evidence of anything.
+func scanFile(t *testing.T, path, rel string, refs siteRefs, ruled bool) (leaks, ruledHits []string, unread bool) {
 	t.Helper()
 	// Forge logins resolve in any capitalisation, so the comparison folds
 	// case rather than trusting one spelling.
-	folded := make([]string, len(refs))
-	for i, ref := range refs {
-		folded[i] = strings.ToLower(ref)
+	locations := make([]string, len(refs.locations))
+	for i, location := range refs.locations {
+		locations[i] = strings.ToLower(location)
+	}
+	org := strings.ToLower(refs.org)
+
+	// The references nest, the host containing its parent domain, so the
+	// locations are weighed first and each line earns at most one report, to
+	// keep the count of leaks honest.
+	weigh := func(folded string) (leak, exempt bool) {
+		for _, location := range locations {
+			if strings.Contains(folded, location) {
+				return true, false
+			}
+		}
+		if org != "" && strings.Contains(folded, org) {
+			return !ruled, ruled
+		}
+		return false, false
 	}
 
 	// A path reaches the mirror as part of a clickable URL, so one carrying a
 	// site name leaks without a single byte of content changing.
-	foldedPath := strings.ToLower(rel)
-	for _, ref := range folded {
-		if strings.Contains(foldedPath, ref) {
-			return []string{rel + ": site-specific reference in the path"}, false
-		}
+	if leak, exempt := weigh(strings.ToLower(rel)); leak {
+		return []string{rel + ": site-specific reference in the path"}, nil, false
+	} else if exempt {
+		return nil, []string{rel + ": site-specific reference in the path"}, false
 	}
 
 	data, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
-		return nil, true
+		return nil, nil, true
 	}
 	if err != nil {
 		t.Fatalf("read %s: %v", rel, err)
 	}
 
 	for i, line := range strings.Split(string(data), "\n") {
-		foldedLine := strings.ToLower(line)
-		// The references nest, the host containing its parent domain, so one
-		// line may match more than one: report each line once, to keep the
-		// count of leaks honest.
-		for _, ref := range folded {
-			if strings.Contains(foldedLine, ref) {
-				// Test output is quoted into forge-facing text, so a hit is
-				// reported by its location only, never by the word it matched.
-				hits = append(hits, fmt.Sprintf("%s:%d: site-specific reference", rel, i+1))
-				break
-			}
+		// Test output is quoted into forge-facing text, so a hit is reported
+		// by its location only, never by the word it matched.
+		hit := fmt.Sprintf("%s:%d: site-specific reference", rel, i+1)
+		if leak, exempt := weigh(strings.ToLower(line)); leak {
+			leaks = append(leaks, hit)
+		} else if exempt {
+			ruledHits = append(ruledHits, hit)
 		}
 	}
-	return hits, false
+	return leaks, ruledHits, false
 }
 
 func TestTreeCarriesNoForbiddenRef(t *testing.T) {
@@ -258,28 +262,23 @@ func TestTreeCarriesNoForbiddenRef(t *testing.T) {
 	ruledPaths := 0
 	for _, rel := range trackedFiles(t, root) {
 		full := filepath.Join(root, filepath.FromSlash(rel))
-		// A ruled path is weighed against the site's locations, the
-		// organisation word alone set aside for its ruling; any other path is
-		// weighed against every derived name.
-		weighed, exempt := refs.all(), siteRefs{}.organisation()
-		if slices.Contains(replicatedAsIs, rel) {
-			weighed, exempt = refs.locations, refs.organisation()
-			ruledPaths++
-		}
-		found, missing := scanFile(t, full, rel, weighed)
+		// Every path is weighed against every derived name in one read; on a
+		// ruled path the hits on the organisation word — the ruling's one
+		// subject — are tallied instead of failed.
+		ruledPath := slices.Contains(replicatedAsIs, rel)
+		found, carried, missing := scanFile(t, full, rel, refs, ruledPath)
 		if missing {
 			unread = append(unread, rel)
 			continue
 		}
 		hits = append(hits, found...)
-		if exempt == nil {
-			continue
+		if ruledPath {
+			ruledPaths++
+			if len(carried) == 0 {
+				t.Errorf("%s is ruled to replicate as-is but carries none of what the ruling covers: retract the ruling", rel)
+			}
+			ruled = append(ruled, carried...)
 		}
-		carried, _ := scanFile(t, full, rel, exempt)
-		if len(carried) == 0 {
-			t.Errorf("%s is ruled to replicate as-is but carries none of what the ruling covers: retract the ruling", rel)
-		}
-		ruled = append(ruled, carried...)
 	}
 	// The exemption reaches the listed paths and no further, and each earns its
 	// place by carrying the reference the ruling is about.
@@ -294,9 +293,11 @@ func TestTreeCarriesNoForbiddenRef(t *testing.T) {
 			t.Error(rel + ": tracked but never read")
 		}
 	}
+	// What a quiet guard knowingly publishes stays on the record.
+	t.Logf("%d reference(s) knowingly published in the %d path(s) ruled to replicate as-is", len(ruled), ruledPaths)
 	if len(hits) > 0 {
-		t.Errorf("%d site-specific reference(s) in the published tree, checked against %d name(s) derived from the remote, and %d reference(s) knowingly published in the %d path(s) ruled to replicate as-is:",
-			len(hits), len(refs.all()), len(ruled), ruledPaths)
+		t.Errorf("%d site-specific reference(s) in the published tree, checked against %d name(s) derived from the remote:",
+			len(hits), len(refs.all()))
 		for _, hit := range hits {
 			t.Error(hit)
 		}
@@ -388,9 +389,12 @@ func TestDerivedRefsStillDetectTheirWords(t *testing.T) {
 		t.Fatalf("write fixture: %v", err)
 	}
 
-	hits, unread := scanFile(t, path, "leaked.md", exampleRefs.all())
+	hits, carried, unread := scanFile(t, path, "leaked.md", exampleRefs, false)
 	if unread {
 		t.Fatalf("the fixture went unread")
+	}
+	if len(carried) != 0 {
+		t.Fatalf("an unruled path tallied %q as a ruling's cost", carried)
 	}
 	if len(hits) != 3 {
 		t.Fatalf("want 3 hits, got %d (%v)", len(hits), hits)
@@ -401,10 +405,21 @@ func TestDerivedRefsStillDetectTheirWords(t *testing.T) {
 		}
 	}
 
+	// The ruling exempts the organisation word alone: the same fixture on a
+	// ruled path still leaks on the locations and tallies only the line
+	// carrying the organisation.
+	ruledLeaks, ruledCarried, _ := scanFile(t, path, "leaked.md", exampleRefs, true)
+	if len(ruledLeaks) != 2 || !strings.Contains(ruledLeaks[0], ":2:") {
+		t.Errorf("a ruled path leaked %q; want the two lines carrying a location", ruledLeaks)
+	}
+	if len(ruledCarried) != 1 || !strings.Contains(ruledCarried[0], ":3:") {
+		t.Errorf("a ruled path tallied %q; want the one line carrying the organisation", ruledCarried)
+	}
+
 	// Content git's index still carries after the worktree dropped it is
 	// reported as unread rather than passed over: the mirror publishes the
 	// index.
-	_, goneUnread := scanFile(t, filepath.Join(dir, "gone.md"), "gone.md", exampleRefs.all())
+	_, _, goneUnread := scanFile(t, filepath.Join(dir, "gone.md"), "gone.md", exampleRefs, false)
 	if !goneUnread {
 		t.Error("a tracked path absent from the worktree read as though it had been scanned")
 	}
@@ -416,7 +431,7 @@ func TestDerivedRefsStillDetectTheirWords(t *testing.T) {
 	if err := os.WriteFile(fixture, []byte("an innocuous line\n"), 0o644); err != nil {
 		t.Fatalf("write the path fixture: %v", err)
 	}
-	nameHits, _ := scanFile(t, fixture, leakedName, exampleRefs.all())
+	nameHits, _, _ := scanFile(t, fixture, leakedName, exampleRefs, false)
 	if len(nameHits) != 1 {
 		t.Fatalf("a path carrying a reference reported %q; want one report", nameHits)
 	}
