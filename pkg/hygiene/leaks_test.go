@@ -58,11 +58,13 @@ func gitConfig(t *testing.T, root string, args ...string) string {
 }
 
 // publishesNothing reports the declaration a checkout carries that it publishes
-// nothing. It lives in the checkout's git config, which the mirror does not
-// publish, so unlike the site's names it can never travel into the tree.
+// nothing. It lives in that checkout's own git config, which the mirror does
+// not publish, so unlike the site's names it can never travel into the tree —
+// and reading it --local keeps one machine-wide key from standing the guard
+// down in every checkout a machine holds.
 func publishesNothing(t *testing.T, root string) bool {
 	t.Helper()
-	return strings.TrimSpace(gitConfig(t, root, "--bool", "hygiene.skip")) == "true"
+	return strings.TrimSpace(gitConfig(t, root, "--local", "--bool", "hygiene.skip")) == "true"
 }
 
 // siteRefs are the names a sync of this tree would publish, kept apart by what
@@ -190,7 +192,7 @@ func trackedFiles(t *testing.T, root string) []string {
 
 func remoteURL(t *testing.T, root string) string {
 	t.Helper()
-	return strings.TrimSpace(gitConfig(t, root, "--get", "remote.origin.url"))
+	return strings.TrimSpace(gitConfig(t, root, "--local", "--get", "remote.origin.url"))
 }
 
 // scanFile weighs one path — its name and then its lines — against refs. It
@@ -360,11 +362,11 @@ func TestDeclarationReadIsTheGate(t *testing.T) {
 	if publishesNothing(t, dir) {
 		t.Error("an undeclared checkout reads as one that publishes nothing")
 	}
-	gitConfig(t, dir, "hygiene.skip", "true")
+	gitConfig(t, dir, "--local", "hygiene.skip", "true")
 	if !publishesNothing(t, dir) {
 		t.Error("a checkout declaring it publishes nothing reads as one that does not")
 	}
-	gitConfig(t, dir, "hygiene.skip", "false")
+	gitConfig(t, dir, "--local", "hygiene.skip", "false")
 	if publishesNothing(t, dir) {
 		t.Error("a declaration set to false reads as a declaration")
 	}
