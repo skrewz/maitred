@@ -42,7 +42,11 @@ messages, PR titles/bodies, and — secondarily — code, config and docs:
   prose or in a citation. Cite issues and PRs as `repo#N` (e.g. `maitred#334`),
   never as `org/repo#N`, never address owners or teams through `@org/...`
   paths, and call a repository beside this one by its role ("the deployment
-  repository") rather than its name. The guard in `pkg/hygiene` fails `make
+  repository") rather than its name. The one exception is a repository
+  the public forge already publishes under that name: the name is public
+  surface there, as this repository's own mirror address is, so naming and
+  linking it publishes nothing this mirror has not published already. The
+  guard in `pkg/hygiene` fails `make
   test` if the organisation, the forge host or that host's parent domain — all
   three derived from the checkout's remote, so that this page names none of
   them — figures in a tracked path or file, weighing what git's index holds
@@ -58,11 +62,11 @@ messages, PR titles/bodies, and — secondarily — code, config and docs:
   the guard down, and a site remote whose path is not
   `organisation/repository` fails even a checkout declared quiet, the missing
   half being the organisation the check needs — fix the remote there instead
-  (maitred#334). A sibling repository's name is beyond that derivation: nothing
-  in this tree or in a remote names it, so only the rule above guards those. A
-  fork of this repository on the site's forge is beyond it too: that derivation
-  reads the fork's account as the organisation, so run the guard in a clone of
-  the site's own repository, where it reads the real one.
+  (maitred#334). A sibling repository's name is beyond that derivation: no
+  remote yields one, so only the rule above guards those the public forge does
+  not publish. A fork of this repository on the site's forge is beyond it too:
+  that derivation reads the fork's account as the organisation, so run the
+  guard in a clone of the site's own repository, where it reads the real one.
   That guard sees files, not git history: a commit message carrying
   the word passes `make test` and reaches the mirror as permanent history. The
   merge-trailer limitation below covers the part of that channel the forge
