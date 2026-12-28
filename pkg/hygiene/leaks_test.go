@@ -92,6 +92,11 @@ func (r siteRefs) all() []string {
 // lives) and the organisation the repository sits under. The repository name
 // itself is absent: it is the public half of the citation. The values live
 // only in the checkout's .git/config, which the mirror never publishes.
+//
+// A fork of this repository on the site's forge has the same shape, and a
+// remote-only derivation cannot tell the two apart: there the organisation half
+// reads the fork's account, a word no line of this tree carries. The ruled
+// path's own weighing still runs, so the locations stay covered there.
 func refsFromRemote(remote string) siteRefs {
 	host, path := splitRemote(remote)
 	if host == "" {
@@ -281,7 +286,7 @@ func scanTree(t *testing.T, root string, refs siteRefs) (leaks, ruled []string, 
 		if ruledPath {
 			ruledPaths++
 			if len(carried) == 0 {
-				t.Errorf("%s is ruled to replicate as-is but carries none of what the ruling covers: retract the ruling", rel)
+				t.Errorf("%s is ruled to replicate as-is but carries none of what the ruling covers: retract the ruling — or, if this checkout's remote is a fork of this repository, the organisation half read the fork's account, so point the remote at the site's own", rel)
 			}
 			ruled = append(ruled, carried...)
 		}
@@ -393,6 +398,14 @@ func TestCheckoutStancesPinTheGate(t *testing.T) {
 		{name: "no remote", remote: "", fail: true},
 		{name: "site host, root-level repository", remote: "https://forge.example.com/maitred.git", fail: true},
 		{name: "site host, nested group", remote: "https://forge.example.com/infra/s-example/maitred.git", fail: true},
+		// A fork of this repository on the site's forge is indistinguishable
+		// from the site's own repository by remote alone, so the organisation
+		// half reads the fork's account (maitred#334's blind spot).
+		{
+			name:   "site host, fork of this repository",
+			remote: "https://forge.example.com/someone/maitred.git",
+			refs:   siteRefs{locations: exampleRefs.locations, org: "someone"},
+		},
 		{name: "declared quiet", remote: "", declared: true, skip: true},
 	} {
 		plan := planFor(test.remote, test.declared)

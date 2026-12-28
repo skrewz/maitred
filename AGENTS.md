@@ -59,7 +59,10 @@ messages, PR titles/bodies, and — secondarily — code, config and docs:
   `organisation/repository` fails even a checkout declared quiet, the missing
   half being the organisation the check needs — fix the remote there instead
   (maitred#334). A sibling repository's name is beyond that derivation: nothing
-  in this tree or in a remote names it, so only the rule above guards those.
+  in this tree or in a remote names it, so only the rule above guards those. A
+  fork of this repository on the site's forge is beyond it too: that derivation
+  reads the fork's account as the organisation, so run the guard in a clone of
+  the site's own repository, where it reads the real one.
   That guard sees files, not git history: a commit message carrying
   the word passes `make test` and reaches the mirror as permanent history. The
   merge-trailer limitation below covers the part of that channel the forge
