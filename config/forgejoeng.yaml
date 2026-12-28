@@ -1,8 +1,8 @@
 # Sample Forgejo engine config (canned prompts).
 #
 # Used by the UI tests (make test-ui), which point MAITRED_FORGEJOENG_DIR at
-# a copy of this file. In production the config is deployed by s-puppet
-# (§forgejo/config/loading).
+# a copy of this file. In production the deployment repository deploys the
+# config (§forgejo/config/loading).
 org: o
 reconcile_interval: 1h
 # Optional: the identity that composes forests — read as a gate by one

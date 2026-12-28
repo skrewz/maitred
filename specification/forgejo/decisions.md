@@ -419,7 +419,7 @@ tracker's close lands beside a curation row that has fallen silent.
 | open issue carrying `sync` whose every member is closed or stands approved at head, mergeable and carrying `agentic-sync-merge` | `sync` on the digest of the set's own facts — the pull-request path's one row a digest suppresses, so a set the watermark already recorded at readiness holds off as inputs unchanged rather than landing twice; members that are not ready hold off naming them (§forgejo/decisions/sync-set, §forgejo/reconciliation/the-landing-sets-row); an event about the grouping issue itself holds off naming the label, since a set is read by the sweep or by a re-check arriving on the sweep's event rather than by a delivery for the issue that groups it (§forgejo/reconciliation/the-landing-sets-row, maitred#280) | a review submitted, whose approval path emits the grouping issue; a close or a merge that visits the set as a candidate (§forgejo/decisions/unblock-cascade); **a membership edge, a member's pull request and its review standing**, each a fact of the set rather than of any object a delivery is about, which makes the sweep this row's primary detector (§forgejo/decisions/invalidation-map) |
 | open, mergeable pull request at a head some configured lens holds no undismissed review at | `review` fan-out for exactly those lenses, each owed on its own standing and paced on its own digest (§forgejo/decisions/review-lenses, §forgejo/reconciliation/rows-that-re-fire-at-a-digest-they-cannot-move); an open mergeable pull request carrying `trigger-review` re-asks even a lens that reported at head, and only at a digest the watermark does not yet record — the label merely present is no request re-made (§forgejo/decisions/label-triggered-review) | pull request opened, synced, reviewed, commented; **mergeability and a review standing dismissed**, neither of which carries anything, which makes the sweep this row's primary detector (§forgejo/decisions/invalidation-map) |
 | open pull request that is not mergeable | `rebase`, state-governed on the head the fold carries, so a rebase that died recovers within one interval at the bound's pace (§forgejo/decisions/actions, §forgejo/decisions/loop-prevention) | pull request opened, synced, commented; **mergeability** (§forgejo/decisions/invalidation-map) |
-| open pull request at a head every configured lens has reported, the reports not all approvals, authored by the configured implementer identity | `fix-feedback`, the chain reporting feedback at head being a state no dispatch of this row can move and the bound spacing its re-fire (§forgejo/decisions/review-lenses, §forgejo/reconciliation/rows-that-re-fire-at-a-digest-they-cannot-move). Authored by anyone else it holds off naming the pull request's author and the configured identity, that feedback being the author's to fix (§forgejo/config/implementer-identity, s-puppet#118, maitred#143); while a lens has reported nothing at head it holds off naming the lenses outstanding, whose dispatches the fan-out row advances; a chain whose reports are comments only holds off here, this being the row that waits for a changes-requested, the sweep's turning those reports into feedback (§forgejo/decisions/review-lenses, §forgejo/decisions/transition-table) | a review submitted, a comment on the pull request; **the chain at head and mergeability** (§forgejo/decisions/invalidation-map) |
+| open pull request at a head every configured lens has reported, the reports not all approvals, authored by the configured implementer identity | `fix-feedback`, the chain reporting feedback at head being a state no dispatch of this row can move and the bound spacing its re-fire (§forgejo/decisions/review-lenses, §forgejo/reconciliation/rows-that-re-fire-at-a-digest-they-cannot-move). Authored by anyone else it holds off naming the pull request's author and the configured identity, that feedback being the author's to fix (§forgejo/config/implementer-identity, maitred#143); while a lens has reported nothing at head it holds off naming the lenses outstanding, whose dispatches the fan-out row advances; a chain whose reports are comments only holds off here, this being the row that waits for a changes-requested, the sweep's turning those reports into feedback (§forgejo/decisions/review-lenses, §forgejo/decisions/transition-table) | a review submitted, a comment on the pull request; **the chain at head and mergeability** (§forgejo/decisions/invalidation-map) |
 | open pull request at a head every lens approves, the issue its body closes carrying `agentic-auto-merge`, no connected issue with an open blocker, no connected issue a member of an open landing set | `merge-or-wait` — the merge gate's two halves asked by one test on every path (§forgejo/decisions/merge-gate, maitred#179, maitred#228) — state-governed because an approved opted-in PR sits at a frozen head, which is what keeps a merge run that died recoverable (§forgejo/reconciliation/rows-that-re-fire-at-a-digest-they-cannot-move); the merge policy is the prompt's (§forgejo/decisions/actions) | a review submitted, a comment on the pull request; **the chain, mergeability, and the connected issues with their blockers and their sync sets**, which makes the sweep the gate's primary detector (§forgejo/decisions/invalidation-map) |
 | open pull request at a head every lens approves, the issue its body closes carrying no `agentic-auto-merge` | hold off, naming the missing opt-in and the connected issues — an approved pull request with no merge opt-in waits on a human (§forgejo/decisions/merge-gate, maitred#179) | as the row above |
 | open pull request at a head every lens approves, a connected issue with an open blocker | hold off, naming each open blocker as `repo#number`, cross-repo included — the gate holds work from landing and never closes it (§forgejo/decisions/merge-gate) | as `merge-or-wait` above; **a connected issue's own delivery**, which is about that issue and never about the pull request whose gate reads it (§forgejo/decisions/invalidation-map) |
@@ -580,9 +580,8 @@ gate**: when the implementer identity is configured
 and the PR's author is not that identity, the action holds off, the
 reason naming both. The PR belongs to its author, who may be handling
 the review feedback themselves; dispatching the implementer onto it
-collides with them (s-puppet#118, maitred#143). With the
-identity unset the gate is inert, and the review-following rows decide
-exactly as before.
+collides with them (maitred#143). With the identity unset the gate is
+inert, and the review-following rows decide exactly as before.
 
 The **Invalidated by** column states nothing the map does not: it is that
 statement read from the row's side, an entry's actions read against the
@@ -1345,13 +1344,13 @@ still calls for one.
    (§forgejo/config/implementer-identity), `fix-feedback` fires only
    when the PR's author is that identity — a human (or their bot)
    handling review feedback on their own PR must not be collided with
-   an implementer answering the same reviews (s-puppet#118,
-   maitred#143). The gate covers `fix-feedback` alone: reviewing,
-   reporting on, and merging a human-owned PR stay intended, and the
-   author's own push does not suppress a review. Unset identity keeps
-   the gate inert. This is a PR-side ownership read, not the retired
-   issue-side authorship guard (maitred#136): it asks who *owns
-   the pull request*, not who opened the issue.
+   an implementer answering the same reviews (maitred#143). The gate
+   covers `fix-feedback` alone: reviewing, reporting on, and merging a
+   human-owned PR stay intended, and the author's own push does not
+   suppress a review. Unset identity keeps the gate inert. This is a
+   PR-side ownership read, not the retired issue-side authorship guard
+   (maitred#136): it asks who *owns the pull request*, not who opened
+   the issue.
 6. **The self-authored side-effect guard**, the mirror of the digest's
    exclusion of the engine's own comments, and read in two halves because the
    engine's one mutation is a write to an issue the engine also decides on

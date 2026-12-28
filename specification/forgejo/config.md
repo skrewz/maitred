@@ -262,9 +262,9 @@ deployment that ships this binary over a config that still carries
 config written for this binary run by the older one does not start
 either, but as *other fault* for want of a persona: only the newer binary
 has the key-set check that names the mismatch. The engine-side half lives
-here; the deployment half is s-puppet's, and the two land together as the
-landing set named on the forest's tracker. In the meantime the in-repo
-sample (`config/forgejoeng.yaml`) carries the new shape, so anything
+here; the deployment half belongs to the deployment repository, and the
+two land together as the landing set named on the forest's tracker. In the
+meantime the in-repo sample (`config/forgejoeng.yaml`) carries the new shape, so anything
 built from this repository is already speaking it.
 
 What the collapse does **not** touch: the queue payload's `persona`
@@ -345,7 +345,7 @@ maitred#147); the implementer implements and fixes, and its
 identity holds `fix-feedback` off the pull requests it does not own —
 the churn of an implementer dispatched onto a human's PR, answering
 reviews the human is handling themselves, is what the gate prevents
-(s-puppet#118, maitred#143).
+(maitred#143).
 
 ## Forest reviewer identity
 
@@ -472,7 +472,8 @@ placeholders at dispatch time, from the event and the re-fetched state:
 The config is loaded from a file, or from a directory of `.yaml`/`.yml`
 files merged in sorted order (an action may be defined in only one file),
 located by `MAITRED_FORGEJOENG_DIR` (default
-`/etc/maitred/forgejoeng.yaml`). The config is deployed by s-puppet.
+`/etc/maitred/forgejoeng.yaml`). The config is deployed by the
+deployment repository.
 
 ## Validation
 

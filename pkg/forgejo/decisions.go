@@ -1506,11 +1506,11 @@ func onSweep(e Event) bool {
 // is dispatched to fix review feedback only on PRs it owns — a PR
 // authored by anyone else is that author's to fix, and dispatching the
 // implementer onto it collides with a human handling their own review
-// feedback (maitred#143, s-puppet#118). The gate covers
-// fix-feedback alone: reviewing, reporting on, and merging a
-// human-owned PR remain intended. When the implementer identity is
-// unset the gate is inert — no identity is declared, so the dispatch
-// proceeds as before (§forgejo/config/implementer-identity,
+// feedback (maitred#143). The gate covers fix-feedback alone:
+// reviewing, reporting on, and merging a human-owned PR remain
+// intended. When the implementer identity is unset the gate is inert —
+// no identity is declared, so the dispatch proceeds as before
+// (§forgejo/config/implementer-identity,
 // §forgejo/decisions/loop-prevention). The match is exact — no case
 // folding, no substring — mirroring the retired authorship guard.
 func holdOffPRNotOwned(a Action, pr *PullRequest, identity string) (Decision, bool) {
