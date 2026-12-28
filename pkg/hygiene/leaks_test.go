@@ -23,10 +23,15 @@ import (
 	"testing"
 )
 
-// publicForgeHost is the public forge this repository is mirrored to. It is
-// public information the tree already links, and a checkout whose remote is it
-// is the mirror itself, where the guard has nothing left to withhold.
+// publicForgeHost is the public forge this repository is mirrored to.
 const publicForgeHost = "github.com"
+
+// publicMirrorPath is this repository's own path on that forge — whose mirror
+// it is, not merely which forge, since any account there may host a repository
+// of the same name and a checkout of one has nothing to do with publishing this
+// site. The name is public information the tree already links; the site's own
+// names are not, which is why only those are derived rather than written here.
+const publicMirrorPath = "skrewz/maitred"
 
 // replicatedAsIs names the tracked paths the mirror is ruled to publish
 // exactly as this tree holds them (maitred#334). CODEOWNERS is the one so far:
@@ -97,6 +102,12 @@ func refsFromRemote(remote string) siteRefs {
 		// its parent directory is nobody's organisation.
 		return siteRefs{}
 	}
+	if host == publicForgeHost {
+		// Some other repository on the public forge — a fork, a re-mirror —
+		// names no site either, and its host is public surface this tree links
+		// freely. The mirror's own clone is answered before this runs.
+		return siteRefs{}
+	}
 	refs := siteRefs{locations: []string{host}}
 	if labels := strings.Split(host, "."); len(labels) > 2 {
 		refs.locations = append(refs.locations, strings.Join(labels[1:], "."))
@@ -118,7 +129,7 @@ type guardPlan struct {
 
 // planFor decides the tree check's stance.
 func planFor(remote string, declared bool) guardPlan {
-	if host, _ := splitRemote(remote); host == publicForgeHost {
+	if isPublicMirror(remote) {
 		return guardPlan{skip: "this checkout is a clone of the public mirror, whose tree is published already"}
 	}
 	refs := refsFromRemote(remote)
@@ -134,8 +145,20 @@ func planFor(remote string, declared bool) guardPlan {
 	return guardPlan{fail: "the checkout's remote names no site, so nothing was checked: run the guard in a clone of the internal forge, and reach for git config hygiene.skip true only in a checkout that will never publish anything"}
 }
 
+// isPublicMirror reports a remote as the public mirror of this repository: the
+// forge's host and this repository's path there, read across the URL and
+// scp-like forms and an optional ".git" suffix.
+func isPublicMirror(remote string) bool {
+	host, path := splitRemote(remote)
+	if host != publicForgeHost {
+		return false
+	}
+	return strings.TrimSuffix(strings.ToLower(strings.Trim(path, "/")), ".git") == publicMirrorPath
+}
+
 // splitRemote separates a remote's host from its path across the URL and the
-// scp-like ssh form; a local-path remote has no host to name.
+// scp-like ssh form; a local-path remote has no host to name. Hosts are
+// case-insensitive, so the host comes back folded for the comparisons on it.
 func splitRemote(remote string) (host, path string) {
 	switch {
 	case remote == "":
@@ -145,7 +168,7 @@ func splitRemote(remote string) (host, path string) {
 		if err != nil {
 			return "", ""
 		}
-		return u.Hostname(), u.Path
+		return strings.ToLower(u.Hostname()), u.Path
 	case strings.HasPrefix(remote, "/"):
 		return "", remote
 	default:
@@ -156,7 +179,7 @@ func splitRemote(remote string) (host, path string) {
 		if at := strings.LastIndex(host, "@"); at >= 0 {
 			host = host[at+1:]
 		}
-		return host, path
+		return strings.ToLower(host), path
 	}
 }
 
@@ -348,8 +371,9 @@ func TestStagedContentIsWhatTheGuardWeighs(t *testing.T) {
 }
 
 // TestCheckoutStancesPinTheGate pins the gate itself: every transport yields
-// the names it should, and the two checkouts that stand down are the declared
-// ones — a remote naming no site fails rather than passing.
+// the names it should, and the checkouts that stand down are the mirror itself
+// and the declared ones — a remote naming no site, and one on the public forge
+// that is not this repository's mirror, fails rather than passes.
 func TestCheckoutStancesPinTheGate(t *testing.T) {
 	for _, test := range []struct {
 		name     string
@@ -362,7 +386,12 @@ func TestCheckoutStancesPinTheGate(t *testing.T) {
 		{name: "https", remote: "https://forge.example.com/s-example/maitred.git", refs: exampleRefs},
 		{name: "scp-like", remote: "git@forge.example.com:s-example/maitred.git", refs: exampleRefs},
 		{name: "ssh with port", remote: "ssh://git@forge.example.com:22/s-example/maitred.git", refs: exampleRefs},
-		{name: "public forge", remote: "https://github.com/someone/maitred.git", skip: true},
+		{name: "public mirror", remote: "https://github.com/" + publicMirrorPath + ".git", skip: true},
+		{name: "public mirror, scp-like", remote: "git@" + publicForgeHost + ":" + publicMirrorPath + ".git", skip: true},
+		{name: "public mirror, other casing", remote: "https://GitHub.com/" + strings.ToUpper(publicMirrorPath) + ".git", skip: true},
+		{name: "public forge, not the mirror", remote: "https://github.com/someone/maitred.git", fail: true},
+		{name: "public forge, another repository", remote: "https://github.com/" + publicMirrorPath + "-fork.git", fail: true},
+		{name: "public forge fork, declared quiet", remote: "https://github.com/someone/maitred.git", declared: true, skip: true},
 		{name: "local path", remote: "/srv/git/maitred.git", fail: true},
 		{name: "no remote", remote: "", fail: true},
 		{name: "site host, root-level repository", remote: "https://forge.example.com/maitred.git", fail: true},

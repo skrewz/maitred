@@ -49,13 +49,17 @@ messages, PR titles/bodies, and — secondarily — code, config and docs:
   because the index is what a commit publishes. `CODEOWNERS` is excepted: that
   file is ruled to reach the mirror as it stands, because a grant means nothing
   unless it names a team on the forge that reads it (maitred#334). It fails
-  closed: only a clone of the public mirror skips, its tree being published
-  already, or a checkout whose owner declared it publishes nothing with
-  `git config hygiene.skip true`; a remote that names no site, or one whose
-  shape the guard cannot read, is an error, not a pass — and a declaration
-  cannot stand down a remote that does name a site (maitred#334). A sibling
-  repository's name is beyond that derivation: nothing in this tree or in a
-  remote names it, so only the rule above guards those.
+  closed: only a clone of the public mirror — host *and* path there, so a fork
+  of it is not the mirror — skips, its tree being published already, or a
+  checkout whose owner declared it publishes nothing with `git config
+  hygiene.skip true`. A remote that names no site is an error, not a pass, and a
+  remote on the public forge that is not this repository's mirror names no site.
+  Where a remote does name a site, that declaration is inert: it cannot stand
+  the guard down, and a site remote whose path is not
+  `organisation/repository` fails even a checkout declared quiet, the missing
+  half being the organisation the check needs — fix the remote there instead
+  (maitred#334). A sibling repository's name is beyond that derivation: nothing
+  in this tree or in a remote names it, so only the rule above guards those.
   That guard sees files, not git history: a commit message carrying
   the word passes `make test` and reaches the mirror as permanent history. The
   merge-trailer limitation below covers the part of that channel the forge
