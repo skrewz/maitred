@@ -3,7 +3,6 @@ package forgejo
 import (
 	"errors"
 	"os"
-	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -109,8 +108,7 @@ func approvalGate(approved, unapproved, covered, everApproved bool) *ForestAppro
 // s-git/maitred#332).
 func corruptForestSlot(t *testing.T, store *Store, repo string, rootNumber int) {
 	t.Helper()
-	path := filepath.Join(store.dir, ForestKey(repo, rootNumber).fileName())
-	if err := os.WriteFile(path, []byte("{ not the slot's json"), 0o600); err != nil {
+	if err := os.WriteFile(store.slotFile(ForestKey(repo, rootNumber)), []byte("{ not the slot's json"), 0o600); err != nil {
 		t.Fatalf("corrupt the forest slot: %v", err)
 	}
 }
@@ -585,14 +583,15 @@ func TestRefreshForestDigest_StampsTheReadThatLanded(t *testing.T) {
 			t.Errorf("record = %v, want the curation run to leave the standing coverage as it found it", w.ApprovedMembers)
 		}
 	})
-	t.Run("an unreadable slot is carried past, and repaired by a stamp", func(t *testing.T) {
+	t.Run("an unreadable slot is carried past, and never read by a stamp", func(t *testing.T) {
 		// The digest gate hands a corrupt slot back as an unobserved
 		// forest: the moved digest beside no stored value and no record.
 		// A carrying refresh writing that silence back would erase the
-		// coverage durably, so it leaves the slot as the fault made it;
-		// the one landing that can repair it is a stamp, whose members
-		// come from the fold rather than the slot
-		// (§forgejo/state/forest-digest, s-git/maitred#332).
+		// coverage durably, so it leaves the slot as the fault made it. A
+		// stamp needs no read of the slot — the members it writes are this
+		// read's own — so the fault holds nothing back from a landing that
+		// stamps; what does land while the fault lasts is the end-to-end
+		// test's (§forgejo/state/forest-digest, s-git/maitred#332).
 		eng, _, _, store := newTestEngine(t)
 		approvalRecord(t, store, []string{"o/r#80", "o/r#81"}, "stored-digest")
 		corruptForestSlot(t, store, "o/r", approvalRoot)
@@ -605,7 +604,7 @@ func TestRefreshForestDigest_StampsTheReadThatLanded(t *testing.T) {
 		eng.refreshForestDigest(stampedGate(true, "current-digest", []string{"o/r#80", "o/r#81", "o/r#82"}), ActionForestReview)
 		w, err := store.Load(ForestKey("o/r", approvalRoot))
 		if err != nil {
-			t.Fatalf("load the repaired slot: %v", err)
+			t.Fatalf("load the slot the stamp wrote: %v", err)
 		}
 		if w.Digest != "current-digest" || !slices.Equal(w.ApprovedMembers, []string{"o/r#80", "o/r#81", "o/r#82"}) {
 			t.Errorf("slot = %+v, want the landing's digest beside the members its fold read", w)
@@ -737,16 +736,19 @@ func TestEvent_ForestApproval_UnreadableRecordHoldsTheMember(t *testing.T) {
 }
 
 // TestEvent_ForestApproval_UnreadableSlotSurvivesALandedRefresh states
-// the same fault at the other seat: the digest gate reads a slot that
-// will not parse as an unobserved forest, so a run whose row consulted
-// that gate lands beside a record the read never returned. The refresh
-// that follows must not turn that silence into a written fact — the slot
-// is still unreadable, and still says nothing about who the last
-// approval covered, which is the member the gate holds off
+// the same fault at the other seat, and the boundary that comes with it:
+// the digest gate reads a slot that will not parse as an unobserved
+// forest, so the row that lands beside the fault is the curation row,
+// which carries the record rather than stamping it — and so writes
+// nothing at all to a slot it cannot read. The fault therefore outlasts
+// every landing it causes: the slot stays unreadable and no read that
+// stamps arrives, which is a state a person clears rather than the
+// sweep. What that costs the member the record would have cleared is
+// TestEvent_ForestApproval_UnreadableRecordHoldsTheMember's
 // (§forgejo/state/lossiness, §forgejo/state/forest-digest,
 // s-git/maitred#332).
 func TestEvent_ForestApproval_UnreadableSlotSurvivesALandedRefresh(t *testing.T) {
-	eng, api, _, store := newTestEngine(t)
+	eng, api, q, store := newTestEngine(t)
 	eng.cfg.ForestReviewerIdentity = "forest-reviewer"
 	approvalForest(t, api)
 	approvalRecord(t, store, []string{"o/r#80", "o/r#81"}, "a-digest-no-path-recalls")
@@ -758,5 +760,18 @@ func TestEvent_ForestApproval_UnreadableSlotSurvivesALandedRefresh(t *testing.T)
 	eng.HandleEvent(Event{Type: EventReconcile, Repo: "o/out", Kind: KindIssue, Number: approvalTracker, Sender: "alice"})
 	if _, err := store.Load(ForestKey("o/r", approvalRoot)); err == nil {
 		t.Fatal("the landed refresh rewrote the unreadable slot, erasing the coverage record")
+	}
+	// The row that landed is the one the swallowed load answers for, and
+	// the read that stamps is not on its way: this is the state a person
+	// clears, not the sweep.
+	tasks := q.all()
+	if len(tasks) != 1 {
+		t.Fatalf("got %d tasks, want the curation row alone to land beside the fault", len(tasks))
+	}
+	if !strings.HasPrefix(tasks[0].Title, "Decompose") {
+		t.Errorf("task = %q, want the row the swallowed load answers for", tasks[0].Title)
+	}
+	if got := callIndex(api, "AddTask:Forest-review"); got != -1 {
+		t.Errorf("call %q at %d, want no fresh read dispatched beside an unreadable slot", api.calls[got], got)
 	}
 }

@@ -61,6 +61,14 @@ func (k Key) fileName() string {
 	return strings.ReplaceAll(k.Repo, "/", "__") + "." + string(k.Kind) + "." + strconv.Itoa(k.Number) + ".json"
 }
 
+// slotFile is the file one key's watermark lives in. The store reads and
+// writes through it, and a log line naming a fault states the object a
+// person has to repair or remove rather than a key they must first turn
+// into a path (§forgejo/state/storage).
+func (s *Store) slotFile(k Key) string {
+	return filepath.Join(s.dir, k.fileName())
+}
+
 // Slot is one (action, revision) dispatch record: the shape a
 // watermark holds per subject of a fan-out dispatch
 // (§forgejo/state/watermark).
@@ -227,7 +235,7 @@ func (s *Store) Load(k Key) (*Watermark, error) {
 // loadLocked is Load without taking the per-key lock; the caller must
 // hold it (e.g. via WithKeyLock).
 func (s *Store) loadLocked(k Key) (*Watermark, error) {
-	data, err := os.ReadFile(filepath.Join(s.dir, k.fileName()))
+	data, err := os.ReadFile(s.slotFile(k))
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
 	}
@@ -274,7 +282,7 @@ func (s *Store) saveLocked(k Key, w Watermark) error {
 	if err := tmp.Close(); err != nil {
 		return fmt.Errorf("close watermark %s: %w", k, err)
 	}
-	if err := os.Rename(tmpName, filepath.Join(s.dir, k.fileName())); err != nil {
+	if err := os.Rename(tmpName, s.slotFile(k)); err != nil {
 		return fmt.Errorf("replace watermark %s: %w", k, err)
 	}
 	return nil

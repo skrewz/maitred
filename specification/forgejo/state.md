@@ -202,11 +202,14 @@ would release the member that record holds back
 the refresh's side is met by the refresh's own read under the key's
 lock: a refresh that only carries the record forward leaves an
 unreadable slot alone rather than rewriting it from what a failed read
-left unread, so the fault costs that run the next sweep's retry and not
-the coverage beside the digest; a refresh that stamps writes anyway,
-because the members it stamps come from the fold the read made and not
-from the slot — that landing is what repairs a slot the fault made
-unreadable (§forgejo/webhook/the-pipeline, s-git/maitred#332).
+left unread, so the fault never erases the coverage beside the digest.
+Nothing lands that heals it either: the digest gate reads such a slot as
+an unobserved forest, so the forest's `decompose` row wins and re-fires
+at the re-fire bound's pace while its members stay held by the gate's
+own read — the fault's remedy is the slot file, which a person repairs
+or removes
+(§forgejo/webhook/the-pipeline, §forgejo/state/storage,
+s-git/maitred#332).
 
 ## Lossiness
 
