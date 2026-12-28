@@ -137,10 +137,11 @@ On each `POST`:
    present, the issue otherwise), then the `repo#number` reference, then the
    action's verb in a parenthesis last, e.g.
    `Make everything awesome and pink (o/r#1337) (Review as lens-a)`. The
-   verb goes last because the queue system's row already carries the
-   identity doing the work as its avatar, so leading with that verb would
-   push the object's own name off a truncated row (maitred#337).
-   The name is never elided: a long title runs to its full length and the
+   verb goes last because the row's avatar already names the identity
+   dispatched, and because the container cuts the row's end: a truncated row
+   keeps the object's name and loses the verb, so the action of such a
+   dispatch is read from the task rather than the row (maitred#337).
+   The title is never elided: a long one runs to its full length and the
    queue system's container cuts off the overflow, so the engine names the
    work in full.
    Its `url` is the pull request's `html_url` where the state carries one,

@@ -1954,9 +1954,9 @@ func TestDispatch_TitleAndRefURL(t *testing.T) {
 			url:    "https://forge.example.com/o/r/pulls/9",
 		},
 		{
-			// The state carries neither object, so there is no name to lead
-			// with and the title names the action and the reference alone.
-			// A prompt naming no URL placeholder keeps dispatching
+			// The state carries neither object, so the title names only
+			// the action and the reference and no URL is invented. A
+			// prompt naming no URL placeholder keeps dispatching
 			// (§forgejo/config/canned-prompts).
 			name:   "state with no object",
 			prompt: &PromptConfig{Prompt: "/housekeeping {{.Repo}}", Identity: "sweeper", Timeout: time.Hour},
@@ -1966,9 +1966,9 @@ func TestDispatch_TitleAndRefURL(t *testing.T) {
 			want:   "Wrap-up (o/r#7)",
 		},
 		{
-			// A long subject still runs to its full length ahead of the
-			// reference and the verb: the engine elides nothing and leaves the
-			// overflow to be cut off by the queue system's container.
+			// A long subject runs to its full length: the engine elides
+			// nothing and leaves the overflow to be cut off by the queue
+			// system's container.
 			name:   "long subject is not truncated",
 			ev:     Event{Type: EventIssueOpened, Repo: "o/r", Kind: KindIssue, Number: 7, Sender: "alice"},
 			st:     State{Issue: &Issue{Number: 7, Title: long, State: "open", HTMLURL: "https://forge.example.com/o/r/issues/7"}},

@@ -1496,12 +1496,11 @@ func taskURL(st State) string {
 // helper every dispatch path goes through, so a queue system's row reads
 // the same whichever object or lens dispatched, e.g. "Make everything
 // awesome and pink (o/r#1337) (Review as lens-a)"
-// (§forgejo/webhook/the-pipeline, maitred#337). The object's name leads
-// because the row carries the dispatched identity as its avatar already.
-// The verb names the dispatch: the action's own verb for a singleton, the
-// action with its subject for a fan-out ("Review as lens-a"). The title is
-// never elided: a long one runs to its full length and the queue system's
-// container cuts off the overflow (#252).
+// (§forgejo/webhook/the-pipeline). The verb names the dispatch: the
+// action's own verb for a singleton, the action with its subject for a
+// fan-out ("Review as lens-a"). The title is never elided: a long one
+// runs to its full length and the queue system's container cuts off the
+// overflow (#252).
 func taskTitle(verb string, ev Event, st State) string {
 	ref := fmt.Sprintf("%s#%d", ev.Repo, ev.Number)
 	if subject := taskSubject(st); subject != "" {

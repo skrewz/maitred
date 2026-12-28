@@ -226,14 +226,13 @@ still pending. On a pull-request row, whose digest the act of dispatching does
 not move, that pending-task dedup is what keeps one ready pull request to one
 task in flight, the engine's own re-fire bound spacing one unchanged digest to
 at most one dispatch per `reconcile_interval` on every path. Each
-dispatch also names its work: the title leads with the issue or PR title and
-the `repo#number` reference, and ends with the action's verb in a parenthesis
-(for example, `Make everything awesome and pink (org/repo#1337) (Review as
-lens-a)`) — the queue row carries the dispatched identity as its avatar
-already, so the object's name is what leads. The URL points at the pull request
-where the dispatch carries one and the issue otherwise. Trigger-based
-dispatches leave the key empty, which disables de-duplication, and set no
-title or URL.
+dispatch also names its work: the title leads with the issue or PR title,
+carries the `repo#number` reference beside it, and ends with the action's
+verb in a parenthesis, as in
+`Make everything awesome and pink (org/repo#1337) (Review as lens-a)`.
+The URL points at the pull request where the dispatch carries one and the
+issue otherwise. Trigger-based dispatches leave the key empty, which
+disables de-duplication, and set no title or URL.
 
 The `json` template function marshals values to JSON for safe embedding
 (e.g. `{{ .Tags | json }}` produces `"["business-default"]"`).
