@@ -1491,19 +1491,20 @@ func taskURL(st State) string {
 }
 
 // taskTitle composes the dispatched task's human-readable name — the
-// dispatch's verb, the subject's title where the state carries one,
-// and the `repo#number` reference — in the one helper every dispatch
-// path goes through, so a queue system's row reads the same whichever
-// object or lens dispatched, e.g. "Review: Make everything awesome
-// and pink (o/r#1337)" (§forgejo/webhook/the-pipeline). The verb
-// names the dispatch: the action's own verb for a singleton, the
-// action with its subject for a fan-out ("Review as lens-a"). The
-// title is never elided: a long one runs to its full length and the
-// queue system's container cuts off the overflow (#252).
+// subject's title where the state carries one, the `repo#number`
+// reference, and the dispatch's verb in a parenthesis last — in the one
+// helper every dispatch path goes through, so a queue system's row reads
+// the same whichever object or lens dispatched, e.g. "Make everything
+// awesome and pink (o/r#1337) (Review as lens-a)"
+// (§forgejo/webhook/the-pipeline). The verb names the dispatch: the
+// action's own verb for a singleton, the action with its subject for a
+// fan-out ("Review as lens-a"). The title is never elided: a long one
+// runs to its full length and the queue system's container cuts off the
+// overflow (#252).
 func taskTitle(verb string, ev Event, st State) string {
 	ref := fmt.Sprintf("%s#%d", ev.Repo, ev.Number)
 	if subject := taskSubject(st); subject != "" {
-		return fmt.Sprintf("%s: %s (%s)", verb, subject, ref)
+		return fmt.Sprintf("%s (%s) (%s)", subject, ref, verb)
 	}
 	return fmt.Sprintf("%s (%s)", verb, ref)
 }

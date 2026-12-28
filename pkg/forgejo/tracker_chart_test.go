@@ -1137,20 +1137,21 @@ func wrapUpWire(api *fakeAPI) {
 	api.deps[3] = []Issue{gate, *api.issues[2]}
 }
 
-// wrapUpQueuedAt is where a wrap-up dispatch stands in the fake's ordered log,
-// or -1 when none queued: the queue records into that log, so whether a write
-// came before a dispatch is one index in it (s-git/maitred#232).
-func wrapUpQueuedAt(api *fakeAPI) int {
-	return callIndex(api, "AddTask:Wrap-up")
+// wrapUpQueuedAt is where the wrap-up dispatch for ref — a `repo#number`
+// reference — stands in the fake's ordered log, or -1 when none queued: the
+// queue records into that log, so whether a write came before a dispatch is
+// one index in it (s-git/maitred#232).
+func wrapUpQueuedAt(api *fakeAPI, ref string) int {
+	return callIndex(api, " ("+ref+") (Wrap-up)")
 }
 
-// callIndex is where the first API call carrying prefix stands in the fake's
+// callIndex is where the first API call carrying needle stands in the fake's
 // ordered log, or -1 when no call did.
-func callIndex(api *fakeAPI, prefix string) int {
+func callIndex(api *fakeAPI, needle string) int {
 	api.mu.Lock()
 	defer api.mu.Unlock()
 	for i, call := range api.calls {
-		if strings.HasPrefix(call, prefix) {
+		if strings.Contains(call, needle) {
 			return i
 		}
 	}
@@ -1193,7 +1194,7 @@ func TestWrapUpDrawsTheFinishedForestOnTheSweep(t *testing.T) {
 	// The drawing is the tick's last step, not the dispatch's errand: the
 	// write follows the task it describes rather than preceding it
 	// (§forgejo/reconciliation/the-sweep, s-git/maitred#274).
-	wrote, queued := callIndex(api, "UpdateIssueBody:out/2"), wrapUpQueuedAt(api)
+	wrote, queued := callIndex(api, "UpdateIssueBody:out/2"), wrapUpQueuedAt(api, "o/out#2")
 	if queued < 0 {
 		t.Fatal("the queue recorded no wrap-up dispatch")
 	}
@@ -1222,7 +1223,7 @@ func TestWrapUpDrawsTheFinishedForestOnTheCascade(t *testing.T) {
 	}
 	// The drawing is the pipeline's tail: the dispatch it follows is the one
 	// the same event woke (§forgejo/webhook/the-pipeline, s-git/maitred#274).
-	wrote, queued := callIndex(api, "UpdateIssueBody:out/2"), wrapUpQueuedAt(api)
+	wrote, queued := callIndex(api, "UpdateIssueBody:out/2"), wrapUpQueuedAt(api, "o/out#2")
 	if queued < 0 {
 		t.Fatal("the queue recorded no wrap-up dispatch")
 	}
@@ -1551,7 +1552,7 @@ func TestRedrawDrawsTheForestTheCascadeReaches(t *testing.T) {
 	if region := regionOf(body); !strings.Contains(region, "i_out_9") || !strings.Contains(region, "i_out_8") {
 		t.Errorf("the second forest's block draws neither its tracker nor its root:\n%s", region)
 	}
-	if wrote, queued := callIndex(api, "UpdateIssueBody:out/9"), wrapUpQueuedAt(api); queued >= 0 && wrote < queued {
+	if wrote, queued := callIndex(api, "UpdateIssueBody:out/9"), wrapUpQueuedAt(api, "o/out#9"); queued >= 0 && wrote < queued {
 		t.Errorf("the write at %d came before a wrap-up dispatch queued at %d: the redraw is the event's last step", wrote, queued)
 	}
 	// The forest the event's own membership named is drawn once, not once per
