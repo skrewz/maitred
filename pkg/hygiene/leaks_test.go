@@ -30,11 +30,12 @@ import (
 const publicForgeHost = "github.com"
 
 // replicatedAsIs names the tracked paths the mirror is ruled to publish
-// exactly as this tree holds them, site reference included (maitred#334).
-// CODEOWNERS is the one so far: a grant line has to name a team at the forge
-// this repository is served from to be worth anything there, and that form
-// carries the organisation word. The guard reads these paths and counts what
-// it finds rather than passing them unread.
+// exactly as this tree holds them (maitred#334). CODEOWNERS is the one so far:
+// a grant line has to name a team at the forge this repository is served from
+// to be worth anything there, and that form carries the organisation word. The
+// ruling is about that word and no wider: the guard still weighs these paths
+// against the site's locations, and a path that has stopped carrying the ruled
+// word has stopped earning its place on this list.
 var replicatedAsIs = []string{"CODEOWNERS"}
 
 // gitConfig runs git's own reader over the checkout. An absent key is git's way
@@ -64,26 +65,52 @@ func publishesNothing(t *testing.T, root string) bool {
 	return strings.TrimSpace(gitConfig(t, root, "--bool", "hygiene.skip")) == "true"
 }
 
+// siteRefs are the names a sync of this tree would publish, kept apart by what
+// they are: the site's locations — its host and, where the host is a subdomain,
+// the parent domain the zone's mail lives at — and the organisation the
+// repository sits under. They are kept apart because the ruling above covers
+// the organisation word alone.
+type siteRefs struct {
+	locations []string
+	org       string
+}
+
+// all lists every name the guard weighs.
+func (r siteRefs) all() []string {
+	if r.org == "" {
+		return r.locations
+	}
+	return append(slices.Clone(r.locations), r.org)
+}
+
+// organisation names the one reference a ruling may exempt, and is empty in a
+// checkout whose remote carries no organisation to exempt.
+func (r siteRefs) organisation() []string {
+	if r.org == "" {
+		return nil
+	}
+	return []string{r.org}
+}
+
 // refsFromRemote derives the references the site must never publish from the
 // remote a checkout was cloned from: its host, that host's parent domain
 // (where the host is a subdomain, which is where the zone's mail domain
 // lives) and the organisation the repository sits under. The repository name
 // itself is absent: it is the public half of the citation. The values live
 // only in the checkout's .git/config, which the mirror never publishes.
-func refsFromRemote(remote string) []string {
+func refsFromRemote(remote string) siteRefs {
 	host, path := splitRemote(remote)
 	if host == "" {
 		// A remote that is a filesystem path names a directory, not a site:
 		// its parent directory is nobody's organisation.
-		return nil
+		return siteRefs{}
 	}
-	refs := []string{host}
+	refs := siteRefs{locations: []string{host}}
 	if labels := strings.Split(host, "."); len(labels) > 2 {
-		refs = append(refs, strings.Join(labels[1:], "."))
+		refs.locations = append(refs.locations, strings.Join(labels[1:], "."))
 	}
-	segments := strings.Split(strings.Trim(path, "/"), "/")
-	if len(segments) == 2 {
-		refs = append(refs, strings.TrimSuffix(segments[0], ".git"))
+	if segments := strings.Split(strings.Trim(path, "/"), "/"); len(segments) == 2 {
+		refs.org = strings.TrimSuffix(segments[0], ".git")
 	}
 	return refs
 }
@@ -92,7 +119,7 @@ func refsFromRemote(remote string) []string {
 // sync of this tree would publish, or the reason the guard reports that it read
 // nothing rather than approving whatever the tree holds.
 type guardPlan struct {
-	refs []string
+	refs siteRefs
 	skip string
 	fail string
 }
@@ -106,7 +133,7 @@ func planFor(remote string, declared bool) guardPlan {
 		return guardPlan{skip: "this checkout is a clone of the public forge, whose tree is published already"}
 	}
 	refs := refsFromRemote(remote)
-	if len(refs) > 0 {
+	if len(refs.locations) > 0 {
 		return guardPlan{refs: refs}
 	}
 	if declared {
@@ -223,33 +250,39 @@ func TestTreeCarriesNoForbiddenRef(t *testing.T) {
 		t.Skip(plan.skip)
 	}
 	refs := plan.refs
-	t.Logf("guarding against %d reference(s) derived from the remote", len(refs))
+	t.Logf("guarding against %d reference(s) derived from the remote", len(refs.all()))
 
 	var hits, ruled, unread []string
 	ruledPaths := 0
 	for _, rel := range trackedFiles(t, root) {
-		found, missing := scanFile(t, filepath.Join(root, filepath.FromSlash(rel)), rel, refs)
+		full := filepath.Join(root, filepath.FromSlash(rel))
+		// A ruled path is weighed against the site's locations, the
+		// organisation word alone set aside for its ruling; any other path is
+		// weighed against every derived name.
+		weighed, exempt := refs.all(), siteRefs{}.organisation()
+		if slices.Contains(replicatedAsIs, rel) {
+			weighed, exempt = refs.locations, refs.organisation()
+			ruledPaths++
+		}
+		found, missing := scanFile(t, full, rel, weighed)
 		if missing {
 			unread = append(unread, rel)
 			continue
 		}
-		if slices.Contains(replicatedAsIs, rel) {
-			ruled = append(ruled, found...)
-			ruledPaths++
+		hits = append(hits, found...)
+		if exempt == nil {
 			continue
 		}
-		hits = append(hits, found...)
+		carried, _ := scanFile(t, full, rel, exempt)
+		if len(carried) == 0 {
+			t.Errorf("%s is ruled to replicate as-is but carries none of what the ruling covers: retract the ruling", rel)
+		}
+		ruled = append(ruled, carried...)
 	}
-	t.Logf("%d site-specific reference(s) knowingly published in the %d path(s) ruled to replicate as-is",
-		len(ruled), ruledPaths)
 	// The exemption reaches the listed paths and no further, and each earns its
 	// place by carrying the reference the ruling is about.
 	if ruledPaths != len(replicatedAsIs) {
 		t.Errorf("%d path(s) exempted where the ruling names %d", ruledPaths, len(replicatedAsIs))
-	}
-	if len(ruled) < len(replicatedAsIs) {
-		t.Errorf("%d site-specific reference(s) across %d ruled path(s): a ruled path carrying none belongs off the list",
-			len(ruled), len(replicatedAsIs))
 	}
 	// A path the guard could not read is its own finding, so the count of
 	// leaks stays the number it claims to be.
@@ -260,7 +293,8 @@ func TestTreeCarriesNoForbiddenRef(t *testing.T) {
 		}
 	}
 	if len(hits) > 0 {
-		t.Errorf("%d site-specific reference(s) in the published tree, checked against %d name(s) derived from the remote:", len(hits), len(refs))
+		t.Errorf("%d site-specific reference(s) in the published tree, checked against %d name(s) derived from the remote, and %d reference(s) knowingly published in the %d path(s) ruled to replicate as-is:",
+			len(hits), len(refs.all()), len(ruled), ruledPaths)
 		for _, hit := range hits {
 			t.Error(hit)
 		}
@@ -281,7 +315,7 @@ func TestTrackedFileListIsNotEmpty(t *testing.T) {
 	}
 }
 
-var exampleRefs = []string{"forge.example.com", "example.com", "s-example"}
+var exampleRefs = siteRefs{locations: []string{"forge.example.com", "example.com"}, org: "s-example"}
 
 // TestCheckoutStancesPinTheGate pins the gate itself: every transport yields
 // the names it should, and the two checkouts that stand down are the declared
@@ -291,7 +325,7 @@ func TestCheckoutStancesPinTheGate(t *testing.T) {
 		name     string
 		remote   string
 		declared bool
-		refs     []string
+		refs     siteRefs
 		skip     bool
 		fail     bool
 	}{
@@ -309,8 +343,8 @@ func TestCheckoutStancesPinTheGate(t *testing.T) {
 			t.Errorf("%s: fail=%q, want fail=%v", test.name, plan.fail, test.fail)
 		case (plan.skip != "") != test.skip:
 			t.Errorf("%s: skip=%q, want skip=%v", test.name, plan.skip, test.skip)
-		case !slices.Equal(plan.refs, test.refs):
-			t.Errorf("%s: refs = %q; want %q", test.name, plan.refs, test.refs)
+		case !slices.Equal(plan.refs.locations, test.refs.locations) || plan.refs.org != test.refs.org:
+			t.Errorf("%s: refs = %+v; want %+v", test.name, plan.refs, test.refs)
 		}
 	}
 }
@@ -343,14 +377,14 @@ func TestDerivedRefsStillDetectTheirWords(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "leaked.md")
 	body := "an innocuous line\n" +
-		"a mail to someone@" + exampleRefs[1] + "\n" +
-		"a citing " + strings.ToUpper(exampleRefs[2]) + "/maitred#1\n" +
-		"a host " + exampleRefs[0] + " naming two of them\n"
+		"a mail to someone@" + exampleRefs.locations[1] + "\n" +
+		"a citing " + strings.ToUpper(exampleRefs.org) + "/maitred#1\n" +
+		"a host " + exampleRefs.locations[0] + " naming two of them\n"
 	if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
 		t.Fatalf("write fixture: %v", err)
 	}
 
-	hits, unread := scanFile(t, path, "leaked.md", exampleRefs)
+	hits, unread := scanFile(t, path, "leaked.md", exampleRefs.all())
 	if unread {
 		t.Fatalf("the fixture went unread")
 	}
@@ -364,20 +398,21 @@ func TestDerivedRefsStillDetectTheirWords(t *testing.T) {
 	}
 
 	// Content git's index still carries after the worktree dropped it is
-	// reported rather than passed over: the mirror publishes the index.
-	_, goneUnread := scanFile(t, filepath.Join(dir, "gone.md"), "gone.md", exampleRefs)
+	// reported as unread rather than passed over: the mirror publishes the
+	// index.
+	_, goneUnread := scanFile(t, filepath.Join(dir, "gone.md"), "gone.md", exampleRefs.all())
 	if !goneUnread {
 		t.Error("a tracked path absent from the worktree read as though it had been scanned")
 	}
 
 	// A path is published alongside its contents, so a name carrying one of
 	// the references is reported for its name alone.
-	leakedName := exampleRefs[2] + ".md"
+	leakedName := exampleRefs.org + ".md"
 	fixture := filepath.Join(dir, leakedName)
 	if err := os.WriteFile(fixture, []byte("an innocuous line\n"), 0o644); err != nil {
 		t.Fatalf("write the path fixture: %v", err)
 	}
-	nameHits, _ := scanFile(t, fixture, leakedName, exampleRefs)
+	nameHits, _ := scanFile(t, fixture, leakedName, exampleRefs.all())
 	if len(nameHits) != 1 {
 		t.Fatalf("a path carrying a reference reported %q; want one report", nameHits)
 	}
