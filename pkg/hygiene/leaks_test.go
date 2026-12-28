@@ -126,16 +126,16 @@ type guardPlan struct {
 	fail string
 }
 
-// planFor decides the tree check's stance. Standing down with nothing to match
-// takes a positive reason — a checkout cloned from the public forge, where this
-// tree is published already, or one whose owner has declared it publishes
-// nothing.
+// planFor decides the tree check's stance.
 func planFor(remote string, declared bool) guardPlan {
 	if host, _ := splitRemote(remote); host == publicForgeHost {
 		return guardPlan{skip: "this checkout is a clone of the public forge, whose tree is published already"}
 	}
 	refs := refsFromRemote(remote)
 	if len(refs.locations) > 0 {
+		if refs.org == "" {
+			return guardPlan{fail: "the remote names a host but its path is not host/organisation/repository, so the organisation half of the check would not run: check the remote's shape"}
+		}
 		return guardPlan{refs: refs}
 	}
 	if declared {
@@ -337,6 +337,8 @@ func TestCheckoutStancesPinTheGate(t *testing.T) {
 		{name: "public forge", remote: "https://github.com/someone/maitred.git", skip: true},
 		{name: "local path", remote: "/srv/git/maitred.git", fail: true},
 		{name: "no remote", remote: "", fail: true},
+		{name: "site host, root-level repository", remote: "https://forge.example.com/maitred.git", fail: true},
+		{name: "site host, nested group", remote: "https://forge.example.com/infra/s-example/maitred.git", fail: true},
 		{name: "declared quiet", remote: "", declared: true, skip: true},
 	} {
 		plan := planFor(test.remote, test.declared)
