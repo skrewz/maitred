@@ -17,6 +17,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"slices"
 	"strings"
@@ -35,9 +36,17 @@ const publicMirrorPath = "skrewz/maitred"
 // a grant line has to name a team at the forge this repository is served from
 // to be worth anything there, and that form carries the organisation word. The
 // ruling is about that word and no wider: the guard still weighs these paths
-// against the site's locations, and a path that has stopped carrying the ruled
-// word has stopped earning its place on this list.
+// against the site's locations, and a path that has stopped carrying a grant in
+// that form has stopped earning its place on this list.
 var replicatedAsIs = []string{"CODEOWNERS"}
+
+// qualifiedGrant is the @organisation/team form a CODEOWNERS grant takes when
+// it names a team on the forge this repository is served from. The grant's
+// shape, not the derived organisation word, is what earns a ruled path its
+// exemption: a fork-shaped remote derives the forker's account, a word no line
+// of the tree carries, so a word-keyed cross-check would fail every run in a
+// fork while pointing at the edit that disarms it (maitred#334).
+var qualifiedGrant = regexp.MustCompile(`@[A-Za-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9][A-Za-z0-9._-]*`)
 
 // gitConfig runs git's own reader over the checkout. An absent key is git's way
 // of answering nothing (exit 1); any other fault is git's own, and git's reason
@@ -277,21 +286,23 @@ func scanFile(rel string, content []byte, refs siteRefs, ruled bool) (leaks, rul
 
 // scanTree weighs the tree a commit would publish — every path in git's index,
 // by name and by the bytes the index holds for it — against a site's
-// references, and counts the paths ruled to replicate as-is.
-func scanTree(t *testing.T, root string, refs siteRefs) (leaks, ruled []string, ruledPaths int) {
+// references, counts the paths ruled to replicate as-is, and reports a ruled
+// path whose ruling has gone stale rather than keeping it silently.
+func scanTree(t *testing.T, root string, refs siteRefs) (leaks, ruled, stale []string, ruledPaths int) {
 	for _, rel := range trackedFiles(t, root) {
 		ruledPath := slices.Contains(replicatedAsIs, rel)
-		found, carried := scanFile(rel, publishedContent(t, root, rel), refs, ruledPath)
+		content := publishedContent(t, root, rel)
+		found, carried := scanFile(rel, content, refs, ruledPath)
 		leaks = append(leaks, found...)
 		if ruledPath {
 			ruledPaths++
-			if len(carried) == 0 {
-				t.Errorf("%s is ruled to replicate as-is but carries none of what the ruling covers: retract the ruling — or, if this checkout's remote is a fork of this repository, the organisation half read the fork's account, so point the remote at the site's own", rel)
+			if !qualifiedGrant.Match(content) {
+				stale = append(stale, rel+": ruled to replicate as-is but carrying no qualified @organisation/team grant: retract the ruling or restore a grant in that form")
 			}
 			ruled = append(ruled, carried...)
 		}
 	}
-	return leaks, ruled, ruledPaths
+	return leaks, ruled, stale, ruledPaths
 }
 
 func TestTreeCarriesNoForbiddenRef(t *testing.T) {
@@ -306,11 +317,15 @@ func TestTreeCarriesNoForbiddenRef(t *testing.T) {
 	refs := plan.refs
 	t.Logf("guarding against %d reference(s) derived from the remote", len(refs.all()))
 
-	hits, ruled, ruledPaths := scanTree(t, root, refs)
-	// The exemption reaches the listed paths and no further, and each earns its
-	// place by carrying the reference the ruling is about.
+	hits, ruled, stale, ruledPaths := scanTree(t, root, refs)
+	// The exemption reaches the listed paths and no further.
 	if ruledPaths != len(replicatedAsIs) {
 		t.Errorf("%d path(s) exempted where the ruling names %d", ruledPaths, len(replicatedAsIs))
+	}
+	// A ruled path's exemption is earned by the grant form the ruling exists
+	// for; a stale ruling is an exemption nobody granted.
+	for _, report := range stale {
+		t.Error(report)
 	}
 	// What a quiet guard knowingly publishes stays on the record.
 	t.Logf("%d reference(s) knowingly published in the %d path(s) ruled to replicate as-is", len(ruled), ruledPaths)
@@ -365,9 +380,47 @@ func TestStagedContentIsWhatTheGuardWeighs(t *testing.T) {
 		if err := shape.adjust(); err != nil {
 			t.Fatalf("%s: %v", shape.name, err)
 		}
-		leaks, _, _ := scanTree(t, dir, exampleRefs)
+		leaks, _, _, _ := scanTree(t, dir, exampleRefs)
 		if len(leaks) != 1 {
 			t.Errorf("with the %s, the scan reported %q; want the one leak the index still carries", shape.name, leaks)
+		}
+	}
+}
+
+// TestRuledPathCrossCheckIsPinned pins the cross-check itself, which is the
+// only thing between a stale ruling and a green run: a ruled path carrying no
+// qualified grant reports although nothing leaks, and one carrying a grant —
+// of any account, since the shape and not the derived word is what the ruling
+// exists for — reports nothing.
+func TestRuledPathCrossCheckIsPinned(t *testing.T) {
+	for _, test := range []struct {
+		name   string
+		owners string
+		stale  int
+	}{
+		{name: "grant of the derived organisation", owners: "* @" + exampleRefs.org + "/review-security", stale: 0},
+		{name: "grant of another account, the fork shape", owners: "* @someone/review-security", stale: 0},
+		{name: "no qualified grant to rule on", owners: "* @someone", stale: 1},
+	} {
+		dir := t.TempDir()
+		if out, err := exec.Command("git", "-C", dir, "init", "-q").CombinedOutput(); err != nil {
+			t.Fatalf("git init: %v: %s", err, strings.TrimSpace(string(out)))
+		}
+		if err := os.WriteFile(filepath.Join(dir, "CODEOWNERS"), []byte(test.owners+"\n"), 0o644); err != nil {
+			t.Fatalf("write the ruled fixture: %v", err)
+		}
+		if out, err := exec.Command("git", "-C", dir, "add", "CODEOWNERS").CombinedOutput(); err != nil {
+			t.Fatalf("stage the ruled fixture: %v: %s", err, strings.TrimSpace(string(out)))
+		}
+		leaks, _, stale, ruledPaths := scanTree(t, dir, exampleRefs)
+		if len(leaks) != 0 {
+			t.Errorf("%s: the scan leaked %q; want a clean tree", test.name, leaks)
+		}
+		if ruledPaths != 1 {
+			t.Errorf("%s: %d ruled path(s) counted; want the one fixture", test.name, ruledPaths)
+		}
+		if len(stale) != test.stale {
+			t.Errorf("%s: %d stale-ruling report(s) %q; want %d", test.name, len(stale), stale, test.stale)
 		}
 	}
 }
