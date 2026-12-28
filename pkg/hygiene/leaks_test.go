@@ -168,8 +168,10 @@ func isPublicMirror(remote string) bool {
 }
 
 // splitRemote separates a remote's host from its path across the URL and the
-// scp-like ssh form; a local-path remote has no host to name. Hosts are
-// case-insensitive, so the host comes back folded for the comparisons on it.
+// scp-like ssh form; a local-path remote has no host to name. A site host is a
+// domain, which holds a dot, so an scp-like half without one — a Windows
+// drive-letter path reaching here as C:/repos — names no host either. Hosts
+// are case-insensitive, so the host comes back folded for the comparisons.
 func splitRemote(remote string) (host, path string) {
 	switch {
 	case remote == "":
@@ -189,6 +191,9 @@ func splitRemote(remote string) (host, path string) {
 		}
 		if at := strings.LastIndex(host, "@"); at >= 0 {
 			host = host[at+1:]
+		}
+		if !strings.Contains(host, ".") {
+			return "", remote
 		}
 		return strings.ToLower(host), path
 	}
@@ -452,6 +457,7 @@ func TestCheckoutStancesPinTheGate(t *testing.T) {
 		{name: "site host, root-level repository", remote: "https://forge.example.com/maitred.git", fail: true},
 		{name: "site host, nested group", remote: "https://forge.example.com/infra/s-example/maitred.git", fail: true},
 		{name: "site host, fork of this repository", remote: "https://forge.example.com/someone/maitred.git", refs: siteRefs{locations: exampleRefs.locations, org: "someone"}},
+		{name: "drive-letter path", remote: "C:/repos/maitred.git", fail: true},
 		{name: "declared quiet", remote: "", declared: true, skip: true},
 	} {
 		plan := planFor(test.remote, test.declared)
