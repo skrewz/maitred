@@ -177,11 +177,15 @@ func scanFile(t *testing.T, path, rel string, refs []string) []string {
 	var hits []string
 	for i, line := range strings.Split(string(data), "\n") {
 		foldedLine := strings.ToLower(line)
+		// The references nest, the host containing its parent domain, so one
+		// line may match more than one: report each line once, to keep the
+		// count of leaks honest.
 		for _, ref := range folded {
 			if strings.Contains(foldedLine, ref) {
 				// Test output is quoted into forge-facing text, so a hit is
 				// reported by its location only, never by the word it matched.
 				hits = append(hits, fmt.Sprintf("%s:%d: site-specific reference", rel, i+1))
+				break
 			}
 		}
 	}
@@ -268,16 +272,17 @@ func TestDerivedRefsStillDetectTheirWords(t *testing.T) {
 	path := filepath.Join(dir, "leaked.md")
 	body := "an innocuous line\n" +
 		"a mail to someone@" + exampleRefs[1] + "\n" +
-		"a citing " + strings.ToUpper(exampleRefs[2]) + "/maitred#1\n"
+		"a citing " + strings.ToUpper(exampleRefs[2]) + "/maitred#1\n" +
+		"a host " + exampleRefs[0] + " naming two of them\n"
 	if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
 		t.Fatalf("write fixture: %v", err)
 	}
 
 	hits := scanFile(t, path, "leaked.md", exampleRefs)
-	if len(hits) != 2 {
-		t.Fatalf("want 2 hits, got %d (%v)", len(hits), hits)
+	if len(hits) != 3 {
+		t.Fatalf("want 3 hits, got %d (%v)", len(hits), hits)
 	}
-	for _, want := range []string{":2:", ":3:"} {
+	for _, want := range []string{":2:", ":3:", ":4:"} {
 		if !strings.Contains(strings.Join(hits, " "), want) {
 			t.Errorf("hits %q: want a report for line %s", hits, want)
 		}
