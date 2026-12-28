@@ -26,11 +26,8 @@ import (
 // publicForgeHost is the public forge this repository is mirrored to.
 const publicForgeHost = "github.com"
 
-// publicMirrorPath is this repository's own path on that forge — whose mirror
-// it is, not merely which forge, since any account there may host a repository
-// of the same name and a checkout of one has nothing to do with publishing this
-// site. The name is public information the tree already links; the site's own
-// names are not, which is why only those are derived rather than written here.
+// publicMirrorPath is this repository's path on the public forge; a repository
+// of this name under any other account is not the mirror.
 const publicMirrorPath = "skrewz/maitred"
 
 // replicatedAsIs names the tracked paths the mirror is ruled to publish
