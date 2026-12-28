@@ -37,13 +37,31 @@ const publicForgeHost = "github.com"
 // it finds rather than passing them unread.
 var replicatedAsIs = []string{"CODEOWNERS"}
 
+// gitConfig runs git's own reader over the checkout. An absent key is git's way
+// of answering nothing (exit 1); any other fault is git's own, and git's reason
+// rides along with it, so a corrupt config cannot read as an absent one.
+func gitConfig(t *testing.T, root string, args ...string) string {
+	t.Helper()
+	cmd := exec.Command("git", append([]string{"-C", root, "config"}, args...)...)
+	var stderr strings.Builder
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	var exit *exec.ExitError
+	if errors.As(err, &exit) && exit.ExitCode() == 1 {
+		return ""
+	}
+	if err != nil {
+		t.Fatalf("git config %s: %v: %s", strings.Join(args, " "), err, strings.TrimSpace(stderr.String()))
+	}
+	return string(out)
+}
+
 // publishesNothing reports the declaration a checkout carries that it publishes
 // nothing. It lives in the checkout's git config, which the mirror does not
 // publish, so unlike the site's names it can never travel into the tree.
 func publishesNothing(t *testing.T, root string) bool {
 	t.Helper()
-	out, _ := exec.Command("git", "-C", root, "config", "--bool", "hygiene.skip").Output()
-	return strings.TrimSpace(string(out)) == "true"
+	return strings.TrimSpace(gitConfig(t, root, "--bool", "hygiene.skip")) == "true"
 }
 
 // refsFromRemote derives the references the site must never publish from the
@@ -145,11 +163,7 @@ func trackedFiles(t *testing.T, root string) []string {
 
 func remoteURL(t *testing.T, root string) string {
 	t.Helper()
-	out, err := exec.Command("git", "-C", root, "config", "--get", "remote.origin.url").Output()
-	if err != nil {
-		return ""
-	}
-	return strings.TrimSpace(string(out))
+	return strings.TrimSpace(gitConfig(t, root, "--get", "remote.origin.url"))
 }
 
 func scanFile(t *testing.T, path, rel string, refs []string) []string {
@@ -289,6 +303,27 @@ func TestCheckoutStancesPinTheGate(t *testing.T) {
 	}
 }
 
+// TestDeclarationReadIsTheGate pins the read the fail-closed promise rests on:
+// the only positive reason a checkout stands down is a key in its git config,
+// which the mirror does not publish.
+func TestDeclarationReadIsTheGate(t *testing.T) {
+	dir := t.TempDir()
+	if out, err := exec.Command("git", "-C", dir, "init", "-q").CombinedOutput(); err != nil {
+		t.Fatalf("git init: %v: %s", err, strings.TrimSpace(string(out)))
+	}
+	if publishesNothing(t, dir) {
+		t.Error("an undeclared checkout reads as one that publishes nothing")
+	}
+	gitConfig(t, dir, "hygiene.skip", "true")
+	if !publishesNothing(t, dir) {
+		t.Error("a checkout declaring it publishes nothing reads as one that does not")
+	}
+	gitConfig(t, dir, "hygiene.skip", "false")
+	if publishesNothing(t, dir) {
+		t.Error("a declaration set to false reads as a declaration")
+	}
+}
+
 // TestDerivedRefsStillDetectTheirWords pins the scan on a site made of
 // example.com names, so the mechanism the guard relies on is checked at every
 // commit whatever the checkout's remote holds.
@@ -311,6 +346,13 @@ func TestDerivedRefsStillDetectTheirWords(t *testing.T) {
 		if !strings.Contains(strings.Join(hits, " "), want) {
 			t.Errorf("hits %q: want a report for line %s", hits, want)
 		}
+	}
+
+	// Content git's index still carries after the worktree dropped it is
+	// reported rather than passed over: the mirror publishes the index.
+	missing := scanFile(t, filepath.Join(dir, "gone.md"), "gone.md", exampleRefs)
+	if len(missing) != 1 || !strings.Contains(missing[0], "gone.md") {
+		t.Errorf("a tracked path absent from the worktree reported %q; want one report naming it", missing)
 	}
 
 	// A path is published alongside its contents, so a name carrying one of
