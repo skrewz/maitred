@@ -583,7 +583,18 @@ For each decision event, the re-fetch assembles the state
   re-fetch reads the issue's **delivery** as well: the open pull request
   of the issue's own repository whose body auto-closes it, found by the
   same walk the landing-set predicate walks a member's
-  (§forgejo/decisions/sync-set, §forgejo/decisions/actions). The activity
+  (§forgejo/decisions/sync-set, §forgejo/decisions/actions). On these
+  same two paths, for an open work item a forest claims, the re-fetch
+  assembles the **forest approval gate** too: the gating root's blocks
+  listing, read once for the tracker a verdict can stand on, and the
+  forest's slot, so the standing verdict is read fresh and the coverage
+  record read back from where it survives a restart — one listing and
+  one load, never the whole fold, and no read at all for an issue no
+  forest claims (§forgejo/decisions/inputs, §forgejo/state/forest-digest,
+  s-git/maitred#332). The cascade's leg for an `implement` emission pays
+  the same reads before its re-check, so the closure that unblocks a
+  member asks the same standing as the opening and the sweep
+  (§forgejo/decisions/unblock-cascade, s-git/maitred#332). The activity
   path needs the blockers because an open blocker holds off the `reassess`
   decision (§forgejo/decisions/transition-table); if the blockers read
   fails, the re-fetch fails — a hold-off naming `blockers.states` as an

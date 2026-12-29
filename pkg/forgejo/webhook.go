@@ -285,7 +285,7 @@ func (e *Engine) decideUnderLock(key Key, ev Event, r roles, cause *Event) (Even
 			// observation saw, so the next one asks the same
 			// question of up-to-date values
 			// (§forgejo/state/forest-digest, s-git/maitred#209).
-			e.refreshForestDigest(st)
+			e.refreshForestDigest(st, d.Action)
 		}
 	}
 	return ev, st, d, true
@@ -467,6 +467,18 @@ func (e *Engine) refetch(ev Event) (Event, State, error) {
 				return ev, State{}, unreadInput("forest digest gate", err)
 			}
 			st.ForestGate = gate
+			// The approval gate is armed on the paths readsDelivery names,
+			// because those are the paths with an `implement` row to hold
+			// off: the opened row and the sweep's synthetic event, not the
+			// activity rows, which ask reassess and decompose and start no
+			// work here (s-git/maitred#332).
+			if readsDelivery(ev.Type) {
+				approval, err := e.forestApprovalGate(ev, issue, blockers)
+				if err != nil {
+					return ev, State{}, unreadInput("forest approval gate", err)
+				}
+				st.ForestApproval = approval
+			}
 		case EventIssueClosed:
 			// The cascade's graph walk is no action's declared input — the
 			// rows it wakes decide on `issue.state` — so its failure is
@@ -692,12 +704,147 @@ func (e *Engine) forestGate(ev Event, issue *Issue, blockers []Issue) (*ForestDi
 		Current:      current.digest,
 		CurrentParts: current.parts,
 		Unapproved:   current.unapproved,
+		Approved:     current.approved,
+		Members:      current.members,
 	}
 	if stored != nil {
 		g.Stored = stored.Digest
 		g.StoredParts = stored.DigestParts
+		g.ApprovedMembers = stored.ApprovedMembers
 	}
 	return g, nil
+}
+
+// forestApprovalGate assembles the forest approval gate's observation
+// for one issue re-fetch — and only where the `implement` row can reach
+// an issue a forest claims: the paths readsDelivery names, and the
+// cascade's leg beside them, which pays these reads itself
+// (§forgejo/decisions/actions, §forgejo/state/forest-digest,
+// s-git/maitred#332): the issue is one the `implement` row reaches at
+// all — workItemHoldOff, the legs that row tests before it asks
+// anything of the graph — and an `ideation` root stands among its
+// blockers, one no teardown order stands over. An issue no forest
+// claims pays no read at all, the way an issue no verdict speaks of
+// pays none. The root's blocks are then read once for the open tracker
+// a verdict can stand on: a root blocking no open outcome issue has no
+// verdict that can stand, and its members are dispatched exactly as
+// today because the gate reads none.
+//
+// The read the gate pays is that one blocks listing and the forest
+// slot's load — never the whole fold, whose per-row reads the carriers'
+// rows already buy where they ask it. The verdict it reports is the
+// standing the fold states, read through verdictStanding so the
+// precedence has the one home both readers share (§forgejo/decisions/
+// actionable-state-digest, s-git/maitred#332). A blocking edge into a
+// repository no maitred role names states no verdict, the way the fold
+// reads no fact from it (§forgejo/webhook/repository-roles); a failed
+// read is a re-fetch failure, a hold-off the next sweep backstops, never
+// a decision from a half-read forest.
+func (e *Engine) forestApprovalGate(ev Event, issue *Issue, blockers []Issue) (*ForestApprovalGate, error) {
+	// The row's own first legs, asked through the one sentence it asks
+	// them in, so the gate pays no read for work `implement` would not
+	// dispatch and stays armed for all the work it would.
+	if _, held := workItemHoldOff(issue); held {
+		return nil, nil
+	}
+	root := ideationGate(blockers)
+	if root == nil || standsUnderTeardownOrder(root) {
+		return nil, nil
+	}
+	rootRepo := root.Repository
+	if rootRepo == "" {
+		rootRepo = ev.Repo
+	}
+	admits, err := e.remitAdmits(rootRepo, ev.Repo)
+	if err != nil {
+		return nil, fmt.Errorf("forgejo: forest approval: scope of the root %s: %w", forestRef(rootRepo, root.Number), err)
+	}
+	// The member's reference is keyed the way the root's is: a
+	// single-object read may name no repository, and the reference the
+	// coverage record holds is the one the fold built from the root's own
+	// listing, where a row that lists no repository lives where the root
+	// does. Left empty here, the member would be `#82`, which no record
+	// can contain, and the hold-off would name a read the engine has
+	// decided it does not owe (§forgejo/webhook/re-fetch,
+	// §forgejo/state/forest-digest).
+	memberRepo := issue.Repository
+	if memberRepo == "" {
+		memberRepo = ev.Repo
+	}
+	if !admits {
+		e.log.Debug("approval gate skips a root in a repository no maitred role names",
+			"root", forestRef(rootRepo, root.Number), "member", forestRef(memberRepo, issue.Number))
+		return nil, nil
+	}
+	rootOwner, rootName := splitRepo(rootRepo)
+	blocked, err := e.api.IssueBlocks(rootOwner, rootName, root.Number)
+	if err != nil {
+		return nil, fmt.Errorf("forgejo: forest approval: issues root %s blocks: %w", forestRef(rootRepo, root.Number), err)
+	}
+	var tracker *Issue
+	trackerRepo := ""
+	var approved, unapproved bool
+	for i := range blocked {
+		row := &blocked[i]
+		repo := row.Repository
+		if repo == "" {
+			repo = rootRepo
+		}
+		admits, err := e.remitAdmits(repo, rootRepo)
+		if err != nil {
+			return nil, fmt.Errorf("forgejo: forest approval: scope of %s: %w", forestRef(repo, row.Number), err)
+		}
+		if !admits {
+			continue
+		}
+		if isTracker(row) && row.State == "open" {
+			// The verdict is read across every open tracker of the forest
+			// the way the fold reads it — an admitted open tracker only —
+			// and stands by verdictStanding, the precedence both readers
+			// apply. The first tracker named is the one the hold-off gives
+			// (§forgejo/decisions/transition-table, s-git/maitred#302,
+			// s-git/maitred#332).
+			if tracker == nil {
+				tracker = row
+				trackerRepo = repo
+			}
+			approved = approved || hasLabel(row, LabelApprovedForest)
+			unapproved = unapproved || hasLabel(row, LabelUnapprovedForest)
+		}
+	}
+	if tracker == nil {
+		// A verdict stands on no object that does not stand: the boundary
+		// the gate shares with the digest, stated for the row that reads
+		// the verdict without folding the forest.
+		return nil, nil
+	}
+	key := ForestKey(rootRepo, root.Number)
+	// Absence and an unreadable slot are different answers, and only the
+	// first is a fact: no slot is a forest no approval has ever stood
+	// over, while a slot that will not parse says nothing at all. The
+	// second is therefore the re-fetch's own failure, the way every other
+	// read here is one — a hold-off the next sweep backstops. Downgrading
+	// it to "never approved" would release exactly the member the record
+	// holds back, which is this gate's own control bypassed on the path
+	// where its state went unreadable (§forgejo/webhook/the-pipeline,
+	// §forgejo/state/lossiness, s-git/maitred#332).
+	stored, err := e.store.Load(key)
+	if err != nil {
+		return nil, fmt.Errorf("forgejo: forest approval: reading the coverage record for %s: %w", key.String(), err)
+	}
+	var record []string
+	if stored != nil {
+		record = stored.ApprovedMembers
+	}
+	approved, unapproved = verdictStanding(approved, unapproved)
+	return &ForestApprovalGate{
+		TrackerRepo:     trackerRepo,
+		TrackerNumber:   tracker.Number,
+		Approved:        approved,
+		Unapproved:      unapproved,
+		Member:          forestRef(memberRepo, issue.Number),
+		ApprovedMembers: record,
+	}, nil
 }
 
 // refreshForestDigest refreshes the forest's stored digest after a
@@ -707,20 +854,74 @@ func (e *Engine) forestGate(ev Event, issue *Issue, blockers []Issue) (*ForestDi
 // already paid for (§forgejo/state/forest-digest,
 // §forgejo/reconciliation/the-state-is-the-watermark, s-git/maitred#209).
 // Nothing is written when the gate was unarmed, when the digests
-// already agreed (the stored value is current — re-writing it would be
-// a no-op with a disk touch), or when the dispatch never landed — a
-// failure returns before reaching here and an inadmissible action
-// never dispatches, leaving the stale slot so the next sweep retries
-// the run the queue never got.
-func (e *Engine) refreshForestDigest(st State) {
+// already agreed and no coverage was stamped (the stored value is
+// current — re-writing it would be a no-op with a disk touch), or when
+// the dispatch never landed — a failure returns before reaching here
+// and an inadmissible action never dispatches, leaving the stale slot so
+// the next sweep retries the run the queue never got — or, for a refresh
+// that carries, when the slot will not answer that refresh's own read
+// under the lock: what such a fault costs, and who clears it, is stated
+// where the record is (§forgejo/state/forest-digest,
+// s-git/maitred#332).
+//
+// A `forest-review` whose dispatch lands under an approval standing is
+// the read that stamps the coverage record beside the digest: the
+// members this fold read are the members that read covered, written
+// from the fold the read made (§forgejo/state/forest-digest,
+// s-git/maitred#332). What the stamp certifies, and what a run that died
+// in the queue therefore leaves covered unread, is stated where the
+// record is (§forgejo/state/forest-digest). A read that landed under no
+// approval — neither verdict
+// standing, or the reviewer's rejection — stamps nothing: it covers no
+// member for an approval that does not stand, and the record of the last
+// one that stood stays readable, so a curation run that clears a verdict
+// before touching a member stalls no work already in flight. Every other
+// refresh carries forward, under the key's own lock, the record the slot
+// itself holds.
+func (e *Engine) refreshForestDigest(st State, action Action) {
 	g := st.ForestGate
-	if g == nil || g.Current == "" || g.Current == g.Stored {
+	if g == nil || g.Current == "" {
+		return
+	}
+	stamp := action == ActionForestReview && g.Approved
+	if g.Current == g.Stored && !stamp {
 		return
 	}
 	key := ForestKey(g.RootRepo, g.RootNumber)
-	if err := e.store.Save(key, Watermark{Digest: g.Current, DigestParts: g.CurrentParts}); err != nil {
-		e.log.Error("save forest digest", "forest", key.String(), "error", err)
+	w := Watermark{Digest: g.Current, DigestParts: g.CurrentParts}
+	if stamp {
+		w.ApprovedMembers = g.Members
 	}
+	// Both facts travel in the one write, under the forest key's own
+	// lock, so a refresh reached from another key — a decompose run's
+	// under the root, a review's stamp under the tracker — cannot
+	// interleave and drop one of the two. Only a refresh that carries
+	// reads the slot first, and for it an unreadable slot is a reason not
+	// to write; a stamping refresh needs nothing from the slot because
+	// the members it stamps are this read's own
+	// (§forgejo/state/concurrency, §forgejo/state/forest-digest,
+	// §forgejo/state/lossiness, s-git/maitred#332).
+	e.store.WithKeyLock(key, func() {
+		if !stamp {
+			stored, err := e.store.loadLocked(key)
+			if err != nil {
+				e.log.Error("refresh forest digest leaves the slot alone (an unreadable slot is not rewritten from a failed read; no landing heals it, so the forest's members wait on that file until a person repairs or removes it)",
+					"forest", key.String(), "file", e.store.slotFile(key), "error", err)
+				return
+			}
+			if stored != nil {
+				w.ApprovedMembers = stored.ApprovedMembers
+			}
+		}
+		if err := e.store.saveLocked(key, w); err != nil {
+			e.log.Error("save forest digest", "forest", key.String(), "error", err)
+			return
+		}
+		if stamp {
+			e.log.Info("stamp forest approval coverage",
+				"forest", key.String(), "members", g.Members)
+		}
+	})
 }
 
 // connectedIssues fetches the one hop the merge gate and the landing-set
@@ -2049,6 +2250,16 @@ func (e *Engine) dispatchCascade(cd CascadeDispatch, sender string) (bool, error
 		return false, fmt.Errorf("cascade leg: reading %s's blockers: %w", k.String(), err)
 	}
 	st.Blockers = blockers
+	// The forest approval gate is armed on the cascade's leg exactly as
+	// on the opened row and the sweep, so a member the standing approval
+	// does not cover is held off naming the tracker whichever path the
+	// closure arrives by (§forgejo/decisions/actions,
+	// s-git/maitred#332).
+	approval, err := e.forestApprovalGate(Event{Repo: k.Repo}, issue, blockers)
+	if err != nil {
+		return false, fmt.Errorf("cascade leg: reading %s's forest approval: %w", k.String(), err)
+	}
+	st.ForestApproval = approval
 	if d, ok := cascadeActionFitsState(cd.Action, st); !ok {
 		ev := Event{Type: EventIssueOpened, Repo: k.Repo, Kind: k.Kind, Number: k.Number, Sender: sender}
 		e.recordDecision(k, ev, st, d)
@@ -2309,6 +2520,9 @@ func (e *Engine) issueDelivery(st *State, repo string) error {
 // cascade's issue leg is the third such row; it asks the question itself.
 // Reading the relation where no row asks it would cost a listing for a
 // fact nothing consults (§forgejo/webhook/re-fetch, s-git/maitred#211).
+// It is the same set of paths the forest approval gate arms on, for the
+// same reason: where no row dispatches `implement`, there is no member for
+// the standing to hold off (s-git/maitred#332).
 func readsDelivery(t EventType) bool {
 	return t == EventIssueOpened || t == EventReconcile
 }

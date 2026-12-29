@@ -61,6 +61,12 @@ func (k Key) fileName() string {
 	return strings.ReplaceAll(k.Repo, "/", "__") + "." + string(k.Kind) + "." + strconv.Itoa(k.Number) + ".json"
 }
 
+// slotFile is the file one key's watermark lives in; the store reads and
+// writes through it (§forgejo/state/storage).
+func (s *Store) slotFile(k Key) string {
+	return filepath.Join(s.dir, k.fileName())
+}
+
 // Slot is one (action, revision) dispatch record: the shape a
 // watermark holds per subject of a fan-out dispatch
 // (§forgejo/state/watermark).
@@ -129,6 +135,20 @@ type Watermark struct {
 	// alone; issue and PR watermarks never carry it, and omitempty
 	// keeps their on-disk files byte-identical to before.
 	DigestParts map[string]string `json:"digest_parts,omitempty"`
+	// ApprovedMembers is the coverage record of the forest's standing
+	// approval: the references of the members the last read of the
+	// tracker's verdict covered — the forest as it stood when a
+	// `forest-review` landed under `approved-forest` standing — stored
+	// beside the digest it was folded with (§forgejo/state/forest-digest,
+	// s-git/maitred#332). It is the durable answer to a question the
+	// digest cannot ask: not whether the graph moved since the read, but
+	// which members the read covered. A member the forest gained since
+	// that read is absent here, and presence or absence — never a clock
+	// — is what decides whether its implementation work may start. Nil
+	// when no approval has ever stood at a landed read; issue and PR
+	// watermarks never carry it, and omitempty keeps their on-disk files
+	// byte-identical to before.
+	ApprovedMembers []string `json:"approved_members,omitempty"`
 }
 
 // subjectSlot returns the slot recorded for subject, if any.
@@ -213,7 +233,7 @@ func (s *Store) Load(k Key) (*Watermark, error) {
 // loadLocked is Load without taking the per-key lock; the caller must
 // hold it (e.g. via WithKeyLock).
 func (s *Store) loadLocked(k Key) (*Watermark, error) {
-	data, err := os.ReadFile(filepath.Join(s.dir, k.fileName()))
+	data, err := os.ReadFile(s.slotFile(k))
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
 	}
@@ -260,7 +280,7 @@ func (s *Store) saveLocked(k Key, w Watermark) error {
 	if err := tmp.Close(); err != nil {
 		return fmt.Errorf("close watermark %s: %w", k, err)
 	}
-	if err := os.Rename(tmpName, filepath.Join(s.dir, k.fileName())); err != nil {
+	if err := os.Rename(tmpName, s.slotFile(k)); err != nil {
 		return fmt.Errorf("replace watermark %s: %w", k, err)
 	}
 	return nil

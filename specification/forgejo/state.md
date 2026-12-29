@@ -151,7 +151,30 @@ last observed actionable-state digest and whose **digest_parts** field
 carries the same fold's sub-digest per component — root, member, tracker,
 blocker and comment — so the gate that finds a moved digest can name
 which component moved (§forgejo/decisions/actionable-state-digest,
-s-git/maitred#209). `action` and `revision` are unused
+s-git/maitred#209). Beside them the slot carries the **approval coverage
+record** — **approved_members** — the references of the members the last
+read of the tracker's verdict covered: the forest's **open** rows, a
+closed row and a pull request held out as every other reading of its
+members holds them, so a row closed at the read and reopened later is
+owed the read it never had. A `forest-review` whose dispatch
+lands while the fold observes `approved-forest` standing stamps into the
+slot the members its own fold read, and every other write carries the
+stored record forward untouched, so the coverage survives the digest
+moving under it, a curation run clearing a verdict, and a restart
+(§forgejo/decisions/actionable-state-digest, s-git/maitred#332). The
+stamp rides the read's **dispatch** and not its report: the dispatch is
+the one moment the engine both holds the member set the read would see
+and knows the read was owed, and certifying the report instead would
+need a record of reads asked but never answered, which this rule does
+not carry. The cost is stated here for the same reason: a review run
+that dies in the queue leaves the members it never read covered, and the
+next member the forest gains is where the ask comes from again
+(s-git/maitred#332). The record is the durable answer to the question
+the digest cannot ask — not whether a
+component moved since the last observation, but which members stood in
+the forest when an approval was read — and the `implement` row consults
+it, never a clock, when it asks whether a member's implementation work
+may start (§forgejo/decisions/actions, s-git/maitred#332). `action` and `revision` are unused
 there, and the forest kind keeps the slot's file distinct from the root
 issue's own watermark. Like watermarks, forest slots are written
 **atomically**, serialised through the same **per-key lock**, and
@@ -169,7 +192,27 @@ next comparison see a digest that moved, and the cost is one redundant
 absent — written by a build predating them, say — reads as a forest
 whose digest moved but whose components cannot be localised, so the
 gate dispatches with its reason naming no component beyond the digest
-itself.
+itself. A slot carrying no coverage record reads as a forest no
+approval has ever stood over: under no verdict its members are
+dispatched as any work item no verdict speaks of is, and under a
+standing approval they wait for the fresh read the `forest-review` row
+owes, which lands the record again — the loss costs a read, not a person
+hunting for a label (s-git/maitred#332). A slot that will not parse at
+all states no such fact: reading it is a re-fetch failure, held off and
+asked again by the next sweep, never the "never approved" reading that
+would release the member that record holds back
+(§forgejo/webhook/the-pipeline, s-git/maitred#332). The same fault on
+the refresh's side is met by the refresh's own read under the key's
+lock: a refresh that only carries the record forward leaves an
+unreadable slot alone rather than rewriting it from what a failed read
+left unread, so the fault never erases the coverage beside the digest.
+Nothing lands that heals it either: the digest gate reads such a slot as
+an unobserved forest, so the forest's `decompose` row wins and re-fires
+at the re-fire bound's pace while its members stay held by the gate's
+own read — the fault's remedy is the slot file, which a person repairs
+or removes
+(§forgejo/webhook/the-pipeline, §forgejo/state/storage,
+s-git/maitred#332).
 
 ## Lossiness
 

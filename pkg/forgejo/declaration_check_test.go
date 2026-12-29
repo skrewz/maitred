@@ -97,6 +97,7 @@ var inputPaths = map[string][]string{
 	"State.ForestReviewerIdentity":                  {"config.forest reviewer identity"},
 	"State.EngineAccount":                           {"config.engine account"},
 	"State.ForestGate":                              {"forest digest gate"},
+	"State.ForestApproval":                          {"forest approval gate"},
 	"State.Blocked":                                 {"blocked downstream edges"},
 	"State.ConnectedIssues":                         {"connected issues"},
 	"State.ConnectedIssues.ConnectedIssue.Blockers": {"connected issues' blockers"},

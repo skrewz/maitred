@@ -154,7 +154,8 @@ func init() {
 		ActionImplement: {
 			inputs: []string{
 				"issue.state", "issue.labels", "issue.updated_at",
-				"blockers.states", "connected PRs",
+				"blockers.states", "connected PRs", "forest approval gate",
+				"config.forest reviewer identity",
 			},
 			ready:  implementReady,
 			digest: declaredDigestFor(ActionImplement),
@@ -241,10 +242,12 @@ func init() {
 			digest: declaredDigestFor(ActionTeardownForest),
 		},
 		// The forest-review declaration reads the tracker's own labels,
-		// the rows gating it and the one declaration beside them: a
-		// tracker carrying neither verdict label is a forest owed a read,
-		// either label standing is a verdict already given, and the
-		// declared identity names the login the review goes out under.
+		// the rows gating it, the forest's own digest beside them and the
+		// one declaration more: a tracker carrying neither verdict label
+		// is a forest owed a read, either label standing is a verdict
+		// already given, the digest says which forest that read is owed
+		// of, and the declared identity names the login the review goes
+		// out under.
 		// The read is owed of a forest, so the gate is read in the
 		// predicate rather than beside the asking rows, and a path
 		// asking the declaration alone owes no read of no forest
@@ -253,7 +256,7 @@ func init() {
 		ActionForestReview: {
 			inputs: []string{
 				"issue.state", "issue.labels",
-				"blockers.states",
+				"blockers.states", "forest digest gate",
 				"config.forest reviewer identity",
 			},
 			ready:  forestReviewReady,
@@ -668,6 +671,24 @@ var declaredInputFolds = map[string]func(subject string, s State) []string{
 		}
 		return []string{"forest " + forestRef(s.ForestGate.RootRepo, s.ForestGate.RootNumber) + " " + s.ForestGate.Current}
 	},
+	"forest approval gate": func(_ string, s State) []string {
+		// The gate states a fact only where it holds the member off: a
+		// member it releases folds as nothing, so no digest of a released
+		// member moved when the gate arrived, and the hold itself
+		// watermarks nothing — no dispatch records it. The answer is
+		// derived through the one seat that words the hold-offs, so the
+		// fold and the predicate cannot disagree on where the rule
+		// decides (§forgejo/decisions/inputs, §forgejo/state/forest-digest,
+		// s-git/maitred#332).
+		g := s.ForestApproval
+		if g == nil || s.Issue == nil {
+			return nil
+		}
+		if _, held := forestApprovalHoldOff(ActionImplement, s.Issue.Number, g, s.ForestReviewerIdentity); held {
+			return []string{"forest approval " + forestRef(g.TrackerRepo, g.TrackerNumber) + " holds the member off"}
+		}
+		return nil
+	},
 	// The pull-request folds: the facts the pull-request rows read, each
 	// stated as the row reads it, the head sha among them as the
 	// declaration names it (s-git/maitred#260).
@@ -858,27 +879,45 @@ func hashInputFacts(facts []string) string {
 // state re-fetched, the wrong kind reached) and its watermark pacing
 // stay with the row.
 
+// workItemHoldOff is the legs the `implement` row asks of the issue's
+// own row — before anything of its graph — stated once as the hold-off
+// sentences they give, because two seats ask them: implementReady
+// returns what they say straight through, and the approval gate arms
+// only where the row can reach the issue at all (forestApprovalGate).
+// Written out twice, a leg added to the row and not to the gate would
+// switch the gate off for exactly the work items it exists to hold off,
+// with nothing failing to say so (§forgejo/decisions/actions,
+// §forgejo/webhook/re-fetch, s-git/maitred#332).
+func workItemHoldOff(issue *Issue) (Decision, bool) {
+	switch {
+	case issue.State != "open":
+		return holdOffUnsatisfied(ActionImplement, fmt.Sprintf("issue %d is %q, not open", issue.Number, issue.State), "issue.state"), true
+	case neverWorkItemLabel(issue.Labels) != "":
+		return holdOffNeverImplement(ActionImplement, issue.Number, neverWorkItemLabel(issue.Labels)), true
+	case transientHoldOffLabel(issue.Labels) != "":
+		return holdOffForestSeeding(ActionImplement, issue.Number, transientHoldOffLabel(issue.Labels)), true
+	case hasLabel(issue, LabelTeardownForest):
+		return holdOffTeardownWithoutRoot(ActionImplement, issue.Number), true
+	}
+	return Decision{}, false
+}
+
 // implementReady is implement's predicate: the open issue is a work
 // item — no reserved or transient label, no teardown order standing
 // over a root row — with no open blocker and no delivery already in
 // flight (§forgejo/decisions/actions, §forgejo/decisions/transition-table,
-// s-git/maitred#211).
+// s-git/maitred#211). Where a forest claims the work item, the last leg
+// is the forest's standing approval: a member a commissioned forest
+// gained after its tracker last stood approved waits for the read that
+// covers it, and every member waits while the reviewer's rejection
+// stands (§forgejo/state/forest-digest, s-git/maitred#332).
 func implementReady(_ Event, s State) (Decision, readyAnswer) {
 	issue := s.Issue
 	if issue == nil {
 		return holdOffUnreadIssueState(ActionImplement), readyUnproven
 	}
-	if issue.State != "open" {
-		return holdOffUnsatisfied(ActionImplement, fmt.Sprintf("issue %d is %q, not open", issue.Number, issue.State), "issue.state"), readyNo
-	}
-	if label := neverWorkItemLabel(issue.Labels); label != "" {
-		return holdOffNeverImplement(ActionImplement, issue.Number, label), readyNo
-	}
-	if label := transientHoldOffLabel(issue.Labels); label != "" {
-		return holdOffForestSeeding(ActionImplement, issue.Number, label), readyNo
-	}
-	if hasLabel(issue, LabelTeardownForest) {
-		return holdOffTeardownWithoutRoot(ActionImplement, issue.Number), readyNo
+	if hold, held := workItemHoldOff(issue); held {
+		return hold, readyNo
 	}
 	if open := openBlockers(s.Blockers); len(open) > 0 {
 		return holdOffUnsatisfied(ActionImplement, fmt.Sprintf("issue %d is blocked by %d open issue(s)", issue.Number, len(open)), "blockers.states"), readyNo
@@ -886,7 +925,50 @@ func implementReady(_ Event, s State) (Decision, readyAnswer) {
 	if len(s.ConnectedPRs) > 0 {
 		return deliveryHoldOff(s), readyNo
 	}
+	// The approval gate is asked last: every hold-off above it already
+	// names a state the row has nothing to do with, and this one holds
+	// off only work that would otherwise start here
+	// (§forgejo/state/forest-digest, s-git/maitred#332).
+	if g := s.ForestApproval; g != nil {
+		if d, ok := forestApprovalHoldOff(ActionImplement, s.Issue.Number, g, s.ForestReviewerIdentity); ok {
+			return d, readyNo
+		}
+	}
 	return dispatch(ActionImplement, fmt.Sprintf("issue %d opened: open, unblocked, no connected PR", issue.Number)), readyYes
+}
+
+// forestApprovalHoldOff is the one seat that words the `implement`
+// hold-offs the forest approval gate answers with, so no path carries a
+// hold-off string of its own and the decision log states the tracker
+// and the standing every time the gate holds (s-git/maitred#332).
+// The rule is a fact about the graph and never about clocks: the
+// rejection holds the whole forest, the approval releases exactly the
+// members its read covered, and under no verdict the record says who
+// stood in the forest when an approval last stood. The waits that end
+// with a fresh read end with one the engine can dispatch: with no
+// reviewer identity declared the read belongs to no login, the row
+// that owes it is inert naming that, and no member waits on it — the
+// same answer an undeclared identity gives every row that dispatches
+// under an identity. ok reports that the gate holds the member off; a
+// member the record carries dispatches as any work item no verdict
+// speaks of does.
+func forestApprovalHoldOff(a Action, number int, g *ForestApprovalGate, reviewer string) (Decision, bool) {
+	tracker := forestRef(g.TrackerRepo, g.TrackerNumber)
+	switch {
+	case g.Unapproved:
+		return holdOffUnsatisfied(a,
+			fmt.Sprintf("issue %d is a member of the forest tracked by %s standing under %s: the reviewer's rejection holds every member of its forest, and the curation that verdict woke is where the wait ends",
+				number, tracker, LabelUnapprovedForest), "forest approval gate"), true
+	case g.Approved && !g.coversMember() && reviewer != "":
+		return holdOffUnsatisfied(a,
+			fmt.Sprintf("issue %d is a member of the forest tracked by %s standing under %s: the standing approval does not cover the member, and the forest is owed the fresh read that would cover it",
+				number, tracker, LabelApprovedForest), "forest approval gate"), true
+	case !g.Approved && !g.Unapproved && len(g.ApprovedMembers) > 0 && !g.coversMember() && reviewer != "":
+		return holdOffUnsatisfied(a,
+			fmt.Sprintf("issue %d is a member of the forest tracked by %s carrying neither %s nor %s: the member was gained since the forest last stood approved, and waits for the read that verdict will come from",
+				number, tracker, LabelApprovedForest, LabelUnapprovedForest), "forest approval gate"), true
+	}
+	return Decision{}, false
 }
 
 // deliveryHoldOff is the `implement` hold-off naming the delivery already
@@ -1293,6 +1375,18 @@ func forestReviewReady(_ Event, s State) (Decision, readyAnswer) {
 		return holdOffUnsatisfied(ActionForestReview, fmt.Sprintf("issue %d is an open %s tracker gated by no %s issue: a tracker no root gates tracks no forest, and the read is owed of a forest alone", issue.Number, LabelOutcome, LabelIdeation), "blockers.states"), readyNo
 	}
 	if hasLabel(issue, LabelApprovedForest) {
+		// The one exception the specification states beside the stable
+		// state: a forest standing approved while it holds a member the
+		// standing approval does not cover is owed the fresh read that
+		// would cover it — the wait ends with a review the engine owes,
+		// not with a person hunting for a label. An unarmed gate cannot
+		// name the uncovered member, so it reads as the stable state and
+		// the sweep, where the gate is armed, asks (§forgejo/state/forest-digest,
+		// s-git/maitred#332).
+		if owed := membersOwedARead(s.ForestGate); len(owed) > 0 && s.ForestReviewerIdentity != "" {
+			return dispatch(ActionForestReview, fmt.Sprintf("issue %d is an open %s tracker standing under %s while its forest holds %s that standing approval does not cover: dispatching the fresh read the forest is owed as %s",
+				issue.Number, LabelOutcome, LabelApprovedForest, strings.Join(owed, ", "), s.ForestReviewerIdentity)), readyYes
+		}
 		return holdOffUnsatisfied(ActionForestReview, fmt.Sprintf("issue %d is an open %s tracker standing under %s: its forest is reviewed and quiet until something moves", issue.Number, LabelOutcome, LabelApprovedForest), "issue.labels"), readyNo
 	}
 	if hasLabel(issue, LabelUnapprovedForest) {
@@ -1304,6 +1398,27 @@ func forestReviewReady(_ Event, s State) (Decision, readyAnswer) {
 	}
 	return dispatch(ActionForestReview, fmt.Sprintf("issue %d is an open %s tracker carrying neither %s nor %s: no reviewer has read the forest it tracks; dispatching a forest review as %s",
 		issue.Number, LabelOutcome, LabelApprovedForest, LabelUnapprovedForest, s.ForestReviewerIdentity)), readyYes
+}
+
+// membersOwedARead names the members of the forest this fold read that
+// the standing approval's coverage record does not carry — the members
+// a commissioned forest gained since its tracker last stood approved,
+// for whom the forest-review row is owed a fresh read. A gate carrying
+// no observation — unarmed, or declined because no role names the
+// root — has nothing to say, and answers that the forest is owed
+// nothing beyond what the labels already state (§forgejo/state/forest-digest,
+// s-git/maitred#332).
+func membersOwedARead(g *ForestDigestGate) []string {
+	if g == nil || len(g.Members) == 0 {
+		return nil
+	}
+	var owed []string
+	for _, m := range g.Members {
+		if !slices.Contains(g.ApprovedMembers, m) {
+			owed = append(owed, m)
+		}
+	}
+	return owed
 }
 
 // syncReady is the landing-set predicate: an open sync issue

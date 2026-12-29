@@ -353,18 +353,22 @@ One optional key names the Forgejo identity that reviews forests:
 
 | Key | Required | Value |
 |---|---|---|
-| `forest_reviewer_identity` | no | the login of the forest-reviewer account; the `forest-review` row dispatches under it and names it in its reason (§forgejo/decisions/transition-table, s-git/maitred#301) |
+| `forest_reviewer_identity` | no | the login of the forest-reviewer account; the `forest-review` row dispatches under it and names it in its reason, and the `implement` row's forest approval leg reads it (§forgejo/decisions/transition-table, §forgejo/decisions/actions, s-git/maitred#301, s-git/maitred#332) |
 
 The key is **optional**: an unset optional key is never a load error
 (§forgejo/config/validation). Unset, the `forest-review` row is
 **inert**: its hold-off names the undeclared key, and the engine never
 dispatches a review under a login it guessed at — a review authored by
 a login nobody declared would attribute a verdict to an account whose
-credentials may not even exist. In a directory merge, files that set
-the key must agree, exactly as with the org and the other identity
-keys; a conflict is a load error. This section is that rule's one
-statement: the rows, the predicates and the other specification
-sections cross-reference here rather than restating it.
+credentials may not even exist. Unset, no member of a forest waits on
+the fresh read that row owes either: the `implement` row dispatches such
+a member as it dispatches a work item no verdict speaks of, and the
+rejection's hold-off stands either way (s-git/maitred#332). In a
+directory merge, files that set the key must agree, exactly as with the
+org and the other identity keys; a conflict is a load error. This
+section is that rule's one statement: the rows, the predicates and the
+other specification sections cross-reference here rather than restating
+it.
 
 Why a config key follows the decomposer identity's reasoning: topics
 mark repositories, not users, and which account reads a forest must be
