@@ -243,7 +243,7 @@ func (e *Engine) forestWarnings(root *Issue, rootRepo string, blocked []Issue, t
 			if isNotFound(err) {
 				// The member's own read, so this is its row that dangled
 				// since the listing (§forgejo/webhook/re-fetch,
-				// s-git/maitred#268). Its delivery is another object, and
+				// maitred#268). Its delivery is another object, and
 				// is still read below.
 				e.log.Info("forest warnings: member not found; nothing waits on it",
 					"member", repo+"#"+strconv.Itoa(member.Number),
@@ -492,7 +492,7 @@ func (e *Engine) admittedGraph(pr *PullRequest, prRepo string) (rows []Issue, as
 		// The delivery's own listing, so this 404 can name no other object:
 		// the delivery was deleted since the read that established it, and
 		// the wait its edges stood on went with it — held back, not answered
-		// (§forgejo/webhook/re-fetch, s-git/maitred#268).
+		// (§forgejo/webhook/re-fetch, maitred#268).
 		e.log.Info("forest warnings: holding a stale warning back: the delivery's own listing answers not found",
 			"delivery", delivery, "error", err)
 		return nil, false, nil

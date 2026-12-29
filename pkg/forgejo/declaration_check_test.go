@@ -2,7 +2,7 @@ package forgejo
 
 // Two guards keep the declaration table (§forgejo/decisions/actions) the
 // engine's rule rather than a description of it (§forgejo/decisions/inputs,
-// s-git/maitred#263).
+// maitred#263).
 //
 //  1. Every action the `Action` enum names carries a declaration, and an
 //     action with none cannot dispatch: `dispatch` asks the declaration, so
@@ -144,7 +144,7 @@ var inputFields = map[string]map[string][]string{
 		// as the issues the PR's body auto-closes beside the issues it
 		// blocks, read through the forge's closing-keyword grammar
 		// (§forgejo/decisions/inputs, §forgejo/decisions/merge-gate,
-		// §forgejo/webhook/re-fetch, s-git/maitred#213).
+		// §forgejo/webhook/re-fetch, maitred#213).
 		"Body": {"connected issues"},
 	},
 	"Review": {
@@ -854,7 +854,7 @@ func funcName(fn any) string {
 
 // checkActionEnum refuses an action the enum names that carries no
 // declaration, naming the action (§forgejo/decisions/actions,
-// s-git/maitred#263).
+// maitred#263).
 func checkActionEnum(src *sourceTree, decls []declaredInput) ([]string, error) {
 	actions, err := src.actionEnum()
 	if err != nil {
@@ -876,7 +876,7 @@ func checkActionEnum(src *sourceTree, decls []declaredInput) ([]string, error) {
 // checkDeclaredReads refuses a read an action's declaration does not name, and
 // any activity timestamp read by a predicate at all; each finding names its
 // file, its field and its action (§forgejo/decisions/inputs,
-// s-git/maitred#263). A predicate's walk follows its calls into the functions
+// maitred#263). A predicate's walk follows its calls into the functions
 // every caller of which answers to that declaration, each call with its own
 // bindings; the predicates and digest derivations the table binds are each
 // their declaration's own implementation, never a helper to follow into.
@@ -1004,7 +1004,7 @@ func sortedKeys(set map[string]bool) []string {
 
 // TestDeclarationCheck_EveryActionIsDeclared refuses an action the enum names
 // with no declaration beside it (§forgejo/decisions/actions,
-// s-git/maitred#263).
+// maitred#263).
 func TestDeclarationCheck_EveryActionIsDeclared(t *testing.T) {
 	src := sourceUnderTest(t, ".")
 	problems, err := checkActionEnum(src, declarationsUnderTest())
@@ -1091,7 +1091,7 @@ func TestDispatch_RefusesAnUndeclaredAction(t *testing.T) {
 
 // TestDeclarationCheck_DecisionCodeReadsOnlyDeclaredInputs is the guard over
 // the code as it stands: every read each predicate writes is a fact its own
-// declaration names (§forgejo/decisions/inputs, s-git/maitred#263).
+// declaration names (§forgejo/decisions/inputs, maitred#263).
 func TestDeclarationCheck_DecisionCodeReadsOnlyDeclaredInputs(t *testing.T) {
 	src := sourceUnderTest(t, ".")
 	problems, err := checkDeclaredReads(src, declarationsUnderTest())
@@ -1151,7 +1151,7 @@ func TestDeclarationCheck_SilentAboutAReadTheDeclarationNames(t *testing.T) {
 // TestDeclarationCheck_AttributesReadsInASingleCallerHelper walks a helper
 // that serves exactly one predicate into that predicate's reads: a timestamp
 // read no predicate writes directly still decides the row on the clock
-// (§forgejo/decisions/inputs, s-git/maitred#263).
+// (§forgejo/decisions/inputs, maitred#263).
 func TestDeclarationCheck_AttributesReadsInASingleCallerHelper(t *testing.T) {
 	src := sourceUnderTest(t, writeSource(t, map[string]string{"probe.go": probeSource(`	if touchedRecently(s) {
 		return dispatch(Action("probe"), "deciding through a helper")
@@ -1177,7 +1177,7 @@ func touchedRecently(s State) bool {
 // TestDeclarationCheck_AttributesAReadThroughARangeVariable is the same rule
 // over the form every Go programmer writes: the iteration variable holds the
 // element, not the slice, so a timestamp read through it decides the row on the
-// clock and is refused (§forgejo/decisions/inputs, s-git/maitred#263).
+// clock and is refused (§forgejo/decisions/inputs, maitred#263).
 func TestDeclarationCheck_AttributesAReadThroughARangeVariable(t *testing.T) {
 	src := sourceUnderTest(t, writeSource(t, map[string]string{"probe.go": probeSource(`	for _, b := range s.Blockers {
 		if !b.UpdatedAt.IsZero() {
@@ -1202,7 +1202,7 @@ func TestDeclarationCheck_AttributesAReadThroughARangeVariable(t *testing.T) {
 // row it is already holding: a call on that row, whose body the walk enters
 // under the row it hangs off, so a timestamp read behind the call answers to the
 // declaration rather than to no one (§forgejo/decisions/inputs,
-// s-git/maitred#263).
+// maitred#263).
 func TestDeclarationCheck_AttributesAReadReachedThroughAMethod(t *testing.T) {
 	src := sourceUnderTest(t, writeSource(t, map[string]string{"probe.go": probeSource(`	if s.Issue.probeTouched() {
 		return dispatch(Action("probe"), "deciding through a method on the row")
@@ -1254,7 +1254,7 @@ func (i *Issue) probeTouched() bool { return !i.UpdatedAt.IsZero() }
 // TestDeclarationCheck_AttributesAReadThroughASliceOfTheContainer is the same
 // rule over the form that skips a listing's head: a re-slice holds the same
 // rows as the container cut from, so the read behind it answers to the walk
-// that reached the container (§forgejo/decisions/inputs, s-git/maitred#263).
+// that reached the container (§forgejo/decisions/inputs, maitred#263).
 func TestDeclarationCheck_AttributesAReadThroughASliceOfTheContainer(t *testing.T) {
 	src := sourceUnderTest(t, writeSource(t, map[string]string{"probe.go": probeSource(`	if anyTouched(s.Blockers[1:]) {
 		return dispatch(Action("probe"), "deciding through a re-sliced listing")
@@ -1286,7 +1286,7 @@ func anyTouched(rows []Issue) bool {
 // over the shape walking these graphs reaches for: a helper a predicate calls
 // and which calls itself stays in the set that one caller reaches, so the reads
 // of every iteration it walks are attributed (§forgejo/decisions/inputs,
-// s-git/maitred#263).
+// maitred#263).
 func TestDeclarationCheck_AttributesAReadInAHelperThatCallsItself(t *testing.T) {
 	src := sourceUnderTest(t, writeSource(t, map[string]string{"probe.go": probeSource(`	if anyTouched(s.Blockers) {
 		return dispatch(Action("probe"), "deciding through a helper that recurses")
@@ -1375,7 +1375,7 @@ func touchedRecently(s State) bool {
 // rule one level down: a helper one walk reaches from two calls answers to each
 // call's bindings, not the first call's alone, so the read the second call
 // stands for is refused rather than lost (§forgejo/decisions/inputs,
-// s-git/maitred#263).
+// maitred#263).
 func TestDeclarationCheck_AttributesEachCallToItsOwnBindings(t *testing.T) {
 	src := sourceUnderTest(t, writeSource(t, map[string]string{"probe.go": probeSource(`	for _, b := range s.Blockers {
 		if touched(s.Issue) || touched(&b) {
@@ -1444,7 +1444,7 @@ func TestDeclarationCheck_RefusesATimestampRead(t *testing.T) {
 // TestDeclarationCheck_RefusesATimestampReadWhateverTheSpelling keeps the
 // flagship rule off its spelling: a timestamp the model gains as a pointer is
 // the same decision on the clock, and the rule is read off the field's type
-// with the pointer stripped (§forgejo/decisions/inputs, s-git/maitred#263).
+// with the pointer stripped (§forgejo/decisions/inputs, maitred#263).
 func TestDeclarationCheck_RefusesATimestampReadWhateverTheSpelling(t *testing.T) {
 	src := sourceUnderTest(t, writeSource(t, map[string]string{"probe.go": probeSource(`	if issue := s.Issue; issue != nil && issue.DeletedAt == nil {
 		return dispatch(Action("probe"), "deciding on a pointer to the clock")
@@ -1508,7 +1508,7 @@ func forbiddenDerivations(decls []declaredInput) map[string]bool {
 // call, a composite literal, a closure, an operator's result, a type. A form
 // the enumeration has not been told about is an error naming it and where it
 // stands, so a new spelling fails the day it is written instead of in the next
-// review (s-git/maitred#263).
+// review (maitred#263).
 func TestDeclarationCheck_EveryFormInWalkedCodeIsAccountedFor(t *testing.T) {
 	src := sourceUnderTest(t, ".")
 	decls := declarationsUnderTest()
@@ -1606,7 +1606,7 @@ func (s *sourceTree) censusExpr(e ast.Expr, asked map[string]bool, problems *[]s
 // recorded as data too: a call's result answers untracked by right, so
 // resolve places no walk through a CallExpr while the census still
 // asks its parts. A case added to one switch and not the other fails
-// here by name (s-git/maitred#277).
+// here by name (maitred#277).
 func TestDeclarationCheck_TheTwoEnumerationsAgree(t *testing.T) {
 	src := sourceUnderTest(t, ".")
 	env := map[string]binding{"x": {typ: "Issue", hops: []string{"x"}, tracked: true}}
@@ -1646,7 +1646,7 @@ func TestDeclarationCheck_TheTwoEnumerationsAgree(t *testing.T) {
 // a read the declaration names is refused by nothing, a configuration fact
 // included — and a read inside a configuration carrier answers under the
 // carrier's name, which is where the vocabulary ends (§forgejo/decisions/inputs,
-// s-git/maitred#263).
+// maitred#263).
 func TestDeclarationCheck_SilentAboutAConfigurationRead(t *testing.T) {
 	src := sourceUnderTest(t, writeSource(t, map[string]string{"probe.go": probeSource(`	for _, lens := range s.ReviewLenses {
 		if lens.Identity != "" {
@@ -1670,7 +1670,7 @@ func TestDeclarationCheck_SilentAboutAConfigurationRead(t *testing.T) {
 // a configuration fact is declared like any other, and the row that reads one
 // its declaration does not name is refused — the fold states it nowhere, but
 // the declaration must still name it (§forgejo/decisions/inputs,
-// s-git/maitred#263).
+// maitred#263).
 func TestDeclarationCheck_RefusesAnUndeclaredConfigurationRead(t *testing.T) {
 	src := sourceUnderTest(t, writeSource(t, map[string]string{"probe.go": probeSource(`	if len(s.ReviewLenses) > 0 {
 		return dispatch(Action("probe"), "asking which lenses to review with")
@@ -1734,7 +1734,7 @@ func TestDeclarationCheck_FailsLoudlyOnSourceItCannotRead(t *testing.T) {
 // TestDeclarationCheck_VocabularyAndDeclarationsAgree keeps the tables above
 // from rotting: every name they state is one some action declares, every name
 // an action declares is one they state, and every hop they state is a field the
-// source really carries (§forgejo/decisions/inputs, s-git/maitred#263).
+// source really carries (§forgejo/decisions/inputs, maitred#263).
 func TestDeclarationCheck_VocabularyAndDeclarationsAgree(t *testing.T) {
 	src := sourceUnderTest(t, ".")
 	declared := map[string]bool{}
@@ -1786,7 +1786,7 @@ func TestDeclarationCheck_VocabularyAndDeclarationsAgree(t *testing.T) {
 
 // readActionEnum is the action enum read from the source that declares it,
 // for the tests that walk every action: a list beside the enum is one a new
-// action can miss (§forgejo/decisions/actions, s-git/maitred#263).
+// action can miss (§forgejo/decisions/actions, maitred#263).
 func readActionEnum() []Action {
 	src, err := loadSourceTree(".")
 	if err != nil {

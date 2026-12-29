@@ -113,14 +113,14 @@ type Config struct {
 	// operator's declaration of who composes forests; read by nothing in
 	// the engine beyond load and merge, never as a decision gate — the
 	// forest-seeding label gates a member, not its author
-	// (s-git/maitred#135). Unset is never a load error.
+	// (maitred#135). Unset is never a load error.
 	DecomposerIdentity string `yaml:"decomposer_identity"`
 	// ImplementerIdentity names the Forgejo identity that implements
 	// work and fixes review feedback (§forgejo/config/implementer-identity).
 	// Optional: when set, the fix-feedback ownership gate holds the
 	// action off on PRs authored by anyone else; when unset the gate
 	// is inert and fix-feedback dispatches as before
-	// (§forgejo/decisions/loop-prevention, s-git/maitred#143). Unset is
+	// (§forgejo/decisions/loop-prevention, maitred#143). Unset is
 	// never a load error.
 	ImplementerIdentity string `yaml:"implementer_identity"`
 	// ForestReviewerIdentity names the Forgejo identity that reviews
@@ -135,7 +135,7 @@ type Config struct {
 	// one would fold the engine's own report comments, move the digest
 	// every sweep and re-trigger the run that wrote them — so the
 	// digest refuses to read a forest without it
-	// (§forgejo/decisions/actionable-state-digest, s-git/maitred#209).
+	// (§forgejo/decisions/actionable-state-digest, maitred#209).
 	// Unset is a load error, never a silently inert gate.
 	EngineAccount string `yaml:"engine_account"`
 	// TrackerTimezone names the zone the tracker's current-state block

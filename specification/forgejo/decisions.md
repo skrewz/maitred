@@ -25,7 +25,7 @@ invalidation map, and the pipeline — not the decision — resolves that
 entry over the graph the re-fetch read, so a close's own decision says
 only what the object that closed decided
 (§forgejo/decisions/invalidation-map, §forgejo/webhook/the-pipeline,
-s-git/maitred#256). A row may still emit a **landing set** beside its
+maitred#256). A row may still emit a **landing set** beside its
 own object, since the set's grouping issues arrive with the state this
 function is given (§forgejo/decisions/sync-set).
 
@@ -47,7 +47,7 @@ the hold-off reason instead says the repository's scope **could not be
 proven** and names the failure that left it unread
 (`scope of repo <name> could not be proven — ...`), keeping exclusion
 and API failure distinguishable in the decision log
-(§forgejo/observability/the-decision-log, s-git/maitred#261).
+(§forgejo/observability/the-decision-log, maitred#261).
 
 ## Commissioning
 
@@ -87,12 +87,12 @@ is a modifier of the root's row and, beside that row, of the tracker's
 own curation hold-off alone: a tracker whose root stands under the order
 holds `decompose` off naming that order, that root's row being the
 order's and the forest retiring rather than being re-curated
-(§forgejo/decisions/actions, s-git/maitred#319). Every other tracker row
+(§forgejo/decisions/actions, maitred#319). Every other tracker row
 is untouched — a tracker an ordered root gates is read by
 `forest-review` as any other forest carrying neither verdict label would
 be, and while the deletion runs the close of that spared tracker is held
 off by the root's own open edge and by nothing else
-(s-git/maitred#301).
+(maitred#301).
 
 **Pre-closure only.** An `ideation` issue's closure *commissions* the
 forest (§forgejo/decisions/commissioning), and commissioning is one way.
@@ -166,7 +166,7 @@ emptiness the teardown just caused, and nothing downstream of the tracker moves
 (§forgejo/reconciliation/rows-that-re-fire-at-a-digest-they-cannot-move). The tracker's own
 curation row holds off beside it, naming the order rather than the root's
 open edge, because a forest being retired is not being re-curated
-(§forgejo/decisions/actions, s-git/maitred#319). The human's next act decides:
+(§forgejo/decisions/actions, maitred#319). The human's next act decides:
 closing the root lets the cascade unblock the tracker and dispatch its
 `wrap-up`; removing the label lets the next curation run rebuild the forest
 onto the tracker already standing, rather than making a second one. A label
@@ -209,7 +209,7 @@ gives is the one value its dispatch is watermarked on, the decision log
 names, the task's dedup key carries and the re-fire bound is a rate on,
 so re-keying an action edits this declaration and nothing beside it —
 the tests keep those four answering with the value the declaration
-derives (§forgejo/state/watermark, s-git/maitred#259). A declaration
+derives (§forgejo/state/watermark, maitred#259). A declaration
 names the facts its predicate reads — state facts, event facts and
 configuration inputs alike — plus, on the issue rows that carry one, the
 activity timestamp the fold states and no predicate reads
@@ -218,7 +218,7 @@ names and nothing beside it, except the event facts and configuration
 inputs §forgejo/decisions/inputs says fold nothing; the pull-request
 rows fold the head, the chain at head and the set's readiness rather
 than naming a forge revision as a shortcut, so one state answers one
-digest whichever path asked (s-git/maitred#260).
+digest whichever path asked (maitred#260).
 
 The predicate is the only seat a hold-off's or a dispatch's reason is
 written from, and it answers **three ways** over the declared inputs:
@@ -227,7 +227,7 @@ failed to read the input at all. An unproven answer is never satisfied:
 the row holds off naming the input that could not be proven and the
 read that failed, the next sweep is asked again, and a failed read is
 never the empty listing it would have stood for
-(§forgejo/decisions/inputs, s-git/maitred#261). An unsatisfied answer
+(§forgejo/decisions/inputs, maitred#261). An unsatisfied answer
 names the declared inputs the state did not satisfy; an answer the
 watermark's digest has already recorded reads as **inputs unchanged**,
 never as the action having already been dispatched
@@ -243,22 +243,22 @@ the refusal names the action; and the check over a predicate's reads
 refuses, by file, field and action, a read of a fact its declaration does
 not name — and an activity-timestamp read whatever the declaration says,
 since the fold states it and no predicate reads it
-(§forgejo/decisions/inputs, s-git/maitred#263). The Inputs column below
+(§forgejo/decisions/inputs, maitred#263). The Inputs column below
 names each action's declared set, in lockstep with the declaration that
-records it (§forgejo/decisions/inputs, s-git/maitred#264).
+records it (§forgejo/decisions/inputs, maitred#264).
 
 | Action | Dispatched when | Inputs |
 |---|---|---|
-| `implement` | the issue is open, unblocked (all its blockers closed), has no open pull request auto-closing it, carries no reserved label and does not carry `forest-seeding`, and is not an `outcome` tracker (one that becomes unblocked is a `wrap-up` candidate) — the issue was opened, became unblocked, or was reconciled into that state; **the row is state-governed on every path, dispatching on the digest of these inputs rather than on any timestamp, and a digest the watermark already records re-fires at the re-fire bound's pace**, so an attempt that died before opening a connected pull request recovers within one interval (§forgejo/reconciliation/the-state-is-the-watermark, §forgejo/decisions/loop-prevention, §forgejo/decisions/commissioning, s-git/maitred#259). Where a forest claims the work item — an `ideation` root stands among its blockers and that root blocks an open `outcome` tracker — the row's **last leg** is the forest's standing approval, read member by member and never by a clock: `unapproved-forest` holds every member of the forest, `approved-forest` releases exactly the members its coverage record carries and holds any member the forest gained since that record, and under neither verdict the record alone decides — a member it covers carries on, one gained since any approval waits for the read the verdict will come from, and where no approval has ever stood the member is dispatched exactly as before, a review being no prerequisite for work to start (s-git/maitred#332). With no forest reviewer identity declared no member waits on the fresh read (§forgejo/config/forest-reviewer-identity). A forest whose root blocks no open tracker reads no verdict at all, and an issue no forest claims pays no read: a verdict stands on no object that does not stand (s-git/maitred#332) | `issue.state`, `issue.labels`, `issue.updated_at`, `blockers.states`, `connected PRs`, `forest approval gate`, `config.forest reviewer identity` |
-| `reassess` | an open issue with no open blockers was edited, had its labels changed, or received a comment authored by anyone other than the account `engine_account` names or the configured decomposer identity (the prompt decides whether to implement), and it carries no reserved label — the **forest approval gate holds nothing off on this row**: it dispatches an agent to read the issue rather than starting implementation work itself, and what that prompt says about a member its forest's approval does not cover is the other member of this forest's change (s-git/maitred#332, s-puppet#420) — **the row is state-governed on every path, dispatching on the digest of these inputs, so a comment the fold excludes fires nothing, a comment it counts fires at once, and a comment that arrives in the same moment as another input fires once, the re-fire bound spacing the second arrival. An edit moves the row through the description it rewords; an edit that moves no declared fact — a title reworded alone, which no fold states — dispatches nothing until another input moves** (§forgejo/decisions/loop-prevention, §forgejo/config/engine-account, §forgejo/config/decomposer-identity, §forgejo/reconciliation/the-state-is-the-watermark, s-git/maitred#262) | `issue.state`, `issue.labels`, `issue.body`, `issue.comments`, `blockers.states`, `config.decomposer identity`, `config.engine account`, `event.type`, `event.sender` |
+| `implement` | the issue is open, unblocked (all its blockers closed), has no open pull request auto-closing it, carries no reserved label and does not carry `forest-seeding`, and is not an `outcome` tracker (one that becomes unblocked is a `wrap-up` candidate) — the issue was opened, became unblocked, or was reconciled into that state; **the row is state-governed on every path, dispatching on the digest of these inputs rather than on any timestamp, and a digest the watermark already records re-fires at the re-fire bound's pace**, so an attempt that died before opening a connected pull request recovers within one interval (§forgejo/reconciliation/the-state-is-the-watermark, §forgejo/decisions/loop-prevention, §forgejo/decisions/commissioning, maitred#259). Where a forest claims the work item — an `ideation` root stands among its blockers and that root blocks an open `outcome` tracker — the row's **last leg** is the forest's standing approval, read member by member and never by a clock: `unapproved-forest` holds every member of the forest, `approved-forest` releases exactly the members its coverage record carries and holds any member the forest gained since that record, and under neither verdict the record alone decides — a member it covers carries on, one gained since any approval waits for the read the verdict will come from, and where no approval has ever stood the member is dispatched exactly as before, a review being no prerequisite for work to start (maitred#332). With no forest reviewer identity declared no member waits on the fresh read (§forgejo/config/forest-reviewer-identity). A forest whose root blocks no open tracker reads no verdict at all, and an issue no forest claims pays no read: a verdict stands on no object that does not stand (maitred#332) | `issue.state`, `issue.labels`, `issue.updated_at`, `blockers.states`, `connected PRs`, `forest approval gate`, `config.forest reviewer identity` |
+| `reassess` | an open issue with no open blockers was edited, had its labels changed, or received a comment authored by anyone other than the account `engine_account` names or the configured decomposer identity (the prompt decides whether to implement), and it carries no reserved label — the **forest approval gate holds nothing off on this row**: it dispatches an agent to read the issue rather than starting implementation work itself, and what that prompt says about a member its forest's approval does not cover is the other member of this forest's change (maitred#332) — **the row is state-governed on every path, dispatching on the digest of these inputs, so a comment the fold excludes fires nothing, a comment it counts fires at once, and a comment that arrives in the same moment as another input fires once, the re-fire bound spacing the second arrival. An edit moves the row through the description it rewords; an edit that moves no declared fact — a title reworded alone, which no fold states — dispatches nothing until another input moves** (§forgejo/decisions/loop-prevention, §forgejo/config/engine-account, §forgejo/config/decomposer-identity, §forgejo/reconciliation/the-state-is-the-watermark, maitred#262) | `issue.state`, `issue.labels`, `issue.body`, `issue.comments`, `blockers.states`, `config.decomposer identity`, `config.engine account`, `event.type`, `event.sender` |
 | `review` | the **fan-out over the configured lenses**: a mergeable PR opened, or synced, dispatches each lens with no undismissed review at the head (§forgejo/decisions/review-lenses); so does an open mergeable PR carrying the `trigger-review` label, at the current revision (§forgejo/decisions/label-triggered-review)— **the fan-out is owed per lens, on every path**: a lens with no undismissed review at head is owed the dispatch whatever else moved, and one whose report landed is not owed it whatever else moved; the re-fire of a lens still owed is paced by the re-fire bound on that lens's own digest (§forgejo/decisions/review-lenses, §forgejo/reconciliation/rows-that-re-fire-at-a-digest-they-cannot-move) | `PR.state`, `PR.mergeable`, `PR.head sha`, `PR.labels`, `reviews` **scoped to the lens**, `config.review lenses`, `event.type`, `event.sender` |
-| `fix-feedback` | every configured review lens has reported at the PR's current head and the reports are not all approvals (§forgejo/decisions/review-lenses) — **and** the PR's author is the configured implementer identity; a PR authored by anyone else holds off, its feedback theirs to fix (§forgejo/config/implementer-identity, §forgejo/decisions/loop-prevention, s-git/maitred#143); while any lens has not reported at head the action holds off naming the outstanding lenses, whose dispatches the fan-out row advances; **state-governed on every path**, the chain reporting feedback at the current head being a state no dispatch of this row can move, its re-fire paced by the re-fire bound (§forgejo/reconciliation/rows-that-re-fire-at-a-digest-they-cannot-move) | `PR.state`, `PR.mergeable`, `PR.head sha`, `PR.author`, `reviews`, `config.review lenses`, `config.implementer identity`, `event.type` |
-| `merge-or-wait` | **every configured lens holds an undismissed approval at the PR's current head**, no reviewer's latest undismissed review at head is a non-approval (§forgejo/decisions/review-lenses), **the issue its body closes carries the `agentic-auto-merge` opt-in** — the label is a precondition of the dispatch on every path, so an approved PR whose delivered issue carries no merge opt-in holds off, its reason naming the missing label and the connected issues (§forgejo/decisions/merge-gate, s-git/maitred#179, s-git/maitred#228) — **and no connected issue has an open blocker** — the merge gate (§forgejo/decisions/merge-gate); the merge policy is the prompt's; never for a PR whose connected issue is a member of an open sync set — landing is the set's decision (§forgejo/decisions/sync-set); a labelled member of no open set — its set retired — reads as stale authoring, not a gate, and the merge gate decides on (§forgejo/decisions/sync-set); **state-governed on every path** when the issue its body closes carries `agentic-auto-merge` — an approved opted-in PR sits at a frozen head, so the row dispatches at the digest the watermark records and the re-fire bound spaces it, which is what keeps a merge run that died recoverable (§forgejo/reconciliation/rows-that-re-fire-at-a-digest-they-cannot-move, §forgejo/decisions/loop-prevention) | `PR.state`, `PR.mergeable`, `PR.head sha`, `reviews`, `connected issues`, `connected issues' blockers`, `connected issues' sync sets`, `config.review lenses`, `event.kind`, `event.repo`, `event.number` |
+| `fix-feedback` | every configured review lens has reported at the PR's current head and the reports are not all approvals (§forgejo/decisions/review-lenses) — **and** the PR's author is the configured implementer identity; a PR authored by anyone else holds off, its feedback theirs to fix (§forgejo/config/implementer-identity, §forgejo/decisions/loop-prevention, maitred#143); while any lens has not reported at head the action holds off naming the outstanding lenses, whose dispatches the fan-out row advances; **state-governed on every path**, the chain reporting feedback at the current head being a state no dispatch of this row can move, its re-fire paced by the re-fire bound (§forgejo/reconciliation/rows-that-re-fire-at-a-digest-they-cannot-move) | `PR.state`, `PR.mergeable`, `PR.head sha`, `PR.author`, `reviews`, `config.review lenses`, `config.implementer identity`, `event.type` |
+| `merge-or-wait` | **every configured lens holds an undismissed approval at the PR's current head**, no reviewer's latest undismissed review at head is a non-approval (§forgejo/decisions/review-lenses), **the issue its body closes carries the `agentic-auto-merge` opt-in** — the label is a precondition of the dispatch on every path, so an approved PR whose delivered issue carries no merge opt-in holds off, its reason naming the missing label and the connected issues (§forgejo/decisions/merge-gate, maitred#179, maitred#228) — **and no connected issue has an open blocker** — the merge gate (§forgejo/decisions/merge-gate); the merge policy is the prompt's; never for a PR whose connected issue is a member of an open sync set — landing is the set's decision (§forgejo/decisions/sync-set); a labelled member of no open set — its set retired — reads as stale authoring, not a gate, and the merge gate decides on (§forgejo/decisions/sync-set); **state-governed on every path** when the issue its body closes carries `agentic-auto-merge` — an approved opted-in PR sits at a frozen head, so the row dispatches at the digest the watermark records and the re-fire bound spaces it, which is what keeps a merge run that died recoverable (§forgejo/reconciliation/rows-that-re-fire-at-a-digest-they-cannot-move, §forgejo/decisions/loop-prevention) | `PR.state`, `PR.mergeable`, `PR.head sha`, `reviews`, `connected issues`, `connected issues' blockers`, `connected issues' sync sets`, `config.review lenses`, `event.kind`, `event.repo`, `event.number` |
 | `rebase` | an open PR is not mergeable (conflicts); **the row is state-governed on every path**, an unmoved head being a fact the fold carries, so a rebase that died recovers within one interval at the re-fire bound's pace (§forgejo/reconciliation/the-state-is-the-watermark, §forgejo/decisions/loop-prevention) | `PR.state`, `PR.mergeable`, `PR.head sha`, `event.type` |
-| `decompose` | an open issue carrying the `ideation` label was opened, edited, had its labels changed, or received a comment authored by anyone other than the configured decomposer identity (§forgejo/decisions/loop-prevention, s-git/maitred#147); or an open `outcome` tracker received such a comment — the tracker is the forest's other **carrier**, the two carriers being the root that commissions the forest and the tracker that reports on it, and a comment on either asks the same gate on the event path whatever the standing of the root that gates the tracker (s-git/maitred#319). A carrier's comment row is bounded **per forest** — at most one dispatch per forest per reconcile interval, stamped on the forest's own slot whenever a gated run lands, from whichever row or carrier — so a comment on either carrier inside one interval arrives at the stamp the other's run left rather than an allowance beside it; and the tracker's comment row asks the guard fail-closed: no declared composer identity holds it off rather than read the decomposition's own report as a fact (§forgejo/decisions/loop-prevention, s-git/maitred#147, s-git/maitred#280, s-git/maitred#319); or the reconciliation sweep finds an open issue carrying the `ideation` label, or an open `outcome` tracker — a forest is under curation while one of its carriers is open, and how many of its members still block that tracker, or whether the root that gates it has closed, is no input to the row (s-git/maitred#279, s-git/maitred#319). The `teardown-forest` order is asked of the root's own row: a root carrying it is the teardown row's forest, a tracker carrying it is decided as any other tracker would be, and a tracker whose root stands under the order is held off naming that order, because a forest being retired is not being re-curated (§forgejo/decisions/forest-teardown). Every row consults the forest's **actionable-state digest gate**: the dispatch fires only when the digest moved since the store last observed it, naming the component that moved; the gate is a suppression of its own, asked before the watermark, and the event path's row for a kind-conflicting root — where the gate is unarmed — is paced by the digest of these declared inputs alone (§forgejo/decisions/actionable-state-digest, §forgejo/reconciliation/rows-that-re-fire-at-a-digest-they-cannot-move, s-git/maitred#209). The gate has a second leg beside the comparison, and it is a **presence**, not a movement: an open tracker of the forest carrying `unapproved-forest`, with no tracker carrying `approved-forest`, makes the forest eligible on the sweep **whatever else stands** — root open or closed, digest unmoved, blockers as they are — the reason naming the verdict label as what woke the row, the row state-governed so the re-fire bound spaces it and the forest's own stamp spaces every sibling row asking the same verdict, one curation run per forest per interval; `approved-forest` standing is the stable state, and attaching it dispatches no curation on either path because no verdict label folds, the comment the reviewer posts beside it being what wakes the run (s-git/maitred#302, s-git/maitred#319) | `issue.state`, `issue.labels`, `issue.body`, `blockers.states`, `forest digest gate`, `event.type`, `event.sender` |
-| `wrap-up` | the reconciliation sweep finds an open issue carrying the `outcome` label with no open blockers — and, on a tracker whose forest is commissioned, with that forest's actionable-state digest unchanged, because the curation row asks first and wins where both are ready (§forgejo/reconciliation/the-state-is-the-watermark, s-git/maitred#279) — the row dispatching on the digest these inputs fold and leaving a re-fire at an unchanged digest to the re-fire bound (§forgejo/reconciliation/the-state-is-the-watermark, s-git/maitred#259); or the unblock cascade newly unblocks an open issue carrying the `outcome` label (§forgejo/decisions/unblock-cascade) — where the review the declaration reads is owed for the tracker's forest, a root-gated tracker carrying neither verdict label under a declared forest reviewer identity, the leg holds the close off naming the review, which is the sweep's row to ask, while a tracker gated by no root closes as it always did (s-git/maitred#279, s-git/maitred#301). A tracker standing under `unapproved-forest` and not under `approved-forest` has its close held off by this leg naming the verdict, not the reading: the read this leg would defer for is one the `forest-review` row below forbids while that verdict stands, so there it is curation that answers the rejection and the sweep that lands the close following that run; where the forest's digest gate could not read the verdict at all, and the run that answers it cannot be commissioned, the sweep lands the close naming the rejection it lands under, the decision log recording the veto as overridden rather than satisfied (§forgejo/decisions/transition-table, §forgejo/decisions/actionable-state-digest, s-git/maitred#309). Neither row's dispatch draws anything of its own: the forest's picture is landed by the pipeline's drawing step — the tick's step 5 for the sweep's row, the event's redraw for the cascade's — from the graph, with the tick's own render function, and a failed draw never gates the dispatch (§forgejo/reconciliation/the-tracker-block, s-git/maitred#232, s-git/maitred#274) | `issue.state`, `issue.labels`, `issue.updated_at`, `blockers.states` |
-| `teardown-forest` | an open issue carrying the `ideation` label **also** carries the `teardown-forest` label, **and blocks at least one issue that is not an `outcome` tracker**: the human has ordered the forest that root commissioned to be deleted, and a member the order would delete remains to delete (§forgejo/decisions/forest-teardown); the downstream edges are among these inputs, so a member that arrived or went quiet with no delivery moves the digest the row dispatches on (§forgejo/reconciliation/the-state-is-the-watermark, s-git/maitred#259) | `issue.state`, `issue.labels`, `issue.updated_at`, `blocked downstream edges` |
-| `forest-review` | the forest's open `outcome` tracker carries **neither** verdict label and the config declares a forest reviewer identity (§forgejo/config/forest-reviewer-identity, s-git/maitred#301, s-git/maitred#309) — no reviewer has read the forest, whichever way its root stands and whatever else blocks or completes the tracker. **A verdict label's presence is the whole test**, stated in the same terms the actionable-state digest states it (§forgejo/decisions/actionable-state-digest): `approved-forest` standing is the stable state, dispatching neither curation nor review, and `unapproved-forest` standing is curation's turn rather than the reviewer's — the read is held off naming that label as what holds it off, because a second read of the graph a rejection was written about answers nothing until curation has acted on that verdict (s-git/maitred#309). A tracker carrying both labels is read as standing approved, the precedence the fold states beside the digest (§forgejo/decisions/actionable-state-digest, s-git/maitred#302). The gate is the declaration's own read, not a guard beside the asking rows: a tracker gated by no root is no forest's tracker, and its rows answer as they did before (s-git/maitred#279) — and the `teardown-forest` order decides nothing here, that label modifying the root's own row and nothing else, so an ordered forest is read as any other would be (s-git/maitred#301); the verdict **is** the label's presence — a fact of the tracker the forge's label rights govern, not a signature this engine reads, so any account the forge lets label the tracker ends a forest's wait (s-git/maitred#301); **the row is state-governed on every path**: a review's own dispatch moves no fact this fold states, so a review that went nowhere re-fires at the re-fire bound's pace and a forest carrying neither verdict label is asked once per interval until a verdict lands; the read is owed **again** when a touch clears both labels — which is what a curation run does with its report where the reviewer declined the forest — that ask drawn from the state the clearing left, asked by the sweep or by the relabel that made it with no person in between, and the close either verdict deferred, the cascade's leg included, lands with the verdict it waits on (§forgejo/decisions/unblock-cascade, s-git/maitred#309). Standing under `approved-forest` has **one exception** beside the stable state, and it is a state rather than a touch: a tracker whose forest holds a member the approval's coverage record does not carry is owed the fresh read that would cover it, the dispatch naming the member and going out under the declared identity, no implementation work starting for that member meanwhile — so no member waits on a label nobody was asked to set, and the wait ends with a review the engine owes (s-git/maitred#332) | `issue.state`, `issue.labels`, `blockers.states`, `forest digest gate`, `config.forest reviewer identity` |
+| `decompose` | an open issue carrying the `ideation` label was opened, edited, had its labels changed, or received a comment authored by anyone other than the configured decomposer identity (§forgejo/decisions/loop-prevention, maitred#147); or an open `outcome` tracker received such a comment — the tracker is the forest's other **carrier**, the two carriers being the root that commissions the forest and the tracker that reports on it, and a comment on either asks the same gate on the event path whatever the standing of the root that gates the tracker (maitred#319). A carrier's comment row is bounded **per forest** — at most one dispatch per forest per reconcile interval, stamped on the forest's own slot whenever a gated run lands, from whichever row or carrier — so a comment on either carrier inside one interval arrives at the stamp the other's run left rather than an allowance beside it; and the tracker's comment row asks the guard fail-closed: no declared composer identity holds it off rather than read the decomposition's own report as a fact (§forgejo/decisions/loop-prevention, maitred#147, maitred#280, maitred#319); or the reconciliation sweep finds an open issue carrying the `ideation` label, or an open `outcome` tracker — a forest is under curation while one of its carriers is open, and how many of its members still block that tracker, or whether the root that gates it has closed, is no input to the row (maitred#279, maitred#319). The `teardown-forest` order is asked of the root's own row: a root carrying it is the teardown row's forest, a tracker carrying it is decided as any other tracker would be, and a tracker whose root stands under the order is held off naming that order, because a forest being retired is not being re-curated (§forgejo/decisions/forest-teardown). Every row consults the forest's **actionable-state digest gate**: the dispatch fires only when the digest moved since the store last observed it, naming the component that moved; the gate is a suppression of its own, asked before the watermark, and the event path's row for a kind-conflicting root — where the gate is unarmed — is paced by the digest of these declared inputs alone (§forgejo/decisions/actionable-state-digest, §forgejo/reconciliation/rows-that-re-fire-at-a-digest-they-cannot-move, maitred#209). The gate has a second leg beside the comparison, and it is a **presence**, not a movement: an open tracker of the forest carrying `unapproved-forest`, with no tracker carrying `approved-forest`, makes the forest eligible on the sweep **whatever else stands** — root open or closed, digest unmoved, blockers as they are — the reason naming the verdict label as what woke the row, the row state-governed so the re-fire bound spaces it and the forest's own stamp spaces every sibling row asking the same verdict, one curation run per forest per interval; `approved-forest` standing is the stable state, and attaching it dispatches no curation on either path because no verdict label folds, the comment the reviewer posts beside it being what wakes the run (maitred#302, maitred#319) | `issue.state`, `issue.labels`, `issue.body`, `blockers.states`, `forest digest gate`, `event.type`, `event.sender` |
+| `wrap-up` | the reconciliation sweep finds an open issue carrying the `outcome` label with no open blockers — and, on a tracker whose forest is commissioned, with that forest's actionable-state digest unchanged, because the curation row asks first and wins where both are ready (§forgejo/reconciliation/the-state-is-the-watermark, maitred#279) — the row dispatching on the digest these inputs fold and leaving a re-fire at an unchanged digest to the re-fire bound (§forgejo/reconciliation/the-state-is-the-watermark, maitred#259); or the unblock cascade newly unblocks an open issue carrying the `outcome` label (§forgejo/decisions/unblock-cascade) — where the review the declaration reads is owed for the tracker's forest, a root-gated tracker carrying neither verdict label under a declared forest reviewer identity, the leg holds the close off naming the review, which is the sweep's row to ask, while a tracker gated by no root closes as it always did (maitred#279, maitred#301). A tracker standing under `unapproved-forest` and not under `approved-forest` has its close held off by this leg naming the verdict, not the reading: the read this leg would defer for is one the `forest-review` row below forbids while that verdict stands, so there it is curation that answers the rejection and the sweep that lands the close following that run; where the forest's digest gate could not read the verdict at all, and the run that answers it cannot be commissioned, the sweep lands the close naming the rejection it lands under, the decision log recording the veto as overridden rather than satisfied (§forgejo/decisions/transition-table, §forgejo/decisions/actionable-state-digest, maitred#309). Neither row's dispatch draws anything of its own: the forest's picture is landed by the pipeline's drawing step — the tick's step 5 for the sweep's row, the event's redraw for the cascade's — from the graph, with the tick's own render function, and a failed draw never gates the dispatch (§forgejo/reconciliation/the-tracker-block, maitred#232, maitred#274) | `issue.state`, `issue.labels`, `issue.updated_at`, `blockers.states` |
+| `teardown-forest` | an open issue carrying the `ideation` label **also** carries the `teardown-forest` label, **and blocks at least one issue that is not an `outcome` tracker**: the human has ordered the forest that root commissioned to be deleted, and a member the order would delete remains to delete (§forgejo/decisions/forest-teardown); the downstream edges are among these inputs, so a member that arrived or went quiet with no delivery moves the digest the row dispatches on (§forgejo/reconciliation/the-state-is-the-watermark, maitred#259) | `issue.state`, `issue.labels`, `issue.updated_at`, `blocked downstream edges` |
+| `forest-review` | the forest's open `outcome` tracker carries **neither** verdict label and the config declares a forest reviewer identity (§forgejo/config/forest-reviewer-identity, maitred#301, maitred#309) — no reviewer has read the forest, whichever way its root stands and whatever else blocks or completes the tracker. **A verdict label's presence is the whole test**, stated in the same terms the actionable-state digest states it (§forgejo/decisions/actionable-state-digest): `approved-forest` standing is the stable state, dispatching neither curation nor review, and `unapproved-forest` standing is curation's turn rather than the reviewer's — the read is held off naming that label as what holds it off, because a second read of the graph a rejection was written about answers nothing until curation has acted on that verdict (maitred#309). A tracker carrying both labels is read as standing approved, the precedence the fold states beside the digest (§forgejo/decisions/actionable-state-digest, maitred#302). The gate is the declaration's own read, not a guard beside the asking rows: a tracker gated by no root is no forest's tracker, and its rows answer as they did before (maitred#279) — and the `teardown-forest` order decides nothing here, that label modifying the root's own row and nothing else, so an ordered forest is read as any other would be (maitred#301); the verdict **is** the label's presence — a fact of the tracker the forge's label rights govern, not a signature this engine reads, so any account the forge lets label the tracker ends a forest's wait (maitred#301); **the row is state-governed on every path**: a review's own dispatch moves no fact this fold states, so a review that went nowhere re-fires at the re-fire bound's pace and a forest carrying neither verdict label is asked once per interval until a verdict lands; the read is owed **again** when a touch clears both labels — which is what a curation run does with its report where the reviewer declined the forest — that ask drawn from the state the clearing left, asked by the sweep or by the relabel that made it with no person in between, and the close either verdict deferred, the cascade's leg included, lands with the verdict it waits on (§forgejo/decisions/unblock-cascade, maitred#309). Standing under `approved-forest` has **one exception** beside the stable state, and it is a state rather than a touch: a tracker whose forest holds a member the approval's coverage record does not carry is owed the fresh read that would cover it, the dispatch naming the member and going out under the declared identity, no implementation work starting for that member meanwhile — so no member waits on a label nobody was asked to set, and the wait ends with a review the engine owes (maitred#332) | `issue.state`, `issue.labels`, `blockers.states`, `forest digest gate`, `config.forest reviewer identity` |
 | `sync` | an open issue carrying the `sync` label — a **landing set**: changes that must land together — has every blocking issue either closed or standing with its delivering PR approved at head and mergeable while carrying `agentic-sync-merge`; "approved at head" is the lens gate — every configured lens holds an undismissed approval at that PR's head (§forgejo/decisions/review-lenses); dispatched from the reconciliation sweep, from the unblock cascade's sync-set candidate, and from the approval path's emission re-checked on re-fetch; **this is the pull-request path's one row a digest suppresses**, the fold of the set's own facts answering what the readiness event cannot carry (§forgejo/decisions/sync-set, §forgejo/reconciliation/the-landing-sets-row) | `issue.state`, `issue.sync label`, `issue.body`, `sync members`, `members' PRs`, `members' PR reviews`, `config.review lenses` |
 
 Reviews are the fan-out over the configured lenses, not a configured
@@ -273,7 +273,7 @@ the predicate reads. The two **verdict labels** a forest reviewer leaves
 on a tracker — `approved-forest` and `unapproved-forest` — stand in no
 component: no movement of either label folds, and the fold reports the
 negative verdict's **presence** beside the digest instead of folding it
-(§forgejo/decisions/actionable-state-digest, s-git/maitred#302).
+(§forgejo/decisions/actionable-state-digest, maitred#302).
 
 ## Review lenses
 
@@ -317,7 +317,7 @@ spaces it; the queue's `(action, subject, digest)` key squelches it
 while the identical task is still `PENDING`
 (§forgejo/decisions/loop-prevention,
 §forgejo/reconciliation/rows-that-re-fire-at-a-digest-they-cannot-move,
-s-git/maitred#260). While the slot
+maitred#260). While the slot
 names a dispatch at the current head yet the PR carries no review by
 that login anywhere, the reason says so — the state cannot tell a
 dispatch still mid-flight from a mistyped `identity` that can never
@@ -338,7 +338,7 @@ The review-following gates read the chain, not "the latest review":
   carries the `agentic-auto-merge` opt-in** — alongside the sync-set and
   open-blocker gates it consults today
   (§forgejo/decisions/merge-gate,
-  §forgejo/decisions/sync-set, s-git/maitred#179).
+  §forgejo/decisions/sync-set, maitred#179).
 - A lens's own push does not re-fire **that lens**; the other lenses'
   dispatches go on (§forgejo/decisions/loop-prevention).
 - The landing-set member test is the same gate over the member's
@@ -402,26 +402,26 @@ tracker's close lands beside a curation row that has fallen silent.
 | open issue carrying both `ideation` and `teardown-forest`, blocking at least one issue that is not an `outcome` tracker | `teardown-forest` on the digest of its declared inputs, the downstream edges among them (§forgejo/reconciliation/the-state-is-the-watermark) — the order wins over the root's row beside it, so a forest under teardown is never re-commissioned while it is being deleted (§forgejo/decisions/forest-teardown) | issue opened, edited, labels changed, commented; **the root's downstream edges**, so a member that arrives or goes quiet moves the digest the row dispatches on (§forgejo/decisions/invalidation-map) |
 | open issue carrying both labels, blocking no issue other than a tracker | hold off, naming what the root still blocks — the engine can see there is nothing left to delete, so no agent is asked to discover it, and a tracker standing by the order's own rule is that state (§forgejo/decisions/forest-teardown) | as the row above |
 | issue carrying `teardown-forest` without `ideation` | hold off, naming that the label modifies the root row and retires no work item — a kind label carried alongside is named first, since what an issue *is* outweighs what a label *modifies* (§forgejo/decisions/forest-teardown) | issue opened, edited, labels changed, commented |
-| open issue carrying the `sync` label beside `ideation` or `outcome` | hold off, naming both kind claims: two kind claims are one row's to refuse, no label order may settle which prompt runs, and only the decomposer may retire one (§forgejo/decisions/sync-set). Where an event hands the issue on to a kind's own row, that row's digest gate arrives unarmed and is paced by the digest of its declared inputs (§forgejo/decisions/actionable-state-digest, s-git/maitred#259) | issue opened, edited, labels changed, commented |
-| open issue carrying `ideation`, and not `teardown-forest` | `decompose` — the label makes the root, whatever the repository and the title, and attaching it is the *first* trigger; the forest's actionable-state digest gate is this row's whole decision, dispatching where the digest moved and naming the component that moved, or where an open tracker of the forest carries `unapproved-forest` with none carrying `approved-forest`, and otherwise holding off naming the unchanged digest (§forgejo/decisions/actionable-state-digest, §forgejo/reconciliation/rows-that-re-fire-at-a-digest-they-cannot-move). A root whose kind labels conflict reaches the gate unarmed and is paced by the digest of its declared inputs; a row arriving with no observation holds off naming it (§forgejo/decisions/actions, §forgejo/config/engine-account, s-git/maitred#209, s-git/maitred#261) | issue opened, edited, labels changed, commented by an author other than the configured decomposer identity; **a blocking edge**, which moves that digest with nothing arriving (§forgejo/decisions/invalidation-map) |
-| comment authored by the configured decomposer identity on either carrier of a forest — its root, or an open `outcome` tracker | hold off, naming the authorship: neither carrier re-cures on the decomposer's own words (§forgejo/decisions/loop-prevention, s-git/maitred#147). An unset identity leaves the root's row inert as §forgejo/config/decomposer-identity documents, but a comment on the tracker a decomposition reports on holds off naming the undeclared identity — the row that could hear the loop fails closed on the forest, the sweep staying the recovery (§forgejo/config/decomposer-identity, s-git/maitred#280) | issue commented |
-| open `outcome` tracker claiming no `sync` kind, gated by an `ideation` issue | the forest's other carrier asks the same gate keyed to the same root, whatever the standing of that root: `decompose` where the digest moved, naming the component that moved; hold off naming the unchanged digest where it did not; hold off naming the `teardown-forest` order where the root gating it stands under one, that root's row being the order's and the forest retiring rather than being re-curated (an order label that outlived its root is stale and holds nothing off) (§forgejo/decisions/forest-teardown); and hold off naming the absence where the issue is gated by no `ideation` issue at all — one forest gets one answer whichever row asks (§forgejo/decisions/actionable-state-digest, s-git/maitred#209, s-git/maitred#279, s-git/maitred#319). A comment on either carrier is bounded to one dispatch per forest per reconcile interval, stamped on the forest's own slot from whichever row or carrier landed it, so the carrier that arrives second inside one interval reads the stamp the other's run left (§forgejo/decisions/loop-prevention, s-git/maitred#147, s-git/maitred#280, s-git/maitred#319); a tracker whose kind claims `sync` too is no carrier's row, the conflict's row above answering it (§forgejo/decisions/sync-set) | issue commented by an author other than the configured decomposer identity; **a blocking edge** (§forgejo/decisions/invalidation-map). Of the tracker's own facts the fold states its state and its counted comments, so an edit or a labels change there moves nothing this row reads and asks the row below instead (§forgejo/decisions/actionable-state-digest) |
-| open `outcome` tracker a root gates | the read the forest is owed: `forest-review` on the digest of its declared inputs while the tracker carries neither verdict label, however its root stands, a forest not yet commissioned being read before anyone builds it, its reason naming the review and the identity it dispatches under (§forgejo/config/forest-reviewer-identity, s-git/maitred#301); the `teardown-forest` order decides nothing here, that label modifying the root's row alone, so an ordered forest is read as any other (s-git/maitred#301). Standing under `approved-forest` is the stable state and the row is silent on every path — save where the forest holds a member the standing approval's coverage record does not carry, which is the one state owing the fresh read that would cover it, named in the dispatch (s-git/maitred#332); standing under `unapproved-forest` holds the read off naming that label, a second read of the graph a rejection was written about answering nothing until curation has acted on the verdict, and the curation it waits on being the row above (s-git/maitred#309). An undeclared forest reviewer identity leaves the row inert, naming that (§forgejo/config/forest-reviewer-identity, s-git/maitred#301) | issue edited, labels changed — the change that clears both verdict labels, the strip a curation report carries with it, asks the read the clearing owes, while attaching `approved-forest` asks nothing at all, the stable state arriving with the label (s-git/maitred#302, s-git/maitred#309); **a blocking edge** among the gate's inputs (§forgejo/decisions/invalidation-map). No verdict label folds, so a change that only attaches or removes one moves no digest and wakes no `decompose` row here |
-| open `outcome` issue, every blocker closed | `wrap-up` on the digest of its declared inputs, a digest the watermark records re-firing at the bound's pace — the close the moved digest deferred, and the close an owed read defers the same way, which is while a tracker carries neither verdict label (§forgejo/reconciliation/the-state-is-the-watermark, s-git/maitred#259, s-git/maitred#279). A tracker standing under `unapproved-forest` waits on the curation that verdict woke rather than on a read, and where the curation row could not read the verdict at all the close lands naming the rejection it lands under, the veto recorded as overridden rather than satisfied (§forgejo/decisions/actionable-state-digest, s-git/maitred#301, s-git/maitred#309) | a close or a merge that clears its last blocker, over the issues it newly unblocks (§forgejo/decisions/unblock-cascade); **a blocking edge** (§forgejo/decisions/invalidation-map) |
-| open `outcome` issue gated by no `ideation` issue, which the rows beside it leave | hold off, naming the absence — a tracker not gated by a root is not a forest's tracker, and the engine does not guess which root it belongs to; the hold-off is no veto over the rows beside it, so a fully unblocked tracker among them still wraps up, and no `forest-review` is owed of a forest there is none of (s-git/maitred#279, s-git/maitred#301) | issue opened, edited, labels changed, commented; **a blocking edge** (§forgejo/decisions/invalidation-map) |
-| issue carrying the `human-task` label; or the `outcome` label, where no tracker row above answered it | hold off, naming the label — this is the `implement` and `reassess` rows' own negative answer, for the label says what the issue *is* and an issue carrying it is never an implement or reassess candidate, the unblock cascade included (§forgejo/decisions/unblock-cascade); the sweep is where `wrap-up` fires (§forgejo/reconciliation/the-state-is-the-watermark) and where a landing set is read (§forgejo/reconciliation/the-landing-sets-row, s-git/maitred#280) | issue opened, edited, labels changed, commented |
-| open issue carrying `forest-seeding` | hold off, naming the seeding window — a newborn forest member is dispatchable neither for `implement` nor for `reassess` until its blocking edges are wired and the decomposer removes the label, and a comment on a carrier is the forest's row above, this gate saying nothing of `decompose` (§forgejo/decisions/transition-table, §forgejo/decisions/commissioning, s-git/maitred#125, s-git/maitred#280) | issue opened, edited, labels changed — the label coming off is itself a labels change — commented |
-| open issue carrying no reserved label, no `human-task`, no `forest-seeding` and no `teardown-forest`, every blocker closed | `implement`, state-governed on the digest of these inputs and re-fired at the bound's pace, so an attempt that died before opening a pull request recovers within one interval (§forgejo/decisions/actions, §forgejo/reconciliation/the-state-is-the-watermark, §forgejo/decisions/commissioning); where the issue is already delivered by an open pull request the row holds off naming that delivery, the work being in flight (§forgejo/decisions/actions); where a forest claims the work item, the standing approval speaks last — the rejection holds every member, the approval releases the members its coverage record carries, and a member the forest gained since holds off naming the tracker and the fresh read the forest is owed, on every path that starts work — the opened row, the cascade's leg and the sweep alike (s-git/maitred#332) | issue opened; a close or a merge that clears its last blocker, over the issues it newly unblocks (§forgejo/decisions/unblock-cascade); **a blocking edge authored or removed**, which is what the digest was made to move on (§forgejo/decisions/invalidation-map) |
-| open issue carrying no reserved label, no `human-task`, no `forest-seeding` and no `teardown-forest`, every blocker closed, and one of its declared facts moved since the last dispatch | `reassess`, the prompt deciding whether to implement; a comment the fold excludes fires nothing, one it counts fires at once, and an edit that moves no declared fact — a title reworded alone — dispatches nothing until another input moves (§forgejo/decisions/loop-prevention, §forgejo/config/engine-account, §forgejo/config/decomposer-identity, §forgejo/reconciliation/the-state-is-the-watermark, s-git/maitred#262) | issue edited, labels changed, commented by an author whose word counts; **a blocking edge** (§forgejo/decisions/invalidation-map). The sweep asks the row above rather than this one, its synthetic event carrying no authorship to fold (§forgejo/webhook/re-fetch) |
+| open issue carrying the `sync` label beside `ideation` or `outcome` | hold off, naming both kind claims: two kind claims are one row's to refuse, no label order may settle which prompt runs, and only the decomposer may retire one (§forgejo/decisions/sync-set). Where an event hands the issue on to a kind's own row, that row's digest gate arrives unarmed and is paced by the digest of its declared inputs (§forgejo/decisions/actionable-state-digest, maitred#259) | issue opened, edited, labels changed, commented |
+| open issue carrying `ideation`, and not `teardown-forest` | `decompose` — the label makes the root, whatever the repository and the title, and attaching it is the *first* trigger; the forest's actionable-state digest gate is this row's whole decision, dispatching where the digest moved and naming the component that moved, or where an open tracker of the forest carries `unapproved-forest` with none carrying `approved-forest`, and otherwise holding off naming the unchanged digest (§forgejo/decisions/actionable-state-digest, §forgejo/reconciliation/rows-that-re-fire-at-a-digest-they-cannot-move). A root whose kind labels conflict reaches the gate unarmed and is paced by the digest of its declared inputs; a row arriving with no observation holds off naming it (§forgejo/decisions/actions, §forgejo/config/engine-account, maitred#209, maitred#261) | issue opened, edited, labels changed, commented by an author other than the configured decomposer identity; **a blocking edge**, which moves that digest with nothing arriving (§forgejo/decisions/invalidation-map) |
+| comment authored by the configured decomposer identity on either carrier of a forest — its root, or an open `outcome` tracker | hold off, naming the authorship: neither carrier re-cures on the decomposer's own words (§forgejo/decisions/loop-prevention, maitred#147). An unset identity leaves the root's row inert as §forgejo/config/decomposer-identity documents, but a comment on the tracker a decomposition reports on holds off naming the undeclared identity — the row that could hear the loop fails closed on the forest, the sweep staying the recovery (§forgejo/config/decomposer-identity, maitred#280) | issue commented |
+| open `outcome` tracker claiming no `sync` kind, gated by an `ideation` issue | the forest's other carrier asks the same gate keyed to the same root, whatever the standing of that root: `decompose` where the digest moved, naming the component that moved; hold off naming the unchanged digest where it did not; hold off naming the `teardown-forest` order where the root gating it stands under one, that root's row being the order's and the forest retiring rather than being re-curated (an order label that outlived its root is stale and holds nothing off) (§forgejo/decisions/forest-teardown); and hold off naming the absence where the issue is gated by no `ideation` issue at all — one forest gets one answer whichever row asks (§forgejo/decisions/actionable-state-digest, maitred#209, maitred#279, maitred#319). A comment on either carrier is bounded to one dispatch per forest per reconcile interval, stamped on the forest's own slot from whichever row or carrier landed it, so the carrier that arrives second inside one interval reads the stamp the other's run left (§forgejo/decisions/loop-prevention, maitred#147, maitred#280, maitred#319); a tracker whose kind claims `sync` too is no carrier's row, the conflict's row above answering it (§forgejo/decisions/sync-set) | issue commented by an author other than the configured decomposer identity; **a blocking edge** (§forgejo/decisions/invalidation-map). Of the tracker's own facts the fold states its state and its counted comments, so an edit or a labels change there moves nothing this row reads and asks the row below instead (§forgejo/decisions/actionable-state-digest) |
+| open `outcome` tracker a root gates | the read the forest is owed: `forest-review` on the digest of its declared inputs while the tracker carries neither verdict label, however its root stands, a forest not yet commissioned being read before anyone builds it, its reason naming the review and the identity it dispatches under (§forgejo/config/forest-reviewer-identity, maitred#301); the `teardown-forest` order decides nothing here, that label modifying the root's row alone, so an ordered forest is read as any other (maitred#301). Standing under `approved-forest` is the stable state and the row is silent on every path — save where the forest holds a member the standing approval's coverage record does not carry, which is the one state owing the fresh read that would cover it, named in the dispatch (maitred#332); standing under `unapproved-forest` holds the read off naming that label, a second read of the graph a rejection was written about answering nothing until curation has acted on the verdict, and the curation it waits on being the row above (maitred#309). An undeclared forest reviewer identity leaves the row inert, naming that (§forgejo/config/forest-reviewer-identity, maitred#301) | issue edited, labels changed — the change that clears both verdict labels, the strip a curation report carries with it, asks the read the clearing owes, while attaching `approved-forest` asks nothing at all, the stable state arriving with the label (maitred#302, maitred#309); **a blocking edge** among the gate's inputs (§forgejo/decisions/invalidation-map). No verdict label folds, so a change that only attaches or removes one moves no digest and wakes no `decompose` row here |
+| open `outcome` issue, every blocker closed | `wrap-up` on the digest of its declared inputs, a digest the watermark records re-firing at the bound's pace — the close the moved digest deferred, and the close an owed read defers the same way, which is while a tracker carries neither verdict label (§forgejo/reconciliation/the-state-is-the-watermark, maitred#259, maitred#279). A tracker standing under `unapproved-forest` waits on the curation that verdict woke rather than on a read, and where the curation row could not read the verdict at all the close lands naming the rejection it lands under, the veto recorded as overridden rather than satisfied (§forgejo/decisions/actionable-state-digest, maitred#301, maitred#309) | a close or a merge that clears its last blocker, over the issues it newly unblocks (§forgejo/decisions/unblock-cascade); **a blocking edge** (§forgejo/decisions/invalidation-map) |
+| open `outcome` issue gated by no `ideation` issue, which the rows beside it leave | hold off, naming the absence — a tracker not gated by a root is not a forest's tracker, and the engine does not guess which root it belongs to; the hold-off is no veto over the rows beside it, so a fully unblocked tracker among them still wraps up, and no `forest-review` is owed of a forest there is none of (maitred#279, maitred#301) | issue opened, edited, labels changed, commented; **a blocking edge** (§forgejo/decisions/invalidation-map) |
+| issue carrying the `human-task` label; or the `outcome` label, where no tracker row above answered it | hold off, naming the label — this is the `implement` and `reassess` rows' own negative answer, for the label says what the issue *is* and an issue carrying it is never an implement or reassess candidate, the unblock cascade included (§forgejo/decisions/unblock-cascade); the sweep is where `wrap-up` fires (§forgejo/reconciliation/the-state-is-the-watermark) and where a landing set is read (§forgejo/reconciliation/the-landing-sets-row, maitred#280) | issue opened, edited, labels changed, commented |
+| open issue carrying `forest-seeding` | hold off, naming the seeding window — a newborn forest member is dispatchable neither for `implement` nor for `reassess` until its blocking edges are wired and the decomposer removes the label, and a comment on a carrier is the forest's row above, this gate saying nothing of `decompose` (§forgejo/decisions/transition-table, §forgejo/decisions/commissioning, maitred#125, maitred#280) | issue opened, edited, labels changed — the label coming off is itself a labels change — commented |
+| open issue carrying no reserved label, no `human-task`, no `forest-seeding` and no `teardown-forest`, every blocker closed | `implement`, state-governed on the digest of these inputs and re-fired at the bound's pace, so an attempt that died before opening a pull request recovers within one interval (§forgejo/decisions/actions, §forgejo/reconciliation/the-state-is-the-watermark, §forgejo/decisions/commissioning); where the issue is already delivered by an open pull request the row holds off naming that delivery, the work being in flight (§forgejo/decisions/actions); where a forest claims the work item, the standing approval speaks last — the rejection holds every member, the approval releases the members its coverage record carries, and a member the forest gained since holds off naming the tracker and the fresh read the forest is owed, on every path that starts work — the opened row, the cascade's leg and the sweep alike (maitred#332) | issue opened; a close or a merge that clears its last blocker, over the issues it newly unblocks (§forgejo/decisions/unblock-cascade); **a blocking edge authored or removed**, which is what the digest was made to move on (§forgejo/decisions/invalidation-map) |
+| open issue carrying no reserved label, no `human-task`, no `forest-seeding` and no `teardown-forest`, every blocker closed, and one of its declared facts moved since the last dispatch | `reassess`, the prompt deciding whether to implement; a comment the fold excludes fires nothing, one it counts fires at once, and an edit that moves no declared fact — a title reworded alone — dispatches nothing until another input moves (§forgejo/decisions/loop-prevention, §forgejo/config/engine-account, §forgejo/config/decomposer-identity, §forgejo/reconciliation/the-state-is-the-watermark, maitred#262) | issue edited, labels changed, commented by an author whose word counts; **a blocking edge** (§forgejo/decisions/invalidation-map). The sweep asks the row above rather than this one, its synthetic event carrying no authorship to fold (§forgejo/webhook/re-fetch) |
 | open issue with an open blocker | hold off, naming each open blocker as `repo#number`, cross-repo included: the work is held by the blocker, not by what happened to the issue, which is what makes attaching go-ahead labels to forest members in any order safe; when the issue becomes unblocked it is the cascade, not the activity, that dispatches `implement` | issue opened, edited, labels changed, commented; a close or a merge that leaves a blocker open, over the trackers the walk visits (§forgejo/decisions/unblock-cascade); **a blocking edge authored or removed** (§forgejo/decisions/invalidation-map) |
-| comment authored by the account `engine_account` names, or by the configured decomposer identity, on an open issue no carrier row above claims, with no open blocker and no reserved label | hold off, naming the authorship — the comment folds no fact, and a row that dispatched it anyway would re-fire at the bound's pace for as long as the issue stands (§forgejo/decisions/actions, §forgejo/decisions/loop-prevention, s-git/maitred#262) | issue commented |
+| comment authored by the account `engine_account` names, or by the configured decomposer identity, on an open issue no carrier row above claims, with no open blocker and no reserved label | hold off, naming the authorship — the comment folds no fact, and a row that dispatched it anyway would re-fire at the bound's pace for as long as the issue stands (§forgejo/decisions/actions, §forgejo/decisions/loop-prevention, maitred#262) | issue commented |
 | issue not open on re-fetch | hold off on every row: closing a root commissions the forest (§forgejo/decisions/commissioning), no label reaches back past that gate (§forgejo/decisions/forest-teardown), and the members move through the cascade | **none**: a close readies only the issues it unblocks, and a reopening is no decision event at all (§forgejo/decisions/invalidation-map, §forgejo/webhook/event-mapping) |
-| open issue carrying `sync` whose every member is closed or stands approved at head, mergeable and carrying `agentic-sync-merge` | `sync` on the digest of the set's own facts — the pull-request path's one row a digest suppresses, so a set the watermark already recorded at readiness holds off as inputs unchanged rather than landing twice; members that are not ready hold off naming them (§forgejo/decisions/sync-set, §forgejo/reconciliation/the-landing-sets-row); an event about the grouping issue itself holds off naming the label, since a set is read by the sweep or by a re-check arriving on the sweep's event rather than by a delivery for the issue that groups it (§forgejo/reconciliation/the-landing-sets-row, s-git/maitred#280) | a review submitted, whose approval path emits the grouping issue; a close or a merge that visits the set as a candidate (§forgejo/decisions/unblock-cascade); **a membership edge, a member's pull request and its review standing**, each a fact of the set rather than of any object a delivery is about, which makes the sweep this row's primary detector (§forgejo/decisions/invalidation-map) |
+| open issue carrying `sync` whose every member is closed or stands approved at head, mergeable and carrying `agentic-sync-merge` | `sync` on the digest of the set's own facts — the pull-request path's one row a digest suppresses, so a set the watermark already recorded at readiness holds off as inputs unchanged rather than landing twice; members that are not ready hold off naming them (§forgejo/decisions/sync-set, §forgejo/reconciliation/the-landing-sets-row); an event about the grouping issue itself holds off naming the label, since a set is read by the sweep or by a re-check arriving on the sweep's event rather than by a delivery for the issue that groups it (§forgejo/reconciliation/the-landing-sets-row, maitred#280) | a review submitted, whose approval path emits the grouping issue; a close or a merge that visits the set as a candidate (§forgejo/decisions/unblock-cascade); **a membership edge, a member's pull request and its review standing**, each a fact of the set rather than of any object a delivery is about, which makes the sweep this row's primary detector (§forgejo/decisions/invalidation-map) |
 | open, mergeable pull request at a head some configured lens holds no undismissed review at | `review` fan-out for exactly those lenses, each owed on its own standing and paced on its own digest (§forgejo/decisions/review-lenses, §forgejo/reconciliation/rows-that-re-fire-at-a-digest-they-cannot-move); an open mergeable pull request carrying `trigger-review` re-asks even a lens that reported at head, and only at a digest the watermark does not yet record — the label merely present is no request re-made (§forgejo/decisions/label-triggered-review) | pull request opened, synced, reviewed, commented; **mergeability and a review standing dismissed**, neither of which carries anything, which makes the sweep this row's primary detector (§forgejo/decisions/invalidation-map) |
 | open pull request that is not mergeable | `rebase`, state-governed on the head the fold carries, so a rebase that died recovers within one interval at the bound's pace (§forgejo/decisions/actions, §forgejo/decisions/loop-prevention) | pull request opened, synced, commented; **mergeability** (§forgejo/decisions/invalidation-map) |
-| open pull request at a head every configured lens has reported, the reports not all approvals, authored by the configured implementer identity | `fix-feedback`, the chain reporting feedback at head being a state no dispatch of this row can move and the bound spacing its re-fire (§forgejo/decisions/review-lenses, §forgejo/reconciliation/rows-that-re-fire-at-a-digest-they-cannot-move). Authored by anyone else it holds off naming the pull request's author and the configured identity, that feedback being the author's to fix (§forgejo/config/implementer-identity, s-git/s-puppet#118, s-git/maitred#143); while a lens has reported nothing at head it holds off naming the lenses outstanding, whose dispatches the fan-out row advances; a chain whose reports are comments only holds off here, this being the row that waits for a changes-requested, the sweep's turning those reports into feedback (§forgejo/decisions/review-lenses, §forgejo/decisions/transition-table) | a review submitted, a comment on the pull request; **the chain at head and mergeability** (§forgejo/decisions/invalidation-map) |
-| open pull request at a head every lens approves, the issue its body closes carrying `agentic-auto-merge`, no connected issue with an open blocker, no connected issue a member of an open landing set | `merge-or-wait` — the merge gate's two halves asked by one test on every path (§forgejo/decisions/merge-gate, s-git/maitred#179, s-git/maitred#228) — state-governed because an approved opted-in PR sits at a frozen head, which is what keeps a merge run that died recoverable (§forgejo/reconciliation/rows-that-re-fire-at-a-digest-they-cannot-move); the merge policy is the prompt's (§forgejo/decisions/actions) | a review submitted, a comment on the pull request; **the chain, mergeability, and the connected issues with their blockers and their sync sets**, which makes the sweep the gate's primary detector (§forgejo/decisions/invalidation-map) |
-| open pull request at a head every lens approves, the issue its body closes carrying no `agentic-auto-merge` | hold off, naming the missing opt-in and the connected issues — an approved pull request with no merge opt-in waits on a human (§forgejo/decisions/merge-gate, s-git/maitred#179) | as the row above |
+| open pull request at a head every configured lens has reported, the reports not all approvals, authored by the configured implementer identity | `fix-feedback`, the chain reporting feedback at head being a state no dispatch of this row can move and the bound spacing its re-fire (§forgejo/decisions/review-lenses, §forgejo/reconciliation/rows-that-re-fire-at-a-digest-they-cannot-move). Authored by anyone else it holds off naming the pull request's author and the configured identity, that feedback being the author's to fix (§forgejo/config/implementer-identity, maitred#143); while a lens has reported nothing at head it holds off naming the lenses outstanding, whose dispatches the fan-out row advances; a chain whose reports are comments only holds off here, this being the row that waits for a changes-requested, the sweep's turning those reports into feedback (§forgejo/decisions/review-lenses, §forgejo/decisions/transition-table) | a review submitted, a comment on the pull request; **the chain at head and mergeability** (§forgejo/decisions/invalidation-map) |
+| open pull request at a head every lens approves, the issue its body closes carrying `agentic-auto-merge`, no connected issue with an open blocker, no connected issue a member of an open landing set | `merge-or-wait` — the merge gate's two halves asked by one test on every path (§forgejo/decisions/merge-gate, maitred#179, maitred#228) — state-governed because an approved opted-in PR sits at a frozen head, which is what keeps a merge run that died recoverable (§forgejo/reconciliation/rows-that-re-fire-at-a-digest-they-cannot-move); the merge policy is the prompt's (§forgejo/decisions/actions) | a review submitted, a comment on the pull request; **the chain, mergeability, and the connected issues with their blockers and their sync sets**, which makes the sweep the gate's primary detector (§forgejo/decisions/invalidation-map) |
+| open pull request at a head every lens approves, the issue its body closes carrying no `agentic-auto-merge` | hold off, naming the missing opt-in and the connected issues — an approved pull request with no merge opt-in waits on a human (§forgejo/decisions/merge-gate, maitred#179) | as the row above |
 | open pull request at a head every lens approves, a connected issue with an open blocker | hold off, naming each open blocker as `repo#number`, cross-repo included — the gate holds work from landing and never closes it (§forgejo/decisions/merge-gate) | as `merge-or-wait` above; **a connected issue's own delivery**, which is about that issue and never about the pull request whose gate reads it (§forgejo/decisions/invalidation-map) |
 | pull request with a connected issue carrying `agentic-sync-merge` | hold off, naming the sync set — the member never merges on its own, and the member's open sets are emitted for a `sync` dispatch against their grouping issues. A member of no open set has its set retired, its label stale rather than a gate, and decides on through the merge gate; a member also carrying `agentic-auto-merge` holds off whatever sets exist, the reason naming the set and the member's merging opt-in; an opt-in carried by a different work item the pull request merely co-delivers is that item's own and names no authoring error (§forgejo/decisions/sync-set, §forgejo/decisions/merge-gate) | a review submitted, a comment on the pull request; **the connected issues' sync sets**, which a set's own delivery never touches (§forgejo/decisions/invalidation-map) |
 | pull request closed without merging | hold off — the delivery that arrives, decides nothing and readies nothing, told apart from a delivery the event mapping ignores by carrying an entry at all (§forgejo/decisions/invalidation-map, §forgejo/webhook/event-mapping) | **none**: the entry names no action (§forgejo/decisions/invalidation-map) |
@@ -438,7 +438,7 @@ by holding off, never by closing: whichever path can dispatch
 — reads the connected issues' open blockers first
 (§forgejo/decisions/merge-gate) and requires the
 `agentic-auto-merge` opt-in on the issue its body closes
-(s-git/maitred#179, s-git/maitred#228), and the
+(maitred#179, maitred#228), and the
 review, rebase, fix and merge rows decide everything else. A pull request opened against work
 whose forest has not been commissioned is therefore closed nowhere,
 commented on nowhere, and treated no differently from any other pull
@@ -462,7 +462,7 @@ a person, or by the decomposer wiring a forest — and the engine only
 reads it. What nothing authors is an edge from a pull request to the
 issue it delivers: a pull request is a delivery, and a delivery is not
 something a work item waits on, so no prompt, agent or person records
-`issue-block <PR> → <issue>` (s-git/maitred#171, s-git/maitred#211). A
+`issue-block <PR> → <issue>` (maitred#171, maitred#211). A
 dependency row of that shape is therefore read as absent — dropped as it
 enters the engine and named in the decision log, its row left in the
 forge's data and retired by being unread (§forgejo/webhook/re-fetch).
@@ -471,7 +471,7 @@ auto-close reference its body carries, read through the forge's own
 grammar wherever a merge or an `implement` may be dispatched, so a PR
 whose opening recorded nothing still connects the issues it closes, and
 their blockers are the gate's rows (§forgejo/webhook/re-fetch,
-s-git/maitred#180).
+maitred#180).
 
 There is no longer a single "latest review" that decides: the
 review-following rows read the **chain** — each lens's latest
@@ -496,7 +496,7 @@ comment, whose authorship is a fact the fold carries — except when its
 author is the configured decomposer
 identity, whose own comment holds off naming the authorship, so the
 decomposer's clarifying question never re-triggers it
-(§forgejo/decisions/loop-prevention, s-git/maitred#147).
+(§forgejo/decisions/loop-prevention, maitred#147).
 A root that is closed on re-fetch holds off on every row: closing it
 commissions the forest; the unblock cascade dispatches its members.
 The `outcome` and `human-task` labels keep their hold-offs, naming the
@@ -520,13 +520,13 @@ labels — *never work item* is permanent taxonomy, *hold off* a
 transient gate the decomposer opens and closes. The member WILL need
 `reassess` once commissioned, which is why the gate is a label the
 decomposer opens and closes rather than the authorship hold-off the
-engine once read (s-git/maitred#135). The kind labels and `human-task` are tested first — what an
+engine once read (maitred#135). The kind labels and `human-task` are tested first — what an
 issue *is* outweighs the window it happens to be seeding in — and
 `teardown-forest` after the transient gate. The hold-off reason names
 the window — `issue N carries forest-seeding; forest is seeding, not
 yet gated` — and the label's lifecycle belongs to the decomposer, the
 engine only observing it (§forgejo/decisions/commissioning,
-s-git/maitred#125).
+maitred#125).
 
 The `teardown-forest` label is a **modifier of the root row**, not a
 kind label: it makes no issue a root, a tracker or a claim,
@@ -550,7 +550,7 @@ in any order: labelling a blocked issue wakes no implementer. When the
 issue becomes unblocked, the cascade — not the activity — dispatches
 `implement`.
 
-**Seeding, not authorship, gates a forest member.** A forest member's authorship is not a gate: an open, unblocked member with no delivery in flight and no `forest-seeding` label is an `implement` candidate on every path — the row an issue's opening asks, the cascade's leg and the reconciliation sweep alike. The window in which `implement` would be vacuously correct is the creation race, and it is closed by the label, not by the author: the decomposer attaches `forest-seeding` atomically as it creates the member, wires the member's blocking edges, then removes the label (§forgejo/decisions/transition-table, §forgejo/decisions/commissioning). Authorship is the operator's declaration of *who made* the issue, and what an issue *is* — a work item awaiting its gate — is not a property of who opened it; the engine therefore reads the label and never the identity. The corollary is the sweep's role: because the sweep asks the same predicate, it is the backstop for a member whose unblocking delivery was lost, was never delivered, or was dispatched at a revision that cannot recur (§forgejo/reconciliation/the-sweep, §forgejo/decisions/unblock-cascade, s-git/maitred#135). The cascade is un-narrowed, not widened: the closure that removes a member's last issue-side blocker dispatches `implement` as before, whether that blocker is the ideation ticket or a work-order issue.
+**Seeding, not authorship, gates a forest member.** A forest member's authorship is not a gate: an open, unblocked member with no delivery in flight and no `forest-seeding` label is an `implement` candidate on every path — the row an issue's opening asks, the cascade's leg and the reconciliation sweep alike. The window in which `implement` would be vacuously correct is the creation race, and it is closed by the label, not by the author: the decomposer attaches `forest-seeding` atomically as it creates the member, wires the member's blocking edges, then removes the label (§forgejo/decisions/transition-table, §forgejo/decisions/commissioning). Authorship is the operator's declaration of *who made* the issue, and what an issue *is* — a work item awaiting its gate — is not a property of who opened it; the engine therefore reads the label and never the identity. The corollary is the sweep's role: because the sweep asks the same predicate, it is the backstop for a member whose unblocking delivery was lost, was never delivered, or was dispatched at a revision that cannot recur (§forgejo/reconciliation/the-sweep, §forgejo/decisions/unblock-cascade, maitred#135). The cascade is un-narrowed, not widened: the closure that removes a member's last issue-side blocker dispatches `implement` as before, whether that blocker is the ideation ticket or a work-order issue.
 
 A reconciled PR whose **chain has reported at head** — every
 configured lens with an undismissed review submitted against the PR's
@@ -561,7 +561,7 @@ review-following rows: approvals across the board dispatch
 blocker (§forgejo/decisions/merge-gate) or the issue
 its body closes carries no `agentic-auto-merge` opt-in, the hold-off
 naming the missing label
-and the connected issues (s-git/maitred#179, s-git/maitred#228); reports that are not
+and the connected issues (maitred#179, maitred#228); reports that are not
 all approvals
 dispatch `fix-feedback`, a comment report counting on the sweep's row
 (the sweep moves the PR along by triggering the implementer, not the
@@ -580,9 +580,8 @@ gate**: when the implementer identity is configured
 and the PR's author is not that identity, the action holds off, the
 reason naming both. The PR belongs to its author, who may be handling
 the review feedback themselves; dispatching the implementer onto it
-collides with them (s-git/s-puppet#118, s-git/maitred#143). With the
-identity unset the gate is inert, and the review-following rows decide
-exactly as before.
+collides with them (maitred#143). With the identity unset the gate is
+inert, and the review-following rows decide exactly as before.
 
 The **Invalidated by** column states nothing the map does not: it is that
 statement read from the row's side, an entry's actions read against the
@@ -655,7 +654,7 @@ issues a close newly unblocked, resolving it **is** the unblock cascade: the
 pipeline walks the graph the re-fetch read and emits what the walk finds, so the
 cascade has no path of its own beside the map
 (§forgejo/decisions/unblock-cascade, §forgejo/webhook/the-pipeline,
-s-git/maitred#256).
+maitred#256).
 
 **What answering costs one delivery** stands beside the table, because "what did
 this make ready" is the question the entry asks and the only deep read a
@@ -671,7 +670,7 @@ bound is recorded as left to the tick. Either way the next sweep backstops it,
 and no bound stands on the queue: five closes arriving at once over one forest
 are five deliveries whose reached sets overlap, and the watermark and the
 dispatch's dedup key are what make that one dispatch per newly ready object
-rather than five (§forgejo/webhook/the-pipeline, s-git/maitred#256).
+rather than five (§forgejo/webhook/the-pipeline, maitred#256).
 
 ## Label-triggered review
 
@@ -718,7 +717,7 @@ of the dispatch on every path that can reach it — the review event, a
 PR comment and the sweep's approved row: an approved chain with no
 opt-in holds off, its reason naming
 the missing label and the connected issues, so the wait is visible on
-the dashboard rather than merely unwitnessed (s-git/maitred#179). A
+the dashboard rather than merely unwitnessed (maitred#179). A
 PR's **connected issues** are the issues its body auto-closes,
 resolved through the forge's closing-keyword grammar, and the non-PR
 issues it blocks (its dependency rows, read cross-repo where the
@@ -731,13 +730,13 @@ hold-off nor a permission from a repository the engine was never told
 to work in, whichever way found the issue; a repository whose scope or
 state cannot be read holds the merge off naming the failure — never a
 merge decided over a graph it could not read (§forgejo/webhook/
-repository-roles, s-git/maitred#298). The go-ahead label sits on
+repository-roles, maitred#298). The go-ahead label sits on
 the **work item** and is read from there alone: it authorises merging
 on its own — it does not authorise merging **past a blocker** — and
 the pull request delivering the work carries no seat: its own labels
 opt nothing in, because a pull request must not grant itself the
 merge privilege through a relation its author fully controls
-(s-git/maitred#228). The go-ahead is one question, asked by one
+(maitred#228). The go-ahead is one question, asked by one
 test: the work is opted into merging when the issue the pull
 request's own body closes carries `agentic-auto-merge`, matched
 case-insensitively. "Implements"
@@ -771,7 +770,7 @@ A pull request is never among the blockers the gate counts: a
 dependency row resolving to one is read as absent wherever the engine
 assembles what blocks an issue, so the rows the gate sees are the work a
 delivery waits on, and every open one of them counts (§forgejo/webhook/
-re-fetch, s-git/maitred#211).
+re-fetch, maitred#211).
 
 A blocked merge **holds off**. The engine closes no pull request on any
 path: work that should not land is held from landing, and work that
@@ -780,7 +779,7 @@ should not have started is held off upstream, at the member's
 after it opened is therefore legitimate work waiting to land — it holds
 off silently on the merge path, the hold-off reason names each open
 blocker as `repo#number`, cross-repo included — and the sweep moves it when
-its blockers close (§forgejo/decisions/unblock-cascade, s-git/maitred#212).
+its blockers close (§forgejo/decisions/unblock-cascade, maitred#212).
 
 The gate reads dependency rows of the connected issues; where none are
 recorded, the gate sees no blockers and merges as before — it never
@@ -788,7 +787,7 @@ blocks more than the graph states. Nothing records an edge between a
 delivery and the issue it delivers (§forgejo/decisions/merge-gate), so
 the connection needs no recording to be seen: where the body carries an
 auto-close reference, that reference is the record, and the issue's own
-blockers still decide (§forgejo/webhook/re-fetch, s-git/maitred#180).
+blockers still decide (§forgejo/webhook/re-fetch, maitred#180).
 
 ## Sync set
 
@@ -810,7 +809,7 @@ the topics are; none appears in engine config:
 |---|---|---|
 | `sync` | the grouping issue | this issue is a sync issue, a kind like `ideation` and `outcome`: never a work item |
 | `agentic-sync-merge` | a member | its PR may land automatically as part of the set, and is never merged by `merge-or-wait` on its own |
-| `agentic-auto-merge` | the work item | the merge opt-in, and the precondition of every `merge-or-wait` dispatch: it says the pull requests that implement the issue may auto-merge, and the issue the pull request's own body closes is its only seat — a pull request's own labels opt nothing in (s-git/maitred#228); an approved, unblocked PR whose delivered issue carries no such label waits on a human (s-git/maitred#179); once opted in, the merge policy is the prompt's, not the decision function's |
+| `agentic-auto-merge` | the work item | the merge opt-in, and the precondition of every `merge-or-wait` dispatch: it says the pull requests that implement the issue may auto-merge, and the issue the pull request's own body closes is its only seat — a pull request's own labels opt nothing in (maitred#228); an approved, unblocked PR whose delivered issue carries no such label waits on a human (maitred#179); once opted in, the merge policy is the prompt's, not the decision function's |
 
 The predicate is **one function** (`considerSyncIssue`), called from
 whichever direction the set state moved: from the reconciliation
@@ -870,7 +869,7 @@ merge order the sync issue's body names.
 The hold-off sits on **every path that dispatches `merge-or-wait`** —
 the review event, a PR comment and the sweep's PR path alike — so a
 member's PR cannot be landed by whichever direction its
-approval arrived from (§forgejo/decisions/unblock-cascade, s-git/maitred#211).
+approval arrived from (§forgejo/decisions/unblock-cascade, maitred#211).
 The approval hold-off fires on **set membership, not on the label
 alone**. A labelled member of no open set — the decomposer retired
 the set, or a membership edge went away — has no set whose decision
@@ -881,7 +880,7 @@ the merge gate then requires is the merging opt-in on the issue the
 PR's body closes (§forgejo/decisions/merge-gate): a stale-labelled
 member's PR with no such opt-in waits on a human, its reason naming
 the missing label (§forgejo/decisions/merge-gate,
-s-git/maitred#179). A member carrying `agentic-auto-merge`
+maitred#179). A member carrying `agentic-auto-merge`
 alongside `agentic-sync-merge` is the error state the hold-off exists
 to contain: it holds off whatever sets exist, the reason naming the set
 the member belongs to and the member's merging opt-in.
@@ -900,13 +899,13 @@ that records no blocking edge stays visible to the hold-off, the set is
 emitted on the approval that completes it instead of at the next sweep,
 and `merge-or-wait` never lands a set's delivery out of turn — one
 relation for a delivery, read one way by the predicate, the hold-off and
-the merge gate alike (§forgejo/webhook/re-fetch, s-git/maitred#180). No
+the merge gate alike (§forgejo/webhook/re-fetch, maitred#180). No
 blocking edge between a member and its delivery is required,
 recorded, or consulted: `blocks` keeps its one meaning — *you cannot
 proceed while this is open* — and the edge that would make a pull
 request *deliver* an issue is one no implementer records and no
 author is meant to hand-author; a predicate gated on it strands
-every set in silence (s-git/maitred#171). The instance's configured
+every set in silence (maitred#171). The instance's configured
 keyword set is a known limitation of what the API reports: the engine
 mirrors the forge's defaults. A member delivers through **one** open
 pull request — the authoring contract the decomposer keeps. Where a
@@ -922,7 +921,7 @@ A pull request is never a member of a landing set. A row resolving to
 one among a grouping issue's blockers is read as absent — the assembly
 drops it and the decision log names it — so the set is the issues beside
 it, each judged by its own auto-closing delivery, and no review of a pull
-request makes it one (§forgejo/webhook/re-fetch, s-git/maitred#211). The
+request makes it one (§forgejo/webhook/re-fetch, maitred#211). The
 membership the hold-off reads is the label on a connected issue: a
 grouping issue the delivery merely happens to block holds nothing over
 it, so the presence of a `sync` issue among the connected issues is not
@@ -989,7 +988,7 @@ On closure — an issue closed, or a PR merged whose connected issue
 auto-closes — the **event path** follows the blocker graph from the closed
 issue, the invalidation map's close entry resolved over the graph the
 re-fetch read rather than a walk the decision carries
-(§forgejo/decisions/invalidation-map, s-git/maitred#256), including
+(§forgejo/decisions/invalidation-map, maitred#256), including
 **cross-repo** blockers (each node carries its own
 repository), and adds one dispatch per issue that is now unblocked:
 open, with **all** its blockers closed — `implement`, or `wrap-up`
@@ -1029,7 +1028,7 @@ the label: it is decided by the sweep
 member is dispatched by the sweep's row like any other work item,
 which is what recovers a member whose seeding-window or unblock
 delivery was lost (§forgejo/decisions/transition-table,
-§forgejo/decisions/commissioning, s-git/maitred#135); it is decided
+§forgejo/decisions/commissioning, maitred#135); it is decided
 when the seeding window ends — the label removal is itself a
 `labels-changed` delivery, which the `reassess` row a relabel asks turns
 into `reassess` once the member is unblocked; a key carrying `outcome`
@@ -1049,7 +1048,7 @@ beside the map whose question it answers
 sixty-four graph reads — a closed node's blocks listing and an open
 row's dependencies, each charged once per issue however many edges
 reach it — so a node the visited set prunes and a repeated open row
-spend nothing (s-git/maitred#246). A walk's cost is therefore the
+spend nothing (maitred#246). A walk's cost is therefore the
 number of distinct issues it reaches, never the number of edges between
 them; reads here means graph reads, not the HTTP pages each read
 paginates through, whose cost belongs to the client's listing
@@ -1073,7 +1072,7 @@ that same dispatch identity, and the re-fire bound spaces what the
 watermark leaves standing (§forgejo/state/watermark,
 §forgejo/decisions/loop-prevention). No bound is placed on the queue for
 this: a burst is affordable because what one delivery may read is priced,
-not because the queue trims what arrives (s-git/maitred#256).
+not because the queue trims what arrives (maitred#256).
 
 A newly unblocked `outcome` tracker dispatches `wrap-up`, never
 `implement`: a tracker is never an implement candidate anywhere in
@@ -1087,10 +1086,10 @@ the tracker's review row needs the tracker open — the last member's
 closure is the ordinary
 way a forest reaches its close, so a cascade that answered this
 question one way and the sweep another would wrap forests nobody has
-read (s-git/maitred#301). The leg asks the review's own declaration
+read (maitred#301). The leg asks the review's own declaration
 rather than a second copy of its eligibility, the gate included: a
 tracker gated by no root tracks no forest, and its close lands here as
-it always did (s-git/maitred#279); the sweep — where that row lives
+it always did (maitred#279); the sweep — where that row lives
 beside the curation row — stays the recovery. A tracker standing under
 `unapproved-forest`, and not under `approved-forest`, likewise lands
 nothing here: its close waits on the curation run the rejection woke,
@@ -1098,7 +1097,7 @@ and — because the cascade carries no digest gate to ask whether that
 run arrived — the leg asks only the label's presence, the sweep
 deciding the issue afresh one row later to land the close following
 the run that answered, or, where the gate cannot read the verdict at
-all, a close naming the rejection it lands under (s-git/maitred#309).
+all, a close naming the rejection it lands under (maitred#309).
 Each cascaded key's admissibility is judged by the roles of the
 repository **holding the key**, never the repository whose closure
 rooted the cascade (§forgejo/webhook/repository-roles) — which is how
@@ -1121,13 +1120,13 @@ key carrying any reserved label holds off, naming the label; a
 is owed a `forest-review` under a declared forest reviewer identity,
 naming the review, or — where the tracker stands under
 `unapproved-forest` and no `approved-forest` — naming that verdict
-(§forgejo/decisions/transition-table, s-git/maitred#301,
-s-git/maitred#309). Either way the sweep decides the issue afresh:
+(§forgejo/decisions/transition-table, maitred#301,
+maitred#309). Either way the sweep decides the issue afresh:
 there the curation row reads the gate and wakes the run that answers
 the rejection, and the close follows it; where the gate could not read
 the verdict at all, no run can be commissioned and the close arrives
 naming the standing rejection it lands under — the veto overridden,
-not satisfied (s-git/maitred#309).
+not satisfied (maitred#309).
 
 A still-blocked open tracker the walk visits is **not silent**: the
 cascade records a hold-off for its key naming which blockers remain
@@ -1139,7 +1138,7 @@ This holds for every way the walk can visit a tracker without emitting
 for it. A tracker whose remaining open rows were pull-request rows is
 not among them: those rows are read as absent, the tracker is unblocked,
 and its `wrap-up` dispatches as any newly unblocked tracker's does
-(§forgejo/webhook/re-fetch, s-git/maitred#211). The
+(§forgejo/webhook/re-fetch, maitred#211). The
 hold-off carries the tracker as the graph showed it, so the decision
 log entry records the state and revision it was made at instead of
 blanking them (§forgejo/observability/the-decision-log,
@@ -1156,7 +1155,7 @@ conditions as an opened one, and one of them is that the work does not
 already exist as a pull request: the leg reads the issue's delivery
 through the auto-close relation, since no row of the graph can say it
 (§forgejo/decisions/actions, §forgejo/webhook/re-fetch,
-s-git/maitred#211). Where a delivery stands open the `implement` holds
+maitred#211). Where a delivery stands open the `implement` holds
 off naming it, and the merge waits on the sweep — the backstop the
 specification already names for a hand-off the cascade could not make
 (§forgejo/reconciliation/the-sweep). The walk emits no key of the
@@ -1218,11 +1217,11 @@ still calls for one.
    `reassess`, `decompose`, `wrap-up`, `teardown-forest` and every
    pull-request row — dispatches at a digest the store holds, because a
    digest the row itself cannot move would otherwise be a fixed point no
-   path could ever fire on again (s-git/maitred#259, s-git/maitred#260).
+   path could ever fire on again (maitred#259, maitred#260).
    What limits `decompose` further, on every path, is the forest's
    **actionable-state digest gate**: an unchanged fold holds the row
    off, so the forest's state bounds it rather than any revision
-   (§forgejo/decisions/actionable-state-digest, s-git/maitred#209).
+   (§forgejo/decisions/actionable-state-digest, maitred#209).
    A row that re-fires at an unchanged digest is paced by the **re-fire
    bound** — an engine guard applied after the decision, its hold-off
    recorded in the decision log like any other — which admits one
@@ -1273,7 +1272,7 @@ still calls for one.
    decomposer identity must not re-dispatch `decompose` — every other
    author's comment re-cures the forest, which is what makes answering
    the decomposer's clarifying questions work event-driven
-   (s-git/maitred#147, s-git/maitred#280). That guard is the carriers'
+   (maitred#147, maitred#280). That guard is the carriers'
    comment rows' only bound, and every counted comment is a new digest,
    so those rows are bounded **per forest** instead of per
    `(action, digest)`: at most one `decompose` dispatch per forest per
@@ -1281,7 +1280,7 @@ still calls for one.
    gated run, whichever carrier or path left it — the comments a spaced
    arrival folded are all read by the run the
    bound permits, so the bound costs latency, never a fact
-   (s-git/maitred#280). The bound is a rate, not a lock: it is checked
+   (maitred#280). The bound is a rate, not a lock: it is checked
    and stamped under the event's own object key, so two comments landing
    on one forest's two carriers at the same instant can each land a run,
    as the digest gate's own comparison has always allowed — the pace
@@ -1291,15 +1290,15 @@ still calls for one.
    forest gets one run per interval whichever row asked for it, and the
    verdict's re-fire — a digest no carrier's row can move, which both
    carriers ask at once — is spaced the same way
-   (s-git/maitred#147, s-git/maitred#280, s-git/maitred#319); and where
+   (maitred#147, maitred#280, maitred#319); and where
    that guard cannot speak because the composer identity is undeclared,
    the tracker's comment row — the
    carrier a run reports on, so the loop closes in one hop — holds off
    naming the undeclared identity rather than dispatching the loop
-   blind (s-git/maitred#280); a comment on an ordinary work item authored by
+   blind (maitred#280); a comment on an ordinary work item authored by
    the account `engine_account` names or by the configured decomposer
    identity must not re-dispatch `reassess`, whose comment input folds
-   neither of them (§forgejo/decisions/actions, s-git/maitred#262). The
+   neither of them (§forgejo/decisions/actions, maitred#262). The
    guards that read a *declared* identity —
    the root-comment author guard, the fix-feedback ownership gate of
    mechanism 5, and the per-lens sender guard, which compares the
@@ -1312,7 +1311,7 @@ still calls for one.
    way every guard does over the identities and senders it can read —
    satisfied, unsatisfied, or unproven — so a read that failed holds the
    row off rather than letting the guard pass
-   (§forgejo/decisions/actions, s-git/maitred#261). What the operator
+   (§forgejo/decisions/actions, maitred#261). What the operator
    has left unconfigured is not a failed read: an unset identity, or a
    delivery carrying no sender, leaves that guard inert rather than
    holding — the cost of leaving `decomposer_identity` or
@@ -1333,7 +1332,7 @@ still calls for one.
    forest member, wires its blocking edges, and removes the label, and
    while the label stands the issue holds off from `implement` and
    `reassess` on every path (§forgejo/decisions/transition-table, and
-   s-git/maitred#135, which retired the authorship guard that used to
+   maitred#135, which retired the authorship guard that used to
    sit here). What holds the row off is a label in the state, not who
    opened the issue: authorship guards nothing, and cross-persona
    triggering (a reviewer's changes-requested leading to the
@@ -1345,13 +1344,13 @@ still calls for one.
    (§forgejo/config/implementer-identity), `fix-feedback` fires only
    when the PR's author is that identity — a human (or their bot)
    handling review feedback on their own PR must not be collided with
-   an implementer answering the same reviews (s-git/s-puppet#118,
-   s-git/maitred#143). The gate covers `fix-feedback` alone: reviewing,
-   reporting on, and merging a human-owned PR stay intended, and the
-   author's own push does not suppress a review. Unset identity keeps
-   the gate inert. This is a PR-side ownership read, not the retired
-   issue-side authorship guard (s-git/maitred#136): it asks who *owns
-   the pull request*, not who opened the issue.
+   an implementer answering the same reviews (maitred#143). The gate
+   covers `fix-feedback` alone: reviewing, reporting on, and merging a
+   human-owned PR stay intended, and the author's own push does not
+   suppress a review. Unset identity keeps the gate inert. This is a
+   PR-side ownership read, not the retired issue-side authorship guard
+   (maitred#136): it asks who *owns the pull request*, not who opened
+   the issue.
 6. **The self-authored side-effect guard**, the mirror of the digest's
    exclusion of the engine's own comments, and read in two halves because the
    engine's one mutation is a write to an issue the engine also decides on
@@ -1390,13 +1389,13 @@ the open pull request of the issue's own repository whose body auto-closes
 it, read from the pull-request side and never from a blocker row, so a
 delivery opened in another repository holds nothing over this row and the
 prompt's pre-flight is the guard there — for the `implement` condition
-(§forgejo/webhook/re-fetch, s-git/maitred#211); **the issue's comments**, read on the paths whose row can
+(§forgejo/webhook/re-fetch, maitred#211); **the issue's comments**, read on the paths whose row can
 dispatch `reassess` — an edit, a label change or a comment — for the
 `reassess` condition, whose declaration counts the comments authored
 outside the excluded identities and folds their number beside them, a
 thread being append-only so that a comment repeating an earlier one's
 text is one fact more, not the same fact twice
-(§forgejo/decisions/actions, s-git/maitred#262); the PR's reviews,
+(§forgejo/decisions/actions, maitred#262); the PR's reviews,
 for the review transitions; the PR's labels, for the label-triggered review override
 (§forgejo/decisions/label-triggered-review); for PR reviewed, PR
 commented and the sweep's PR path, the
@@ -1417,14 +1416,14 @@ open tracker, on the sweep or on a comment's arrival — the
 state carries the **digest gate observation**: the forest's digest as the re-fetch found it and the
 stored one, each with its per-component sub-digests
 (§forgejo/decisions/actionable-state-digest,
-s-git/maitred#209).
+maitred#209).
 
 **Activity timestamp** — an issue's `updated_at`, one of the facts a
 declaration may name, the one §forgejo/decisions/actions says the fold
 states and no predicate reads: the fold states it so the digest a row
 dispatches on moves when the object was touched, and the check over a
 predicate's reads refuses a row that turned on the cursor itself
-(§forgejo/reconciliation/the-state-is-the-watermark, s-git/maitred#263).
+(§forgejo/reconciliation/the-state-is-the-watermark, maitred#263).
 An `outcome` tracker states no timestamp at all, because the engine's
 own drawing moves it (§forgejo/reconciliation/the-tracker-block).
 Elsewhere in the specification `updated_at` is a cursor over deliveries
@@ -1435,14 +1434,14 @@ The function consults **four declared configuration inputs**: the
 configured **implementer identity**
 (§forgejo/config/implementer-identity), which the engine passes
 verbatim on the state and the `fix-feedback` rows alone read
-(§forgejo/decisions/loop-prevention, s-git/maitred#143), the configured
+(§forgejo/decisions/loop-prevention, maitred#143), the configured
 **decomposer identity**
 (§forgejo/config/decomposer-identity), passed verbatim on the state as
 well and read by two rows alone: the comment on one of a forest's two
 carriers — its open `ideation` root, or its open `outcome` tracker —
 where the author *is* the relation being tested — a human answering the
 decomposer re-cures; the decomposer's own comment holds off
-(§forgejo/decisions/loop-prevention, s-git/maitred#147, s-git/maitred#280) —,
+(§forgejo/decisions/loop-prevention, maitred#147, maitred#280) —,
 the configured **forest reviewer identity**
 (§forgejo/config/forest-reviewer-identity), passed verbatim on the
 state as well and read by the `forest-review` row and the approval leg
@@ -1450,26 +1449,26 @@ of the `implement` row: the login a review's dispatch goes out under,
 the login its reason names, and the test that decides whether a member
 whose approval stands uncovered waits on a read the engine can dispatch
 or is released as any work item no verdict speaks of is
-(§forgejo/config/forest-reviewer-identity, s-git/maitred#301,
-s-git/maitred#332) —
+(§forgejo/config/forest-reviewer-identity, maitred#301,
+maitred#332) —
 and the account
 `engine_account` names (§forgejo/config/engine-account), which the state
 carries for one purpose alone: naming whose comments are no input to
 `reassess`, alongside the decomposer identity
-(§forgejo/decisions/actions, s-git/maitred#262). Issue
+(§forgejo/decisions/actions, maitred#262). Issue
 authorship still gates nothing — #135 stands for work items; a carrier's
 comment is a different relation. Every other row decides on state
 alone. Both guards are inert when the identity is unset. The forest
 reviewer identity is no guard: it names who a review goes out under,
 and an undeclared one leaves that row inert with a hold-off naming the
-key (§forgejo/config/forest-reviewer-identity, s-git/maitred#301).
+key (§forgejo/config/forest-reviewer-identity, maitred#301).
 
 **Forest approval gate** — what the re-fetch observed of the forest
 claiming the work item under consideration: the verdict standing on that
 forest's open tracker, whether the coverage record stored beside the
 forest's digest carries the member, and whether any approval has ever
 stood over the forest at all (§forgejo/state/forest-digest,
-s-git/maitred#332). It is assembled exactly where an `implement` row can
+maitred#332). It is assembled exactly where an `implement` row can
 reach an issue a forest claims — an opened work item, the sweep's
 synthetic event for one, and the unblock cascade's leg — and nowhere
 else: an issue no forest claims, and a forest whose root blocks no
@@ -1477,7 +1476,7 @@ else: an issue no forest claims, and a forest whose root blocks no
 that does not stand. The gate states no timestamp and no rule reading it
 compares when an issue was touched with when a label was written: which
 members a standing approval covers is a fact of the graph, held in the
-store rather than inferred from a clock (s-git/maitred#332). Absent — the
+store rather than inferred from a clock (maitred#332). Absent — the
 gate unarmed — is not unproven: it is a forest no verdict of this kind
 speaks of, which the row answers as any other work item. **The gate is
 asked by the `implement` row alone**, on the three paths that dispatch
@@ -1485,12 +1484,12 @@ it — the opened row, the sweep and the cascade's leg — and the
 `reassess` row asks nothing of it, because that row dispatches an agent
 to read the issue rather than starting the work itself; what its prompt
 says about a member no approval covers is this forest's other member
-(§forgejo/decisions/actions, s-git/maitred#332, s-puppet#420). A failed
+(§forgejo/decisions/actions, maitred#332). A failed
 membership read, and a coverage record that will not parse, are re-fetch
 failures like any other: a hold-off the next sweep backstops, never a
 decision from a half-read forest, and never the reading "never
 approved" that would release the member the record holds back
-(§forgejo/webhook/re-fetch, §forgejo/state/lossiness, s-git/maitred#332).
+(§forgejo/webhook/re-fetch, §forgejo/state/lossiness, maitred#332).
 
 **Watermark** — the last dispatch for the object's key
 (§forgejo/state/watermark), or none.
@@ -1509,12 +1508,12 @@ repository whose scope the failed repository listing left unknown — is
 (§forgejo/decisions/actions). What that comes to in code: a failed read
 is never the empty listing it would have stood for, and no guard's
 absence is read anywhere in the decision code as that guard being
-satisfied (s-git/maitred#261). A digest gate the engine armed and then
+satisfied (maitred#261). A digest gate the engine armed and then
 left off on purpose is not an unproven input: a forest whose root stands
 in a repository no maitred role names is the exclusion
 §forgejo/webhook/repository-roles specifies, so the row holds off naming
 that exclusion, naming the root's repository, and promising no retry the
-next sweep could only decline identically (s-git/maitred#261).
+next sweep could only decline identically (maitred#261).
 
 The fold carries every fact a declaration names
 (§forgejo/decisions/actions); of the kinds enumerated here, two fold
@@ -1527,10 +1526,10 @@ operator's file would move every row the day it was edited. The
 issue-path fold is a
 **set**, so an input a predicate reads cannot move without the row that
 asks it noticing, whatever order the listings arrived in
-(§forgejo/state/watermark, s-git/maitred#259). The refusal of undeclared
+(§forgejo/state/watermark, maitred#259). The refusal of undeclared
 reads checks each predicate's reads against the set its action declares,
 refusing by file, field and action a read that set does not name
-(s-git/maitred#263).
+(maitred#263).
 
 ## Actionable-state digest
 
@@ -1544,19 +1543,19 @@ is stored (§forgejo/state/forest-digest), and the digest **gates**
 on every path, and an open tracker's row on the sweep and on
 a comment — compares the forest's digest as the re-fetch found it against
 the stored one and dispatches only when the two differ
-(§forgejo/reconciliation/rows-that-re-fire-at-a-digest-they-cannot-move, s-git/maitred#209). The
+(§forgejo/reconciliation/rows-that-re-fire-at-a-digest-they-cannot-move, maitred#209). The
 fold also reports a **sub-digest per component** (root, member, tracker,
 blocker, comment) — the `decompose` declaration's component set, which
 the fold draws from the declaration rather than from a list beside it
 (§forgejo/decisions/actions); the stored slot carries them alongside the digest, so
 the dispatch reason can name which component of the forest's actionable
 state moved — the diagnosis the gate owes a run that fires at an
-unexpected time (s-git/maitred#209). With the digest equal the row
+unexpected time (maitred#209). With the digest equal the row
 holds off naming that nothing a decompose run could act on has moved,
 save where an open tracker of the forest stands under
 `unapproved-forest` and none stands under `approved-forest` — the leg
 beside the comparison, which dispatches naming the verdict
-instead (s-git/maitred#302); the forest has never been observed, the
+instead (maitred#302); the forest has never been observed, the
 first dispatch commissions it and the observation is stored; and a
 digest that moved dispatches, the slot refreshed to the new observation
 once the dispatch landed — a
@@ -1578,7 +1577,7 @@ that order. A
 comment on a forest member therefore pays no forest read at all: it is a
 folded fact the next sweep's row collects, because immediacy is a
 property of a forest's carriers and not of every node in it
-(s-git/maitred#280). The sweep has no gated row for an
+(maitred#280). The sweep has no gated row for an
 issue it holds off before reaching one (a kind-conflicting issue is
 held off as a conflict); on the event path such an issue does still
 reach its root row, and there the row consults no gate and dispatches on
@@ -1589,7 +1588,7 @@ and like any missing digest it decides nothing. A gated row arriving at a
 gate the engine armed and then declined to read holds off naming the
 exclusion instead, the root's repository among it: a standing exclusion
 promises the next sweep nothing
-(§forgejo/webhook/repository-roles, s-git/maitred#261). A failed digest
+(§forgejo/webhook/repository-roles, maitred#261). A failed digest
 read is a re-fetch failure: a hold-off the
 next sweep backstops, never a decision from a partial digest.
 
@@ -1641,13 +1640,13 @@ kind/landing labels are what make it actionable.
 
 The two **verdict labels** a forest reviewer writes on a tracker —
 `approved-forest` and `unapproved-forest` (§forgejo/decisions/transition-table,
-s-git/maitred#301) — are excluded the same way and read differently.
+maitred#301) — are excluded the same way and read differently.
 Neither label's **movement** folds, in either direction, and neither
 stands in the declaration's component set: both roles move those two
 labels, the reviewer attaching them and the curation run stripping them
 with every update, so folding either — attachments only, detachments
 only, or both — would wake one role out of the forest it had just
-answered (s-git/maitred#302). What the fold reports instead is a
+answered (maitred#302). What the fold reports instead is a
 **presence**: it states, beside the digest and never among the folded
 facts, whether an open tracker of the forest carries `unapproved-forest`
 and no tracker carries `approved-forest`, each matched
@@ -1657,7 +1656,7 @@ a verdict holds a closed tracker off and a rejection worn by a closed
 forest would re-fire with no row left that could end it; and the
 approval outranks a rejection standing beside it, the stable state being
 the one where neither row asks, and a tracker carrying both a forest the
-reviewer read while the rejection still stood (s-git/maitred#302).
+reviewer read while the rejection still stood (maitred#302).
 Eligibility is therefore a standing and not a label movement, and what
 wakes the decomposer is this, event by event:
 
@@ -1682,7 +1681,7 @@ wakes the decomposer is this, event by event:
   once its curation row is quiet, or the relabel itself — which is how a
   forest the reviewer declined is read again after the run that answered
   the rejection, with no person in between
-  (§forgejo/decisions/transition-table, s-git/maitred#309).
+  (§forgejo/decisions/transition-table, maitred#309).
 
 The fold also reports, beside the digest and the verdict presence, the
 forest's **member set** as this read saw it, because one question the
@@ -1700,7 +1699,7 @@ already in flight. The `implement` row consults that record — never a
 clock — when it asks whether a member's implementation work may start,
 and the `forest-review` row's one exception beside the stable verdict is
 a member this record does not carry (§forgejo/decisions/transition-table,
-s-git/maitred#332).
+maitred#332).
 
 The verdict leg is asked wherever the digest comparison is, on the
 gate's rows only, and **after** the comparison: an unchanged digest whose
@@ -1715,7 +1714,7 @@ re-fire asks of — a revision the row cannot move, so the row stays
 state-governed and the re-fire bound spaces it: one curation run per
 forest per interval until the verdict changes
 (§forgejo/reconciliation/rows-that-re-fire-at-a-digest-they-cannot-move,
-s-git/maitred#302).
+maitred#302).
 
 The two identities do not fail the same way, so they are not taken the
 same way. The engine's own account is **required**: an unset one would

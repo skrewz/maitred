@@ -38,7 +38,7 @@ const (
 	// attribution is the point: another author redrawing the block still
 	// writes the plain `Last revisited:` line, so from the stamp alone — no
 	// logs, no diff — a reader can say the engine drew the picture
-	// (s-git/maitred#251). The outcomes payload spells its chart_revisited
+	// (maitred#251). The outcomes payload spells its chart_revisited
 	// field with the same layout, so the two sinks of one drawing state the
 	// same moment (§forgejo/observability/the-outcomes-view).
 	stampLabel = "Last revisited by maître d' engine:"
@@ -118,10 +118,10 @@ func trackerRef(forest Forest) string {
 // tracker's current-state block and the outcomes view's pair — as part of
 // handling the event, so a forest's chart states the graph as it stands rather
 // than as it stood at the last tick (§forgejo/webhook/the-pipeline,
-// §forgejo/reconciliation/the-tracker-block, s-git/maitred#274), and it records
+// §forgejo/reconciliation/the-tracker-block, maitred#274), and it records
 // the walked waits of every current forest it draws onto the forest snapshot,
 // so the held-back view says the same as its own next tick would
-// (§forgejo/observability/the-held-back-view, s-git/maitred#293). The forests
+// (§forgejo/observability/the-held-back-view, maitred#293). The forests
 // it reaches are the event object's own membership and the forests the unblock
 // cascade's `wrap-up` emissions named — the graph a closing row moved from
 // outside a forest is moved no less — and each forest is drawn once however
@@ -174,7 +174,7 @@ func (e *Engine) redrawForestsOnEvent(ev Event, st State, emissions []CascadeDis
 // close just moved — including forests the event's object belongs to by no
 // membership edge, which no other step of this event draws
 // (§forgejo/decisions/unblock-cascade, §forgejo/webhook/the-pipeline,
-// s-git/maitred#232). Roots the event's own membership already named are not
+// maitred#232). Roots the event's own membership already named are not
 // repeated: one forest is drawn once per event, by the road that found it
 // first.
 //
@@ -298,7 +298,7 @@ func rootsOf(rows []Issue, home string) []Issue {
 // (recordForestPicture). The waits travel with the picture: for the current
 // forests this step draws it also re-pays the warning walk and records the
 // result onto the forest's snapshot row, whatever the drawing goes on to do
-// (§forgejo/webhook/the-pipeline, s-git/maitred#293).
+// (§forgejo/webhook/the-pipeline, maitred#293).
 //
 // Which repository holds a forest's root is forge data a blocking edge named, so
 // the root's repository pays the admission test every other cross-repository hop
@@ -351,7 +351,7 @@ func (e *Engine) redrawForest(root *Issue, foundIn string, at time.Time, budget 
 		Root:       forestIssue(*root, root.Repository),
 		Tracker:    tracker,
 	}
-	// The waits travel with the drawing (s-git/maitred#293): this step
+	// The waits travel with the drawing (maitred#293): this step
 	// re-pays the forest's warning walk and records it onto the
 	// snapshot beside the picture. §forgejo/webhook/the-pipeline holds
 	// the discipline for a walk that cannot be established.

@@ -29,7 +29,7 @@ func testRepo(fullName string) Repository {
 // reads no comments on its way there, which is the claim the call count
 // below is for: no row on that path derives reassess's digest, so no
 // read of that declared input would answer any question there
-// (§forgejo/decisions/transition-table, s-git/maitred#262).
+// (§forgejo/decisions/transition-table, maitred#262).
 func TestReconcile_CatchesMissedIssueOpened(t *testing.T) {
 	eng, api, q, store := newTestEngine(t)
 	api.repos = []Repository{testRepo("o/r")}
@@ -121,7 +121,7 @@ func TestReconcile_FreshWatermarkImplementRefiresOnce(t *testing.T) {
 	// was denied under the revision-keyed guard.
 	// The stamp the bound reads is keyed on the digest the dispatch
 	// recorded, which is what "the same unchanged state" means here
-	// (§forgejo/state/watermark, s-git/maitred#259).
+	// (§forgejo/state/watermark, maitred#259).
 	eng.stampReFireAt(key, ActionImplement, "", digestFor(ActionImplement, Event{}, State{Issue: issue}), time.Now().Add(-eng.cfg.ReconcileInterval-time.Minute))
 	eng.Reconcile()
 	if tasks := q.all(); len(tasks) != 2 {
@@ -137,7 +137,7 @@ func TestReconcile_FreshWatermarkImplementRefiresOnce(t *testing.T) {
 // and dropping the skip costs no dispatch: an issue the engine
 // already watermarked while a blocker stood open dispatches the sweep
 // after that edge is removed, at a timestamp nothing moved
-// (§forgejo/reconciliation/the-state-is-the-watermark, s-git/maitred#259).
+// (§forgejo/reconciliation/the-state-is-the-watermark, maitred#259).
 func TestReconcile_EdgeMoveWithoutDeliveryDispatches(t *testing.T) {
 	eng, api, q, store := newTestEngine(t)
 	api.repos = []Repository{testRepo("o/r")}
@@ -177,7 +177,7 @@ func TestReconcile_EdgeMoveWithoutDeliveryDispatches(t *testing.T) {
 // and an event ask one question of one state and get one answer, and
 // what paces a state that will not move is the re-fire bound — not the
 // path that happened to arrive (§forgejo/reconciliation/the-state-is-the-watermark,
-// §forgejo/decisions/loop-prevention, s-git/maitred#259).
+// §forgejo/decisions/loop-prevention, maitred#259).
 func TestReconcile_UnchangedDigestRefiresAtTheBoundOnEveryPath(t *testing.T) {
 	issue := &Issue{Number: 7, State: "open", UpdatedAt: testUpdatedAt, Repository: "o/r"}
 	for _, name := range []string{"the sweep", "an event"} {
@@ -267,7 +267,7 @@ func TestReconcile_RebaseRefiresAtUnmovedHeadBounded(t *testing.T) {
 // inside one interval of a landed dispatch adds no task and one after
 // the interval is spent adds the next
 // (§forgejo/decisions/loop-prevention,
-// §forgejo/reconciliation/the-state-is-the-watermark, s-git/maitred#260).
+// §forgejo/reconciliation/the-state-is-the-watermark, maitred#260).
 func TestReconcile_EventPathRowConsultsTheStamp(t *testing.T) {
 	eng, api, q, _ := newTestEngine(t)
 	api.repos = []Repository{testRepo("o/r")}
@@ -372,7 +372,7 @@ func TestReconcile_PRStandingAtReview(t *testing.T) {
 		review Review
 		// optIn stands the PR delivered by an issue carrying the
 		// agentic-auto-merge label — the merge opt-in's only seat
-		// (§forgejo/decisions/merge-gate, s-git/maitred#228).
+		// (§forgejo/decisions/merge-gate, maitred#228).
 		optIn     bool
 		watermark *Watermark
 		want      string // empty: no dispatch
@@ -407,7 +407,7 @@ func TestReconcile_PRStandingAtReview(t *testing.T) {
 			// The merge-or-wait row is state-governed on every path once
 			// the PR is opted in: the approved labelled PR at a frozen head
 			// is the state that is its own watermark, sweep included
-			// (s-git/maitred#197).
+			// (maitred#197).
 			name:      "merge-or-wait already dispatched at the revision re-fires while the opted-in PR stands approved at head",
 			review:    Review{Event: ReviewApproved, Author: "bob", CommitID: "sha-1", SubmittedAt: testUpdatedAt},
 			optIn:     true,
@@ -418,7 +418,7 @@ func TestReconcile_PRStandingAtReview(t *testing.T) {
 			// The merge opt-in is a precondition of the dispatch on
 			// every path: an approved PR with no agentic-auto-merge
 			// label waits on a human whatever the watermark records
-			// (§forgejo/decisions/merge-gate, s-git/maitred#179).
+			// (§forgejo/decisions/merge-gate, maitred#179).
 			name:      "approved at the head without the opt-in waits on a human",
 			review:    Review{Event: ReviewApproved, Author: "bob", CommitID: "sha-1", SubmittedAt: testUpdatedAt},
 			watermark: &Watermark{Action: string(ActionMergeOrWait), Revision: "sha-1"},
@@ -439,7 +439,7 @@ func TestReconcile_PRStandingAtReview(t *testing.T) {
 			if tc.optIn {
 				// The delivery the PR's own body names, opted into
 				// merging — the seat the merge rows read
-				// (§forgejo/decisions/merge-gate, s-git/maitred#228).
+				// (§forgejo/decisions/merge-gate, maitred#228).
 				pr.Body = "Delivers issue 7.\n\nFixes o/r#7"
 				api.issues[7] = testIssue(7, "open")
 			}
@@ -824,7 +824,7 @@ func TestReconcile_VisitsBothRoleSets(t *testing.T) {
 // cascade's backstop — an open, unblocked member the decomposer
 // authored, carrying no forest-seeding label, is dispatched by the
 // sweep like any other work item: authorship is not a gate, the
-// seeding label is (s-git/maitred#135,
+// seeding label is (maitred#135,
 // §forgejo/decisions/transition-table, §forgejo/reconciliation/the-sweep).
 func TestReconcile_DecomposerAuthoredIssueDispatches(t *testing.T) {
 	eng, api, q, store := newTestEngine(t)
@@ -854,7 +854,7 @@ func TestReconcile_DecomposerAuthoredIssueDispatches(t *testing.T) {
 // TestReconcile_ForestSeedingMemberHoldsOff: the companion of the
 // sweep's backstop — while the seeding label stands the member holds
 // off from the sweep too: the label, not the author, is the gate
-// (§forgejo/decisions/transition-table, s-git/maitred#125).
+// (§forgejo/decisions/transition-table, maitred#125).
 func TestReconcile_ForestSeedingMemberHoldsOff(t *testing.T) {
 	eng, api, q, store := newTestEngine(t)
 	api.repos = []Repository{testRepo("o/r")}
@@ -958,12 +958,12 @@ func TestReconcile_ReviewRowsRefireAtUnchangedRevision(t *testing.T) {
 // next sweep instead of sitting forever at "already dispatched at
 // revision". The opt-in is read from the issue the PR's body names as
 // the one it delivers — the pull request's own label is no seat
-// (s-git/maitred#228); without that opt-in the merge gate is
+// (maitred#228); without that opt-in the merge gate is
 // the precondition that
 // answers first: an approved PR with no opted-in delivery waits on a
 // human whatever the watermark records, so the
 // revision-keyed guard never decides it (§forgejo/decisions/merge-gate,
-// s-git/maitred#179; §forgejo/reconciliation/the-state-is-the-watermark).
+// maitred#179; §forgejo/reconciliation/the-state-is-the-watermark).
 func TestReconcile_ApprovedAutoMergePRRefires(t *testing.T) {
 	cases := []struct {
 		name           string
@@ -977,7 +977,7 @@ func TestReconcile_ApprovedAutoMergePRRefires(t *testing.T) {
 			// opted-in issue behind it the row does not fire,
 			// and the PR waits on a human whatever the watermark
 			// records (§forgejo/decisions/merge-gate,
-			// s-git/maitred#228).
+			// maitred#228).
 			name:   "a PR self-labelled agentic-auto-merge with no opted-in issue waits on a human",
 			labels: []string{LabelAgenticAutoMerge},
 		},
@@ -1032,7 +1032,7 @@ func TestReconcile_ApprovedAutoMergePRRefires(t *testing.T) {
 }
 
 // The digest gate's sweep fixtures (§forgejo/decisions/actionable-state-digest,
-// s-git/maitred#209): a quiet forest — an open ideation root #1, its
+// maitred#209): a quiet forest — an open ideation root #1, its
 // commissioned tracker #2 still blocked by the open root, an open member #4
 // claimed as a human task, and blocker #9 standing open on the member.
 // Nothing in the forest dispatches anything but the root's gated
@@ -1062,7 +1062,7 @@ func quietForest(t *testing.T) (*Engine, *fakeAPI, *fakeQueue, *Store) {
 // dispatch — the first observation commissions the run, the unchanged
 // second buys silence; and the refresh leaves the forest slot holding
 // the digest and its parts (§forgejo/reconciliation/the-state-is-the-watermark,
-// §forgejo/state/forest-digest, s-git/maitred#209).
+// §forgejo/state/forest-digest, maitred#209).
 func TestReconcile_DecomposeDigestGate_QuietForest(t *testing.T) {
 	eng, api, q, store := quietForest(t)
 
@@ -1094,7 +1094,7 @@ func TestReconcile_DecomposeDigestGate_QuietForest(t *testing.T) {
 	// the forest's gate whatever its root's standing, and the gate is what
 	// keeps that row quiet, so one forest still lands one dispatch
 	// (§forgejo/observability/the-outcomes-view,
-	// §forgejo/reconciliation/the-tracker-block, s-git/maitred#319).
+	// §forgejo/reconciliation/the-tracker-block, maitred#319).
 	if got := api.callCount("IssueBlocks:r/1"); got != readsAfterOne+4 {
 		t.Errorf("second sweep cost %d forest reads, want one digest computation per carrier row, one outcomes walk and one chart graph (%d total)", got-readsAfterOne, readsAfterOne+4)
 	}
@@ -1108,7 +1108,7 @@ func TestReconcile_DecomposeDigestGate_QuietForest(t *testing.T) {
 // keyed by the closed root the tracker's row fetched, not by the
 // tracker whose row armed the gate
 // (§forgejo/reconciliation/the-state-is-the-watermark,
-// §forgejo/state/forest-digest, s-git/maitred#209).
+// §forgejo/state/forest-digest, maitred#209).
 func TestReconcile_DecomposeDigestGate_CommissionedForest(t *testing.T) {
 	eng, api, q, store := quietForest(t)
 	// The forest is commissioned: closing the root removes the root's
@@ -1170,7 +1170,7 @@ func TestReconcile_DecomposeDigestGate_CommissionedForest(t *testing.T) {
 // TestReconcile_DecomposeDigestGate_MovedDigest: an actionable change
 // between sweeps dispatches the decompose again — a blocker of a member
 // closing is exactly the move the gate exists to catch
-// (§forgejo/decisions/actionable-state-digest, s-git/maitred#209).
+// (§forgejo/decisions/actionable-state-digest, maitred#209).
 func TestReconcile_DecomposeDigestGate_MovedDigest(t *testing.T) {
 	eng, api, q, store := quietForest(t)
 	eng.Reconcile()
@@ -1203,7 +1203,7 @@ func TestReconcile_DecomposeDigestGate_MovedDigest(t *testing.T) {
 // the same — a forest is under curation while its tracker is open, and
 // the count of open blockers is not an input to that question
 // (§forgejo/reconciliation/rows-that-re-fire-at-a-digest-they-cannot-move,
-// s-git/maitred#279). A digest that moved dispatches decompose ahead of
+// maitred#279). A digest that moved dispatches decompose ahead of
 // the close; the dispatch refreshes the slot, so the following sweep
 // finds nothing moved and wrap-up lands the close: one sweep of
 // deferral, never more.
@@ -1260,7 +1260,7 @@ func TestReconcile_DecomposeDigestGate_LandedForest(t *testing.T) {
 // retries the run the queue never got — the forest must not go quiet
 // on a run that never reached the queue
 // (§forgejo/state/forest-digest, §forgejo/webhook/the-pipeline,
-// s-git/maitred#209).
+// maitred#209).
 func TestReconcile_DecomposeDigestGate_FailedDispatchKeepsTheSlot(t *testing.T) {
 	eng, api, q, store := quietForest(t)
 	eng.Reconcile()
@@ -1316,7 +1316,7 @@ func TestReconcile_DecomposeDigestGate_FailedDispatchKeepsTheSlot(t *testing.T) 
 // TestReconcile_DecomposeDigestGate_FailedReadIsAHoldOff: a failed
 // digest read fails the re-fetch — a loud hold-off the next sweep
 // backstops, never a dispatch from a partial digest
-// (§forgejo/decisions/actionable-state-digest, s-git/maitred#209).
+// (§forgejo/decisions/actionable-state-digest, maitred#209).
 func TestReconcile_DecomposeDigestGate_FailedReadIsAHoldOff(t *testing.T) {
 	eng, api, q, _ := quietForest(t)
 	api.issueBlocksErr = errors.New("blocks listing down")

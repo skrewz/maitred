@@ -32,7 +32,7 @@ import (
 // the revision the watermark records under the action's name
 // (§forgejo/state/watermark), and every declaration's is derived from
 // the input set it names — the issue-path actions took that first
-// (s-git/maitred#259), the pull-request actions at s-git/maitred#260 —
+// (maitred#259), the pull-request actions at maitred#260 —
 // so re-keying an action edits this table and nothing beside it. The
 // digest is also what the re-fire bound is a rate on and what the task's
 // dedup key carries, so the guard, the pacing and the queue answer on one value
@@ -54,7 +54,7 @@ import (
 // input could not be proven, and says that the engine could not tell
 // rather than that the state said no — the distinction a guard's
 // absence must never be allowed to fake (§forgejo/decisions/loop-prevention,
-// s-git/maitred#261).
+// maitred#261).
 type readyAnswer int
 
 const (
@@ -69,7 +69,7 @@ const (
 // and the fact the state shows. It is the one seat that wording is
 // written, so no row carries a hold-off string of its own and no row can
 // hold off without naming what its declaration was asked
-// (§forgejo/observability/the-decision-log, s-git/maitred#261).
+// (§forgejo/observability/the-decision-log, maitred#261).
 func holdOffUnsatisfied(a Action, detail string, inputs ...string) Decision {
 	return holdOff(fmt.Sprintf("%s holds off: %s", a, holdOffUnsatisfiedInput(detail, inputs...).Reason))
 }
@@ -77,7 +77,7 @@ func holdOffUnsatisfied(a Action, detail string, inputs ...string) Decision {
 // holdOffUnsatisfiedInput is the same sentence for the seat that has
 // named no action yet — a row that decides which row applies, or walks
 // the blocker graph — so the vocabulary stays one whatever asked
-// (§forgejo/observability/the-decision-log, s-git/maitred#261).
+// (§forgejo/observability/the-decision-log, maitred#261).
 func holdOffUnsatisfiedInput(detail string, inputs ...string) Decision {
 	return holdOff(fmt.Sprintf("%s — %s", strings.Join(inputs, ", "), detail))
 }
@@ -89,7 +89,7 @@ func holdOffUnsatisfiedInput(detail string, inputs ...string) Decision {
 // that decides which row applies, before any action is named — it passes
 // the zero Action and the input stands alone
 // (§forgejo/decisions/inputs, §forgejo/webhook/the-pipeline,
-// s-git/maitred#261).
+// maitred#261).
 func holdOffUnproven(a Action, input, detail string) Decision {
 	subject := input
 	if a != "" {
@@ -102,7 +102,7 @@ func holdOffUnproven(a Action, input, detail string) Decision {
 // sentence an issue or pull request the engine never re-fetched reaches
 // the log in, so no row writes the unproven wording of its own
 // (§forgejo/webhook/re-fetch, §forgejo/decisions/inputs,
-// s-git/maitred#261).
+// maitred#261).
 func holdOffUnreadIssueState(a Action) Decision {
 	return holdOffUnproven(a, "issue.state", "no issue state was re-fetched")
 }
@@ -165,10 +165,10 @@ func init() {
 		// by neither the account engine_account names nor the configured
 		// decomposer identity, the test commentCountsAsInput applies
 		// (§forgejo/config/engine-account, §forgejo/config/decomposer-identity,
-		// §forgejo/decisions/inputs, s-git/maitred#262). The digest of
+		// §forgejo/decisions/inputs, maitred#262). The digest of
 		// these facts is what fires the row, the description among them so
 		// an edit that rewords what the engine is asked to do moves it
-		// (s-git/maitred#262). The two identities the count answers to are
+		// (maitred#262). The two identities the count answers to are
 		// declared like any other input and fold nowhere, as an event fact
 		// does: a fold that stated the operator's file would move every
 		// row the day it was edited (§forgejo/decisions/inputs).
@@ -251,8 +251,8 @@ func init() {
 		// The read is owed of a forest, so the gate is read in the
 		// predicate rather than beside the asking rows, and a path
 		// asking the declaration alone owes no read of no forest
-		// (§forgejo/decisions/transition-table, s-git/maitred#279,
-		// s-git/maitred#301).
+		// (§forgejo/decisions/transition-table, maitred#279,
+		// maitred#301).
 		ActionForestReview: {
 			inputs: []string{
 				"issue.state", "issue.labels",
@@ -279,7 +279,7 @@ func init() {
 // the fold groups by it for free — and the phrase the dispatch reason
 // uses to name it, so a run firing at an unexpected time can be
 // diagnosed (§forgejo/decisions/actionable-state-digest,
-// s-git/maitred#209). The component set is declared with the
+// maitred#209). The component set is declared with the
 // `decompose` action below, in reporting order; key and phrase travel
 // together so no component can gain a key without a name.
 type digestComponent struct {
@@ -290,12 +290,12 @@ type digestComponent struct {
 // digestComponentSet is the `decompose` fold's component set: the
 // components of a forest's actionable state, in reporting order; key
 // and phrase travel together so no component can gain a key without a
-// name (§forgejo/decisions/actionable-state-digest, s-git/maitred#209).
+// name (§forgejo/decisions/actionable-state-digest, maitred#209).
 // The two verdict labels a forest reviewer writes — `approved-forest`
 // and `unapproved-forest` — stand in no component: no movement of either
 // folds, and the negative verdict's presence is reported beside the
 // digest instead (§forgejo/decisions/actionable-state-digest,
-// s-git/maitred#302).
+// maitred#302).
 var digestComponentSet = []digestComponent{
 	{"root", "the root's state, labels or body"},
 	{"member", "a member's state or kind/landing labels"},
@@ -375,8 +375,8 @@ func foldComponents() []digestComponent {
 // The digest derivations the declarations bind to: declaredDigestFor
 // is the digest of an action's declared input set, which every
 // declaration binds to — the issue-path actions took it first
-// (s-git/maitred#259), the pull-request actions here
-// (s-git/maitred#260). The sync leg of the unblock cascade reads the
+// (maitred#259), the pull-request actions here
+// (maitred#260). The sync leg of the unblock cascade reads the
 // set before it dispatches (dispatchSyncSet), so no declared digest is
 // ever derived over a state whose members are absent.
 
@@ -386,7 +386,7 @@ func foldComponents() []digestComponent {
 // a byte-identical digest whatever order the listings arrive in and a
 // change to any fact the predicate reads moves it
 // (§forgejo/state/watermark, §forgejo/decisions/inputs,
-// s-git/maitred#259).
+// maitred#259).
 //
 // No event fact stands in it, and no object timestamp stands in it
 // whole. The event names which row fired, and the sweep and the event
@@ -497,7 +497,7 @@ const commentFactPrefix = "comment "
 // taxonomy the forge enforces, a description folds to one hex — so a
 // quote carries the newest counted comment, the one the delivery was
 // about, and lets the count the fold states say how many there were
-// (§forgejo/observability/the-decision-log, s-git/maitred#262). The
+// (§forgejo/observability/the-decision-log, maitred#262). The
 // newest is the last fact the fold produced, the listing being in the
 // order the forge answers with; were that order other, the line would
 // name another comment of the same thread rather than the one asked for,
@@ -602,7 +602,7 @@ var declaredInputFolds = map[string]func(subject string, s State) []string{
 		// One comment, one fact: the login that authored it and the hex
 		// its body digests to, the way an issue's own description is
 		// stated. Whose comments reach the fold is commentCountsAsInput's
-		// to say, and the declaration above it (s-git/maitred#262).
+		// to say, and the declaration above it (maitred#262).
 		//
 		// A thread is append-only, and its information is multiplicity:
 		// every other input is a set of current facts, where stating one
@@ -611,7 +611,7 @@ var declaredInputFolds = map[string]func(subject string, s State) []string{
 		// So the fold states how many it counted beside what it counted,
 		// and the deduplication that keeps two inputs from stating one
 		// fact twice cannot swallow the repeat
-		// (§forgejo/decisions/actions, s-git/maitred#262).
+		// (§forgejo/decisions/actions, maitred#262).
 		var facts []string
 		counted := 0
 		for _, c := range s.Comments {
@@ -679,7 +679,7 @@ var declaredInputFolds = map[string]func(subject string, s State) []string{
 		// derived through the one seat that words the hold-offs, so the
 		// fold and the predicate cannot disagree on where the rule
 		// decides (§forgejo/decisions/inputs, §forgejo/state/forest-digest,
-		// s-git/maitred#332).
+		// maitred#332).
 		g := s.ForestApproval
 		if g == nil || s.Issue == nil {
 			return nil
@@ -691,7 +691,7 @@ var declaredInputFolds = map[string]func(subject string, s State) []string{
 	},
 	// The pull-request folds: the facts the pull-request rows read, each
 	// stated as the row reads it, the head sha among them as the
-	// declaration names it (s-git/maitred#260).
+	// declaration names it (maitred#260).
 	"PR.state": func(_ string, s State) []string {
 		if s.PR == nil {
 			return nil
@@ -750,7 +750,7 @@ var declaredInputFolds = map[string]func(subject string, s State) []string{
 		// The merge gate reads two labels of a connected work item
 		// beside its identity and state: the merging opt-in on the
 		// issue its body closes (§forgejo/decisions/merge-gate,
-		// s-git/maitred#228) and the membership opt-in whose set holds
+		// maitred#228) and the membership opt-in whose set holds
 		// an approved PR off the merge
 		// (§forgejo/decisions/sync-set). Folding the whole label set
 		// would let a toggle of a label no predicate reads alternate
@@ -795,7 +795,7 @@ var declaredInputFolds = map[string]func(subject string, s State) []string{
 		// (§forgejo/decisions/sync-set). Folding the member's whole
 		// label set would let a toggle that moves no readiness re-run
 		// the landing prompt: the same noise §forgejo/decisions/sync-set
-		// argued updated_at out of the fold for (s-git/maitred#260).
+		// argued updated_at out of the fold for (maitred#260).
 		var facts []string
 		for i := range s.SyncMembers {
 			m := &s.SyncMembers[i]
@@ -887,7 +887,7 @@ func hashInputFacts(facts []string) string {
 // Written out twice, a leg added to the row and not to the gate would
 // switch the gate off for exactly the work items it exists to hold off,
 // with nothing failing to say so (§forgejo/decisions/actions,
-// §forgejo/webhook/re-fetch, s-git/maitred#332).
+// §forgejo/webhook/re-fetch, maitred#332).
 func workItemHoldOff(issue *Issue) (Decision, bool) {
 	switch {
 	case issue.State != "open":
@@ -906,11 +906,11 @@ func workItemHoldOff(issue *Issue) (Decision, bool) {
 // item — no reserved or transient label, no teardown order standing
 // over a root row — with no open blocker and no delivery already in
 // flight (§forgejo/decisions/actions, §forgejo/decisions/transition-table,
-// s-git/maitred#211). Where a forest claims the work item, the last leg
+// maitred#211). Where a forest claims the work item, the last leg
 // is the forest's standing approval: a member a commissioned forest
 // gained after its tracker last stood approved waits for the read that
 // covers it, and every member waits while the reviewer's rejection
-// stands (§forgejo/state/forest-digest, s-git/maitred#332).
+// stands (§forgejo/state/forest-digest, maitred#332).
 func implementReady(_ Event, s State) (Decision, readyAnswer) {
 	issue := s.Issue
 	if issue == nil {
@@ -928,7 +928,7 @@ func implementReady(_ Event, s State) (Decision, readyAnswer) {
 	// The approval gate is asked last: every hold-off above it already
 	// names a state the row has nothing to do with, and this one holds
 	// off only work that would otherwise start here
-	// (§forgejo/state/forest-digest, s-git/maitred#332).
+	// (§forgejo/state/forest-digest, maitred#332).
 	if g := s.ForestApproval; g != nil {
 		if d, ok := forestApprovalHoldOff(ActionImplement, s.Issue.Number, g, s.ForestReviewerIdentity); ok {
 			return d, readyNo
@@ -940,7 +940,7 @@ func implementReady(_ Event, s State) (Decision, readyAnswer) {
 // forestApprovalHoldOff is the one seat that words the `implement`
 // hold-offs the forest approval gate answers with, so no path carries a
 // hold-off string of its own and the decision log states the tracker
-// and the standing every time the gate holds (s-git/maitred#332).
+// and the standing every time the gate holds (maitred#332).
 // The rule is a fact about the graph and never about clocks: the
 // rejection holds the whole forest, the approval releases exactly the
 // members its read covered, and under no verdict the record says who
@@ -978,7 +978,7 @@ func forestApprovalHoldOff(a Action, number int, g *ForestApprovalGate, reviewer
 // `implement` under the same conditions as the opened row — so one
 // delivery cannot be described two ways
 // (§forgejo/decisions/actions, §forgejo/decisions/unblock-cascade,
-// §forgejo/observability/the-decision-log, s-git/maitred#211).
+// §forgejo/observability/the-decision-log, maitred#211).
 func deliveryHoldOff(s State) Decision {
 	repo, number := "", 0
 	if s.Issue != nil {
@@ -999,7 +999,7 @@ func deliveryHoldOff(s State) Decision {
 // row: the engine's own report, or the decomposer's own question, on an
 // ordinary work item holds off naming the authorship it read rather than
 // re-firing at the re-fire bound's pace for as long as the issue stands
-// (§forgejo/decisions/loop-prevention, s-git/maitred#262).
+// (§forgejo/decisions/loop-prevention, maitred#262).
 func reassessReady(e Event, s State) (Decision, readyAnswer) {
 	issue := s.Issue
 	if issue == nil {
@@ -1085,7 +1085,7 @@ func rebaseReady(e Event, s State) (Decision, readyAnswer) {
 // author is the configured implementer identity, the ownership gate
 // being this row's whole loop prevention
 // (§forgejo/decisions/review-lenses, §forgejo/config/implementer-identity,
-// s-git/maitred#143).
+// maitred#143).
 func fixFeedbackReady(e Event, s State) (Decision, readyAnswer) {
 	pr := s.PR
 	if pr == nil {
@@ -1109,7 +1109,7 @@ func fixFeedbackReady(e Event, s State) (Decision, readyAnswer) {
 // gate; and the issue its body closes carries the merge opt-in, the
 // precondition every path asks before dispatching
 // (§forgejo/decisions/review-lenses, §forgejo/decisions/sync-set,
-// §forgejo/decisions/merge-gate, s-git/maitred#179, s-git/maitred#228).
+// §forgejo/decisions/merge-gate, maitred#179, maitred#228).
 // The landing-set hold-off carries the cascade's sync-set emissions,
 // which is why the predicate answers with a full Decision.
 func mergeOrWaitReady(e Event, s State) (Decision, readyAnswer) {
@@ -1141,7 +1141,7 @@ func mergeOrWaitReady(e Event, s State) (Decision, readyAnswer) {
 // only case the sweep never reaches, keeps its revision-keyed pacing
 // in the row rather than in the predicate
 // (§forgejo/decisions/actionable-state-digest,
-// §forgejo/reconciliation/the-state-is-the-watermark, s-git/maitred#209).
+// §forgejo/reconciliation/the-state-is-the-watermark, maitred#209).
 // A teardown order stands above the root's row, so a root carrying
 // the order answers "not ready" — the teardown declaration's row
 // decides that forest (§forgejo/decisions/forest-teardown). The order
@@ -1149,7 +1149,7 @@ func mergeOrWaitReady(e Event, s State) (Decision, readyAnswer) {
 // itself, the tracker's row asks only standsUnderTeardownOrder of the
 // root that gates it. That row is the forest's own row under either
 // standing of that root: a carrier is a carrier, and only an order on
-// the root moves the question the row asks (s-git/maitred#319).
+// the root moves the question the row asks (maitred#319).
 func decomposeReady(e Event, s State) (Decision, readyAnswer) {
 	issue := s.Issue
 	if issue == nil {
@@ -1173,7 +1173,7 @@ func decomposeReady(e Event, s State) (Decision, readyAnswer) {
 			// decision log as a stream of decompose dispatches
 			// authored by that account
 			// (§forgejo/config/decomposer-identity,
-			// §forgejo/decisions/loop-prevention, s-git/maitred#147).
+			// §forgejo/decisions/loop-prevention, maitred#147).
 			subject = fmt.Sprintf("issue %d is an open %s root: a comment by %s", issue.Number, LabelIdeation, e.Sender)
 		}
 		// Unarmed, the root's standing is the answer and the re-fire
@@ -1190,7 +1190,7 @@ func decomposeReady(e Event, s State) (Decision, readyAnswer) {
 			// being retired and no carrier's row is curating it — the
 			// reading standsUnderTeardownOrder names, asked from the carrier
 			// the run reports on (§forgejo/decisions/forest-teardown,
-			// s-git/maitred#319).
+			// maitred#319).
 			return holdOffUnsatisfied(ActionDecompose, fmt.Sprintf("issue %d is an open %s tracker whose %s root %d carries %s: that root's row is the teardown order's, and the forest is being retired rather than re-curated", issue.Number, LabelOutcome, LabelIdeation, gate.Number, LabelTeardownForest), "blockers.states"), readyNo
 		}
 		// A tracker carries its forest's curation under the same gate as
@@ -1198,8 +1198,8 @@ func decomposeReady(e Event, s State) (Decision, readyAnswer) {
 		// forest, one answer, whichever row asks. Neither the root's
 		// standing nor how many of the forest's members still stand is an
 		// input here — the tracker's own open state is what keeps the
-		// forest under curation (§forgejo/decisions/actions, s-git/maitred#279,
-		// s-git/maitred#319).
+		// forest under curation (§forgejo/decisions/actions, maitred#279,
+		// maitred#319).
 		return digestGateAnswer(s.ForestGate, fmt.Sprintf("issue %d is an open %s tracker gated by %s %d", issue.Number, LabelOutcome, LabelIdeation, gate.Number),
 			holdOffUnproven(ActionDecompose, "forest digest gate", fmt.Sprintf("the re-fetch assembled no observation of issue %d's forest", issue.Number)), readyUnproven)
 	}
@@ -1212,15 +1212,15 @@ func decomposeReady(e Event, s State) (Decision, readyAnswer) {
 // that moved, a forest the store has never observed dispatches as a
 // first observation, and an unchanged digest dispatches all the same
 // where the forest stands under the reviewer's rejection
-// (§forgejo/decisions/actionable-state-digest, s-git/maitred#302).
+// (§forgejo/decisions/actionable-state-digest, maitred#302).
 // gateUnarmed and unarmedAnswer are what the asker answers when the
 // gate carries no observation at all: the root's
 // standing on the event path, which is a dispatch, and an unproven
 // hold-off on the rows whose whole decision is the comparison — a gated
 // row arriving with no observation is a read that was never paid for,
 // never a state that said no (§forgejo/decisions/actionable-state-digest,
-// §forgejo/reconciliation/the-state-is-the-watermark, s-git/maitred#209,
-// s-git/maitred#261).
+// §forgejo/reconciliation/the-state-is-the-watermark, maitred#209,
+// maitred#261).
 func digestGateAnswer(g *ForestDigestGate, subject string, gateUnarmed Decision, unarmedAnswer readyAnswer) (Decision, readyAnswer) {
 	if unarmedDigestGate(g) {
 		if g != nil && g.Declined != "" {
@@ -1228,7 +1228,7 @@ func digestGateAnswer(g *ForestDigestGate, subject string, gateUnarmed Decision,
 			// forest: a standing exclusion, not a read that failed, so the
 			// row holds off in the exclusion's own sentence and promises no
 			// retry the next sweep could only refuse the same way
-			// (§forgejo/webhook/repository-roles, s-git/maitred#261).
+			// (§forgejo/webhook/repository-roles, maitred#261).
 			return holdOffDigestGateDeclined(subject, g.Declined), readyNo
 		}
 		return gateUnarmed, unarmedAnswer
@@ -1243,7 +1243,7 @@ func digestGateAnswer(g *ForestDigestGate, subject string, gateUnarmed Decision,
 	// interval until the verdict changes. atTheVerdictReFire names that
 	// leg once, so the row asking it and the bound spacing it cannot
 	// disagree (§forgejo/reconciliation/rows-that-re-fire-at-a-digest-they-cannot-move,
-	// s-git/maitred#302, s-git/maitred#319).
+	// maitred#302, maitred#319).
 	if atTheVerdictReFire(g) {
 		return dispatch(ActionDecompose, fmt.Sprintf("%s: the forest's actionable-state digest is unchanged, but %s stands on its tracker: the reviewer found the forest wanting, a state no curation run can move; the state calls for decompose",
 			subject, LabelUnapprovedForest)), readyYes
@@ -1271,7 +1271,7 @@ func unarmedDigestGate(g *ForestDigestGate) bool {
 // Both the row that asks that leg and the bound that spaces it call
 // this, so the two cannot disagree about which dispatch is the
 // verdict's (§forgejo/decisions/actionable-state-digest,
-// s-git/maitred#302, s-git/maitred#319).
+// maitred#302, maitred#319).
 func atTheVerdictReFire(g *ForestDigestGate) bool {
 	return g.Current == g.Stored && g.Unapproved
 }
@@ -1284,7 +1284,7 @@ func atTheVerdictReFire(g *ForestDigestGate) bool {
 // read the forest's digest — the sweep's fall-through past a declined
 // or unobserved gate — and its reason then names the standing rejection
 // so the decision log records the veto as overridden, not satisfied
-// (§forgejo/decisions/actionable-state-digest, s-git/maitred#309).
+// (§forgejo/decisions/actionable-state-digest, maitred#309).
 func wrapUpReady(_ Event, s State) (Decision, readyAnswer) {
 	issue := s.Issue
 	if issue == nil {
@@ -1311,7 +1311,7 @@ func wrapUpReady(_ Event, s State) (Decision, readyAnswer) {
 // ideation root carrying the order, still blocking at least one issue
 // the order would delete — a spared tracker is not one — because a
 // forest with nothing left to delete dispatches nothing, on either
-// path (§forgejo/decisions/forest-teardown, s-git/maitred#173). The
+// path (§forgejo/decisions/forest-teardown, maitred#173). The
 // order label is the row's entry condition, both rows testing it
 // before asking, so the predicate does not restate it.
 func teardownForestReady(e Event, s State) (Decision, readyAnswer) {
@@ -1346,10 +1346,10 @@ func teardownForestReady(e Event, s State) (Decision, readyAnswer) {
 // rejection was written about — the re-review comes once the curation run
 // that verdict woke has cleared both labels
 // (§forgejo/decisions/transition-table, §forgejo/decisions/actionable-state-digest,
-// s-git/maitred#301, s-git/maitred#309). This docstring is the gate's one
+// maitred#301, maitred#309). This docstring is the gate's one
 // statement: the read is owed of a forest, so a tracker gated by no
 // `ideation` root tracks no forest and owes no read — its rows answer as
-// they did before (s-git/maitred#279, §forgejo/decisions/forest-teardown).
+// they did before (maitred#279, §forgejo/decisions/forest-teardown).
 // The row asks the labels, the gate and the one declaration beside them
 // (§forgejo/reconciliation/rows-that-re-fire-at-a-digest-they-cannot-move).
 // With no forest reviewer identity declared the row is inert, its
@@ -1358,7 +1358,7 @@ func teardownForestReady(e Event, s State) (Decision, readyAnswer) {
 // dispatches until a touch clears the verdict, which is what a curation
 // update does when it strips both labels with its report, and the read
 // the clearing owes is asked from that state on either path
-// (s-git/maitred#301, s-git/maitred#309).
+// (maitred#301, maitred#309).
 func forestReviewReady(_ Event, s State) (Decision, readyAnswer) {
 	issue := s.Issue
 	if issue == nil {
@@ -1382,7 +1382,7 @@ func forestReviewReady(_ Event, s State) (Decision, readyAnswer) {
 		// not with a person hunting for a label. An unarmed gate cannot
 		// name the uncovered member, so it reads as the stable state and
 		// the sweep, where the gate is armed, asks (§forgejo/state/forest-digest,
-		// s-git/maitred#332).
+		// maitred#332).
 		if owed := membersOwedARead(s.ForestGate); len(owed) > 0 && s.ForestReviewerIdentity != "" {
 			return dispatch(ActionForestReview, fmt.Sprintf("issue %d is an open %s tracker standing under %s while its forest holds %s that standing approval does not cover: dispatching the fresh read the forest is owed as %s",
 				issue.Number, LabelOutcome, LabelApprovedForest, strings.Join(owed, ", "), s.ForestReviewerIdentity)), readyYes
@@ -1407,7 +1407,7 @@ func forestReviewReady(_ Event, s State) (Decision, readyAnswer) {
 // no observation — unarmed, or declined because no role names the
 // root — has nothing to say, and answers that the forest is owed
 // nothing beyond what the labels already state (§forgejo/state/forest-digest,
-// s-git/maitred#332).
+// maitred#332).
 func membersOwedARead(g *ForestDigestGate) []string {
 	if g == nil || len(g.Members) == 0 {
 		return nil

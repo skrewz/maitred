@@ -108,7 +108,7 @@ func TestForests_PairsRootWithTracker(t *testing.T) {
 // TestForests_RowsCarryLastActivity: each forest row — the root's and the
 // tracker's — carries the issue's own last update time, the fact the
 // outcomes page stamps its liveness badge from
-// (§forgejo/observability/the-outcomes-view, s-git/maitred#312).
+// (§forgejo/observability/the-outcomes-view, maitred#312).
 func TestForests_RowsCarryLastActivity(t *testing.T) {
 	eng, api, _, _ := newTestEngine(t)
 	api.repos = []Repository{outcomesRepo("o/out")}
@@ -276,7 +276,7 @@ func TestForests_ReadFailureIsError(t *testing.T) {
 // what a row the token cannot see answers
 // (§forgejo/observability/the-outcomes-view, §forgejo/webhook/re-fetch).
 // The view survives the loss of one root rather than the whole outcomes
-// view going dark on every poll (s-git/maitred#268).
+// view going dark on every poll (maitred#268).
 func TestForests_DeletedRootIsSkipped(t *testing.T) {
 	var log bytes.Buffer
 	eng, api, _, _ := newEngineWithLogger(t, slog.New(slog.NewJSONHandler(&log, nil)))
@@ -321,7 +321,7 @@ func TestForests_DeletedRootIsSkipped(t *testing.T) {
 // (§forgejo/decisions/forest-teardown), so what it is reporting is a read
 // that stopped answering, and the enumeration fails rather than recording
 // the empty set the skips would otherwise hand the view
-// (§forgejo/observability/the-outcomes-view, s-git/maitred#268). One 404
+// (§forgejo/observability/the-outcomes-view, maitred#268). One 404
 // is no evidence about a set, though, so the guard speaks only where a
 // second root could have contradicted it: a repository whose only root
 // answers 404 keeps the skip, and the other repositories' forests with
@@ -1533,7 +1533,7 @@ func TestForests_ChartStampIsRenderedInTheConfiguredZone(t *testing.T) {
 	}
 }
 
-// --- current versus past (s-git/maitred#266) ---
+// --- current versus past (maitred#266) ---
 
 // TestForests_ClosedRootOpenTrackerIsCurrent: a forest whose ideation root
 // closed while its tracker stayed open is still a current forest — current

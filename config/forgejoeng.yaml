@@ -1,20 +1,20 @@
 # Sample Forgejo engine config (canned prompts).
 #
 # Used by the UI tests (make test-ui), which point MAITRED_FORGEJOENG_DIR at
-# a copy of this file. In production the config is deployed by s-puppet
-# (§forgejo/config/loading).
+# a copy of this file. In production the deployment repository deploys the
+# config (§forgejo/config/loading).
 org: o
 reconcile_interval: 1h
 # Optional: the identity that composes forests — read as a gate by one
 # row alone: a comment on an open ideation root authored by this login
 # holds off, any other author's re-cures the forest. Matched by exact,
 # case-sensitive comparison against the comment's author
-# (§forgejo/config/decomposer-identity, s-git/maitred#147).
+# (§forgejo/config/decomposer-identity, maitred#147).
 decomposer_identity: decomposer
 # Optional: the identity that implements work and fixes review feedback.
 # When set, fix-feedback dispatches only on PRs authored by this identity;
 # unset, the ownership gate is inert (§forgejo/config/implementer-identity,
-# s-git/maitred#143).
+# maitred#143).
 implementer_identity: implementer
 # Optional: the identity that reviews forests. The forest-review row
 # dispatches under this login and names it; unset, the row is inert
@@ -25,7 +25,7 @@ forest_reviewer_identity: forest-reviewer
 # hold quiet forests quiet; without it the digest would fold the
 # engine's own reports and move every sweep, so the engine refuses to
 # start with the key unset (§forgejo/config/engine-account,
-# s-git/maitred#209). It must also name a login no other identity in this file
+# maitred#209). It must also name a login no other identity in this file
 # declares (§forgejo/config/engine-account).
 engine_account: maitred
 

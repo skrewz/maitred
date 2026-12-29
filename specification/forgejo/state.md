@@ -26,7 +26,7 @@ A watermark records, for one issue or pull request:
   state yields a byte-identical digest whatever order the listings arrive in
   and any fact a predicate reads moves it
   (§forgejo/decisions/actionable-state-digest,
-  §forgejo/reconciliation/the-tracker-block, s-git/maitred#259). No event
+  §forgejo/reconciliation/the-tracker-block, maitred#259). No event
   fact folds into it: which row fired is the event's business, and a digest
   the sweep and an event must answer with one value cannot contain a fact
   only one of them carries. No issue timestamp folds in whole either — the
@@ -36,7 +36,7 @@ A watermark records, for one issue or pull request:
   instead (§forgejo/reconciliation/the-tracker-block,
   §forgejo/decisions/loop-prevention). A pull-request row folds the facts
   its row reads, as §forgejo/decisions/actions lists them, and no row's
-  revision is a forge revision any longer (s-git/maitred#260). No comment
+  revision is a forge revision any longer (maitred#260). No comment
   on a pull request folds into any digest, on either path — it is no
   action's declared input — so no comment there moves the sweep's or an
   event's decision (§forgejo/decisions/loop-prevention).
@@ -51,7 +51,7 @@ it — but a revision the store recorded before a re-key is a digest no
 state of that row folds, so the first sweep after a re-key reads every
 tracked object as a state the engine has never reacted to and re-fires
 each once. That is the cost of the deploy that re-keys the pull-request
-rows and the landing set's (s-git/maitred#260), and it is paid once: the
+rows and the landing set's (maitred#260), and it is paid once: the
 digest a re-fire records is the one the new declaration derives, and the
 rows whose state calls for nothing hold off without dispatching. The
 landing set's row, whose digest suppresses, re-fires only where the set
@@ -80,7 +80,7 @@ boot, a store restored from a host whose clock ran ahead — is an expired
 one: the bound spaces a re-fire and never holds a row quiet, and read the
 other way it would hold every state-governed row on that key off until the
 clock caught up, restarts included, which is an action falling silent at a
-digest it cannot move (s-git/maitred#259).
+digest it cannot move (maitred#259).
 
 The revision records *what the engine last reacted to*, never whether an
 object is actionable: eligibility is a predicate over re-fetched state
@@ -97,8 +97,8 @@ landing set's — holds off (§forgejo/decisions/loop-prevention,
 This is the same on both paths, which is the point of keying on a digest
 rather than a timestamp, or on a pull request's head sha: the sweep and
 the event ask one question of one state and get one answer
-(§forgejo/reconciliation/the-state-is-the-watermark, s-git/maitred#259,
-s-git/maitred#260).
+(§forgejo/reconciliation/the-state-is-the-watermark, maitred#259,
+maitred#260).
 
 Fan-out dispatches — the review lenses (§forgejo/decisions/review-lenses) —
 give the record a **per-subject dimension**: alongside that main
@@ -113,14 +113,14 @@ guard for a fan-out dispatch reads its own subject's slot, so two lenses
 dispatched at the same head do not hold each other off, and a singleton
 dispatch's write keeps the subject slots a previous fan-out left behind
 (§forgejo/state/storage, §forgejo/decisions/review-lenses,
-s-git/maitred#260). The
+maitred#260). The
 fan-out's own write keeps that main slot whole, its fire instant included,
 so the pace a singleton dispatch stamped outlives the fan-out that follows
 it, and each subject slot it writes carries that write's own fire instant
 beside its digest — the instant the re-fire bound reads for the lens when
 memory is gone and only the file remains, so a restart inside one interval
 buys no lens a second dispatch (§forgejo/decisions/loop-prevention,
-s-git/maitred#260).
+maitred#260).
 Storage stays **one file per object**: the slots live in the same
 record, and the per-key lock stays on the object.
 
@@ -151,7 +151,7 @@ last observed actionable-state digest and whose **digest_parts** field
 carries the same fold's sub-digest per component — root, member, tracker,
 blocker and comment — so the gate that finds a moved digest can name
 which component moved (§forgejo/decisions/actionable-state-digest,
-s-git/maitred#209). Beside them the slot carries the **approval coverage
+maitred#209). Beside them the slot carries the **approval coverage
 record** — **approved_members** — the references of the members the last
 read of the tracker's verdict covered: the forest's **open** rows, a
 closed row and a pull request held out as every other reading of its
@@ -161,7 +161,7 @@ lands while the fold observes `approved-forest` standing stamps into the
 slot the members its own fold read, and every other write carries the
 stored record forward untouched, so the coverage survives the digest
 moving under it, a curation run clearing a verdict, and a restart
-(§forgejo/decisions/actionable-state-digest, s-git/maitred#332). The
+(§forgejo/decisions/actionable-state-digest, maitred#332). The
 stamp rides the read's **dispatch** and not its report: the dispatch is
 the one moment the engine both holds the member set the read would see
 and knows the read was owed, and certifying the report instead would
@@ -169,12 +169,12 @@ need a record of reads asked but never answered, which this rule does
 not carry. The cost is stated here for the same reason: a review run
 that dies in the queue leaves the members it never read covered, and the
 next member the forest gains is where the ask comes from again
-(s-git/maitred#332). The record is the durable answer to the question
+(maitred#332). The record is the durable answer to the question
 the digest cannot ask — not whether a
 component moved since the last observation, but which members stood in
 the forest when an approval was read — and the `implement` row consults
 it, never a clock, when it asks whether a member's implementation work
-may start (§forgejo/decisions/actions, s-git/maitred#332). `action` and `revision` are unused
+may start (§forgejo/decisions/actions, maitred#332). `action` and `revision` are unused
 there, and the forest kind keeps the slot's file distinct from the root
 issue's own watermark. Like watermarks, forest slots are written
 **atomically**, serialised through the same **per-key lock**, and
@@ -184,7 +184,7 @@ rows dispatch `decompose`; a newer observation is written to the slot
 once the dispatch it justified has landed, a digest that has not moved
 writes nothing — the stored slot already holds it — and a dispatch that
 failed or was refused leaves the stale slot so the next sweep retries
-(s-git/maitred#209).
+(maitred#209).
 
 The slot is **lossy** like the watermark: a lost slot simply makes the
 next comparison see a digest that moved, and the cost is one redundant
@@ -197,11 +197,11 @@ approval has ever stood over: under no verdict its members are
 dispatched as any work item no verdict speaks of is, and under a
 standing approval they wait for the fresh read the `forest-review` row
 owes, which lands the record again — the loss costs a read, not a person
-hunting for a label (s-git/maitred#332). A slot that will not parse at
+hunting for a label (maitred#332). A slot that will not parse at
 all states no such fact: reading it is a re-fetch failure, held off and
 asked again by the next sweep, never the "never approved" reading that
 would release the member that record holds back
-(§forgejo/webhook/the-pipeline, s-git/maitred#332). The same fault on
+(§forgejo/webhook/the-pipeline, maitred#332). The same fault on
 the refresh's side is met by the refresh's own read under the key's
 lock: a refresh that only carries the record forward leaves an
 unreadable slot alone rather than rewriting it from what a failed read
@@ -212,7 +212,7 @@ at the re-fire bound's pace while its members stay held by the gate's
 own read — the fault's remedy is the slot file, which a person repairs
 or removes
 (§forgejo/webhook/the-pipeline, §forgejo/state/storage,
-s-git/maitred#332).
+maitred#332).
 
 ## Lossiness
 

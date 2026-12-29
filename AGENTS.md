@@ -31,11 +31,49 @@ This repository is mirrored to GitHub, so **everything committed becomes
 public**. Keep internal Forgejo and infrastructure details out of commit
 messages, PR titles/bodies, and — secondarily — code, config and docs:
 
-- **No internal hosts.** Never reference `forgejo.skrewz.net` (or any other
-  internal host) in commit messages, PR titles/bodies, or code/docs. Link
-  issues and PRs by number only (e.g. `Fixes #22`), not by full URL.
-- **No internal identities.** Do not put internal identities (`@skrewz.net`
-  email addresses, personal names) in commit metadata or messages.
+- **No internal hosts.** Never reference an internal host in commit
+  messages, PR titles/bodies, or code/docs: the host this repository is
+  served from is whatever your checkout's remote declares, and is not
+  written here. Link issues and PRs by number only (e.g. `Fixes #22`), not
+  by full URL.
+- **No site-specific forge names.** The forge's organisation name and the
+  name of any repository beside this one are confidential site-specific data:
+  never write either in a commit message, a PR body or a committed file, in
+  prose or in a citation. Cite issues and PRs as `repo#N` (e.g. `maitred#334`),
+  never as `org/repo#N`, never address owners or teams through `@org/...`
+  paths, and call a repository beside this one by its role ("the deployment
+  repository") rather than its name. The one exception is a repository
+  the public forge already publishes under that name: the name is public
+  surface there. The guard in `pkg/hygiene` fails `make test` if the
+  organisation, the forge host or that host's parent domain — all
+  three derived from the checkout's remote, so that this page names none of
+  them — figures in a tracked path or file, weighing what git's index holds
+  because the index is what a commit publishes. `CODEOWNERS` is excepted: that
+  file is ruled to reach the mirror as it stands, because a grant means nothing
+  unless it names a team on the forge that reads it (maitred#334). It fails
+  closed: only a clone of the public mirror — host *and* path there, so a fork
+  of it is not the mirror — skips, its tree being published already, or a
+  checkout whose owner declared it publishes nothing with `git config
+  hygiene.skip true`. A remote that names no site is an error, not a pass, and a
+  remote on the public forge that is not this repository's mirror names no site.
+  Where a remote does name a site, that declaration is inert: it cannot stand
+  the guard down, and a site remote whose path is not
+  `organisation/repository` fails even a checkout declared quiet, the missing
+  half being the organisation the check needs — fix the remote there instead
+  (maitred#334). A sibling repository's name is beyond that derivation: no
+  remote yields one, so only the rule above guards those the public forge does
+  not publish. A fork of this repository on the site's forge is beyond it too:
+  that derivation reads the fork's account as the organisation, so run the
+  guard in a clone of the site's own repository, where it reads the real one.
+  That guard sees files, not git history: a commit message carrying
+  the word passes `make test` and reaches the mirror as permanent history. The
+  merge-trailer limitation below covers the part of that channel the forge
+  writes itself — #57 is about those trailers and the host they carry.
+  Rewriting the messages people author belongs to no issue yet, so treat a
+  commit message as its own channel to keep clean.
+- **No internal identities.** Do not put internal identities (addresses at
+  the zone's mail domain, which is the forge host's parent domain, or
+  personal names) in commit metadata or messages.
 - **No personal asides.** Keep commit and PR bodies free of personal asides.
 - **Neutral naming.** Prefer neutral, generic names in code, config and
   examples over internal project or persona names. Where a specific

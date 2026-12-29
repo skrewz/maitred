@@ -51,7 +51,7 @@ const (
 	// the pull request carrying a closing reference to the issue. It
 	// sits on the work item and
 	// is read from there only — the pull request carries no seat, so a
-	// self-labelled pull request opts nothing in (s-git/maitred#228) —
+	// self-labelled pull request opts nothing in (maitred#228) —
 	// and one predicate (mergeOptedIn) asks, so no row
 	// holds a narrower copy of the test. The merge-or-wait prompt's
 	// merge policy owns it; the decision function reads it to name the
@@ -65,7 +65,7 @@ const (
 	// every path, the sweep included
 	// (§forgejo/decisions/merge-gate, §forgejo/decisions/sync-set,
 	// §forgejo/reconciliation/the-state-is-the-watermark,
-	// s-git/maitred#179, s-git/maitred#197).
+	// maitred#179, maitred#197).
 	LabelAgenticAutoMerge = "agentic-auto-merge"
 	// LabelForestSeeding is the transient hold-off on a newborn forest
 	// member: the decomposer attaches it atomically at the member's
@@ -75,9 +75,9 @@ const (
 	// forest's gate exists. It is not a kind label — the member IS a
 	// work item and needs reassess once commissioned, which an
 	// authorship hold-off would have disabled permanently (retired by
-	// s-git/maitred#135); the label names
+	// maitred#135); the label names
 	// only the seeding window (§forgejo/decisions/transition-table,
-	// s-git/maitred#125).
+	// maitred#125).
 	LabelForestSeeding = "forest-seeding"
 	// LabelHumanTask marks a ticket claimed by a human: an issue carrying
 	// it is never an implement candidate anywhere in the engine
@@ -99,15 +99,15 @@ const (
 	// it holds the forest quiet — no further review is asked, and no
 	// curation wakes, until a folded fact moves — and its absence is
 	// what owes the review (§forgejo/decisions/transition-table,
-	// s-git/maitred#301, s-git/maitred#302). With the verdict below it
+	// maitred#301, maitred#302). With the verdict below it
 	// is a verdict the engine reads as a **presence**: the fold states
 	// no movement of either label, so attaching this one wakes no
 	// curation and the comment the reviewer posts alongside it does
-	// (§forgejo/decisions/actionable-state-digest, s-git/maitred#302).
+	// (§forgejo/decisions/actionable-state-digest, maitred#302).
 	// It is a label, so the engine asks the forge's label rights and
 	// nothing more: whoever may label the tracker may write this
 	// verdict, exactly as with the other labels the engine decides on
-	// (s-git/maitred#301).
+	// (maitred#301).
 	LabelApprovedForest = "approved-forest"
 	// LabelUnapprovedForest is the forest reviewer's counterpart
 	// verdict, stating what it found wrong with the forest. Its
@@ -120,6 +120,6 @@ const (
 	// stable state and the one that ends the forest's wait, so a
 	// rejection left standing beside it is stale rather than owed a run
 	// (§forgejo/decisions/actionable-state-digest,
-	// §forgejo/decisions/transition-table, s-git/maitred#302).
+	// §forgejo/decisions/transition-table, maitred#302).
 	LabelUnapprovedForest = "unapproved-forest"
 )

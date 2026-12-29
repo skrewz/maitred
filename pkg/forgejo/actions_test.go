@@ -12,7 +12,7 @@ import (
 // (§forgejo/decisions/actions). It is read from the enum that declares them
 // rather than restated as a list beside it, so an action added to the enum is
 // in front of every guard that walks this list whether or not the list was
-// edited (§forgejo/decisions/actions, s-git/maitred#263).
+// edited (§forgejo/decisions/actions, maitred#263).
 var everyAction = readActionEnum()
 
 // TestActionDeclarations_Complete checks the declaration table carries
@@ -86,9 +86,9 @@ func TestActionDeclarations_FoldComponentsAreDeclaredByDecompose(t *testing.T) {
 // digest derives from: every action's digest is the fold of its own
 // declared input set, the pull-request rows included now that the head
 // sha they once keyed on beside the declaration is one of the inputs they
-// name (s-git/maitred#260). A fan-out's subject digest is the same fold
+// name (maitred#260). A fan-out's subject digest is the same fold
 // read from that subject's side (§forgejo/state/watermark,
-// s-git/maitred#259.)
+// maitred#259.)
 func TestActionDeclarations_DigestsAreDeclared(t *testing.T) {
 	issue := trackerIssue()
 	pr := openPR("sha-head")
@@ -128,7 +128,7 @@ func TestActionDeclarations_DigestsAreDeclared(t *testing.T) {
 // folds into a digest the two paths must answer with one value: an event
 // fact would make one state yield two digests
 // (§forgejo/decisions/inputs,
-// §forgejo/reconciliation/the-state-is-the-watermark, s-git/maitred#259).
+// §forgejo/reconciliation/the-state-is-the-watermark, maitred#259).
 // The companion claim — that a declaration naming a state fact no fold
 // states is a mistake rather than a digest — is no longer this test's to
 // make: validateFoldingDeclarations refuses it as the declaration table
@@ -157,7 +157,7 @@ func TestDeclaredDigests_FoldEveryDeclaredFact(t *testing.T) {
 // declares it like any other fact, and the fold states it nowhere —
 // an operator editing engine_account, decomposer_identity,
 // implementer_identity or the lens list leaves every folding digest
-// where it was, that day as any other (s-git/maitred#277). The other
+// where it was, that day as any other (maitred#277). The other
 // digest tests run one configuration throughout, so none of them can
 // tell a fold that skips these names from one that folds them.
 func TestDeclaredDigests_FoldConfigurationNowhere(t *testing.T) {
@@ -212,7 +212,7 @@ func TestDeclaredDigests_FoldConfigurationNowhere(t *testing.T) {
 // blocker edge attached or removed — and answers the listings' order
 // once, so the guard cannot be the reason an edge move goes unhandled
 // (§forgejo/reconciliation/the-state-is-the-watermark,
-// §forgejo/decisions/actionable-state-digest, s-git/maitred#259).
+// §forgejo/decisions/actionable-state-digest, maitred#259).
 func TestDeclaredDigests_MoveWithTheFactsThePredicatesRead(t *testing.T) {
 	issue := openIssue()
 	blocker := Issue{Number: 3, State: "open", Repository: "o/r"}
@@ -272,7 +272,7 @@ func TestDeclaredDigests_MoveWithTheFactsThePredicatesRead(t *testing.T) {
 // re-fire bound remembers one digest per `(action, subject)`, so a fold
 // wider than the predicate lets an account with label-edit rights
 // alternate the digest between two values and outrun the bound — the
-// shape s-git/maitred#278's reviews found on the fan-out's fold, the
+// shape maitred#278's reviews found on the fan-out's fold, the
 // merge row's connected-issue fold and the landing set's grouping-issue
 // fold (§forgejo/decisions/loop-prevention, §forgejo/decisions/inputs).
 func TestDeclaredDigests_PRLabelFoldsStateOnlyPresences(t *testing.T) {
@@ -323,7 +323,7 @@ func TestDeclaredDigests_PRLabelFoldsStateOnlyPresences(t *testing.T) {
 // tracker's current-state block, rewritten by every wrap-up's draw,
 // must not move the digest a wrap-up is watermarked on, whatever the
 // tick does to the row's timestamp (§forgejo/reconciliation/the-tracker-block,
-// §forgejo/decisions/loop-prevention, s-git/maitred#259).
+// §forgejo/decisions/loop-prevention, maitred#259).
 func TestDeclaredDigests_LeaveTheTrackersWrittenRegionOut(t *testing.T) {
 	tracker := trackerIssue()
 	tracker.Body = "## Outcome\n\nThe thing we said we would ship.\n\n## Current state\n\n" +
@@ -349,7 +349,7 @@ func TestDeclaredDigests_LeaveTheTrackersWrittenRegionOut(t *testing.T) {
 // count is stated once — in the fold of that input — and that the digest
 // is a fold of declared facts, a timestamp being none of them
 // (§forgejo/decisions/actions, §forgejo/decisions/inputs,
-// s-git/maitred#262).
+// maitred#262).
 func TestDeclaredDigests_CommentsAreReassessInputs(t *testing.T) {
 	quiet := State{
 		ReviewLenses:       testLenses,
@@ -387,7 +387,7 @@ func TestDeclaredDigests_CommentsAreReassessInputs(t *testing.T) {
 	// A thread is append-only, so how many comments it holds is itself a
 	// fact: one repeating an earlier comment's text word for word moves
 	// the digest rather than folding as the fact it repeats
-	// (§forgejo/decisions/actions, s-git/maitred#262).
+	// (§forgejo/decisions/actions, maitred#262).
 	repeat := quiet
 	repeat.Comments = []Comment{{Author: "alice", Body: "and add this too"}, {Author: "alice", Body: "and add this too"}}
 	if digestFor(ActionReassess, Event{}, counted) == digestFor(ActionReassess, Event{}, repeat) {
@@ -417,7 +417,7 @@ func TestDeclaredDigests_CommentsAreReassessInputs(t *testing.T) {
 // TestQuotedRevision_NamesTheFactsBehindTheDigest checks the digest a
 // reason quotes is stated in the words an operator can line up against
 // the forge's history, the rule every other revision quote already
-// follows (§forgejo/observability/the-decision-log, s-git/maitred#259).
+// follows (§forgejo/observability/the-decision-log, maitred#259).
 func TestQuotedRevision_NamesTheFactsBehindTheDigest(t *testing.T) {
 	st := State{ReviewLenses: testLenses, Issue: openIssue(), Blockers: []Issue{{Number: 3, State: "closed", Repository: "o/r"}}}
 	ev := issueEvent(EventIssueOpened)
@@ -449,7 +449,7 @@ func TestQuotedRevision_NamesTheFactsBehindTheDigest(t *testing.T) {
 // quoted as its newest counted comment beside the count the fold states,
 // rather than one fact per comment as the work item ages — and that the
 // bound is the quote's alone, the digest still folding every counted
-// comment (§forgejo/observability/the-decision-log, s-git/maitred#262).
+// comment (§forgejo/observability/the-decision-log, maitred#262).
 func TestQuotedRevision_BoundsTheQuotedComments(t *testing.T) {
 	var thread []Comment
 	for i := range 20 {
@@ -490,7 +490,7 @@ func TestQuotedRevision_BoundsTheQuotedComments(t *testing.T) {
 // names the object's own revision instead, which is what the log's
 // reader can line up against the forge (§forgejo/state/watermark,
 // §forgejo/webhook/the-pipeline, §forgejo/observability/the-decision-log,
-// s-git/maitred#259). A re-key of one action's digest is an edit to
+// maitred#259). A re-key of one action's digest is an edit to
 // that declaration and to this test, not to a second derivation.
 func TestDeclaredDigests_AgreeWithTheLoggedRevision(t *testing.T) {
 	for _, path := range []struct {
@@ -797,7 +797,7 @@ func TestDeclarations_InputsNameTheVocabularyOfInputs(t *testing.T) {
 // first: a row holds off naming which input could not be proven, and
 // says the engine could not tell rather than that the state said no
 // (§forgejo/decisions/actions, §forgejo/decisions/inputs,
-// s-git/maitred#261).
+// maitred#261).
 func TestPredicates_AnswerIsThreeValued(t *testing.T) {
 	t.Run("satisfied", func(t *testing.T) {
 		d, ans := readyTo(ActionImplement, issueEvent(EventIssueOpened), State{Issue: openIssue()})
@@ -862,7 +862,7 @@ func TestPredicates_AnswerIsThreeValued(t *testing.T) {
 // answer names the input its action's declaration declares, so the
 // declaration is the one place the question is asked and a row cannot
 // forget a guard without the log losing the input's name
-// (§forgejo/decisions/actions, s-git/maitred#261).
+// (§forgejo/decisions/actions, maitred#261).
 func TestPredicates_HoldOffsNameTheDeclaredInput(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
@@ -961,7 +961,7 @@ func TestPredicates_HoldOffsNameTheDeclaredInput(t *testing.T) {
 // hold-off for a read that failed: it names the input the read was
 // buying, and where no input was named it says so rather than naming one
 // it cannot vouch for (§forgejo/webhook/the-pipeline,
-// §forgejo/decisions/inputs, s-git/maitred#261).
+// §forgejo/decisions/inputs, maitred#261).
 func TestHoldOffUnreadRead_NamesTheFailedRead(t *testing.T) {
 	if got := holdOffUnreadRead(unreadInput("reviews", errors.New("reviews endpoint down"))).Reason; !strings.Contains(got, "reviews could not be proven — reviews endpoint down") {
 		t.Errorf("hold-off = %q, want the input the failed read was buying", got)
@@ -976,7 +976,7 @@ func TestHoldOffUnreadRead_NamesTheFailedRead(t *testing.T) {
 // finds its state satisfying. An absent input is unproven, never the
 // guard being satisfied, so a state assembled from no reads dispatches
 // nothing whatever the action (§forgejo/decisions/inputs,
-// s-git/maitred#261).
+// maitred#261).
 func TestPredicates_NeverDispatchOnAnUnreadState(t *testing.T) {
 	for _, a := range everyAction {
 		d, ans := readyTo(a, issueEvent(EventReconcile), State{ReviewLenses: testLenses})
@@ -999,7 +999,7 @@ func TestPredicates_NeverDispatchOnAnUnreadState(t *testing.T) {
 // holds off naming that root and promises no retry the next sweep could
 // only decline identically — a promise this change exists to keep the
 // log free of (§forgejo/webhook/repository-roles,
-// §forgejo/decisions/actionable-state-digest, s-git/maitred#261).
+// §forgejo/decisions/actionable-state-digest, maitred#261).
 func TestDigestGateAnswer_DeclinedGateSpeaksTheExclusion(t *testing.T) {
 	g := declinedGate("o/other", 3)
 	st := State{
@@ -1026,7 +1026,7 @@ func TestDigestGateAnswer_DeclinedGateSpeaksTheExclusion(t *testing.T) {
 // the unarmed gate: where no read of the forest was ever paid for — the
 // pipeline handed the row no observation at all — the answer is unproven,
 // which the sweep is named as asking again
-// (§forgejo/decisions/actionable-state-digest, s-git/maitred#261).
+// (§forgejo/decisions/actionable-state-digest, maitred#261).
 func TestDigestGateAnswer_UnarmedGateIsStillUnproven(t *testing.T) {
 	d, ans := readyTo(ActionDecompose, issueEvent(EventReconcile), State{
 		Issue:    trackerIssue(),

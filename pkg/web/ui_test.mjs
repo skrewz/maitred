@@ -1174,7 +1174,7 @@ async function testOutcomesPage(page, results) {
   // The route renders full-width: the 1200px column the dashboard reads
   // in belongs to the dashboard, and the forest pictures take the room a
   // wide screen offers instead (§forgejo/observability/the-outcomes-view,
-  // s-git/maitred#249). The dashboard keeps its cap, which the page still
+  // maitred#249). The dashboard keeps its cap, which the page still
   // carries in the shared rule.
   await page.setViewportSize({ width: 1920, height: 1080 });
   const widths = await page.evaluate(() => ({
@@ -1212,7 +1212,7 @@ async function testOutcomesPage(page, results) {
   // any whole reference to this forest's own root and tracker, its
   // marks going with it, rendered slightly larger than the purple
   // repository line it replaces
-  // (§forgejo/observability/the-outcomes-view, s-git/maitred#289) —
+  // (§forgejo/observability/the-outcomes-view, maitred#289) —
   // and carrying its ideation and tracker links, exercised through
   // the page's own renderer on a synthetic payload: the mock
   // organisation holds no outcomes repository, so the live instance
@@ -1460,7 +1460,7 @@ async function testOutcomesPage(page, results) {
   ));
 
   // Liveness badges (§forgejo/observability/the-outcomes-view,
-  // s-git/maitred#312): an open row wears the age of its last activity —
+  // maitred#312): an open row wears the age of its last activity —
   // ⏳ with green text while that age is under twelve hours, ⏲ on an
   // orange background once it passes them — while a closed row is done
   // rather than stale and wears no badge, and an open row no read
@@ -1469,7 +1469,7 @@ async function testOutcomesPage(page, results) {
   // have a test on each side of them, and each badge is read from the
   // row of the issue that wears it rather than from a flat list of
   // cells. A badge on a row still dimmed as uncommissioned loses its
-  // colour to that dim (s-git/maitred#285, s-git/maitred#304), so the
+  // colour to that dim (maitred#285, maitred#304), so the
   // colour is read on the commissioned row and the dim is read on the
   // rows that carry it: the glyph and the age are what survive there.
   // The forests below that state no picture stand for a forest the tick
@@ -1528,7 +1528,7 @@ async function testOutcomesPage(page, results) {
           // tick's own write is the tracker row's last movement, so that
           // row abstains and the root, which the engine never writes,
           // wears the ⏲ the issue was titled for
-          // (§forgejo/reconciliation/the-tracker-block, s-git/maitred#313).
+          // (§forgejo/reconciliation/the-tracker-block, maitred#313).
           repository: 'l/swept',
           root: { number: 39, repository: 'l/swept', title: 'a forest nobody has looked at today', state: 'open', html_url: 'https://forge.example.com/l/swept/issues/39', updated_at: hoursAgo(27) },
           tracker: { number: 40, repository: 'l/swept', title: 'tracker last moved by the engine', state: 'open', html_url: 'https://forge.example.com/l/swept/issues/40', updated_at: hoursAgo(0.2) },
@@ -1557,7 +1557,7 @@ async function testOutcomesPage(page, results) {
           // the tracker's every-tick movement is the engine's own
           // handwriting, which is why the forest wears no badge at all
           // rather than the false fresh one that write would paint
-          // (§forgejo/reconciliation/the-tracker-block, s-git/maitred#313).
+          // (§forgejo/reconciliation/the-tracker-block, maitred#313).
           repository: 'l/wound',
           root: { number: 44, repository: 'l/wound', title: 'a root that closed its ideation', state: 'closed', html_url: 'https://forge.example.com/l/wound/issues/44', updated_at: hoursAgo(50) },
           tracker: { number: 45, repository: 'l/wound', title: 'a tracker nobody has seen in days', state: 'open', html_url: 'https://forge.example.com/l/wound/issues/45', updated_at: hoursAgo(0.2) },
@@ -1577,7 +1577,7 @@ async function testOutcomesPage(page, results) {
       if (!badge) return null;
       // The uncommissioned dim hangs on the row's children other than
       // the heading, so a badge under them inherits it however the
-      // badge's own rules read (s-git/maitred#304).
+      // badge's own rules read (maitred#304).
       const row = badge.closest('.outcomes-row');
       let filter = 'none';
       for (let el = badge.parentElement; el && el !== row; el = el.parentElement) {
@@ -1644,7 +1644,7 @@ async function testOutcomesPage(page, results) {
     // reading lives on the root row: whether the forest is quiet or busy,
     // the engine's own every-tick write is the tracker's last movement,
     // so no field the tracker row carries can attribute it
-    // (§forgejo/reconciliation/the-tracker-block, s-git/maitred#313).
+    // (§forgejo/reconciliation/the-tracker-block, maitred#313).
     sweptTracker === null && sweptRoot && /stale/.test(sweptRoot.cls) && sweptRoot.text.includes('\u23f2')
       && drawnTracker === null && drawnRoot && /fresh/.test(drawnRoot.cls) && drawnRoot.text.includes('\u23f3'),
     `A forest the engine draws wears no badge on the row the engine writes, quiet or busy, and its root row carries the reading (got: ${JSON.stringify([sweptTracker, sweptRoot, drawnTracker, drawnRoot])})`
@@ -1655,7 +1655,7 @@ async function testOutcomesPage(page, results) {
     // drop it and the tracker's every-tick write paints a permanent
     // fresh ⏳ on the quietest forest there is; stamp the closed root
     // and a done row reads as a stale one
-    // (§forgejo/reconciliation/the-tracker-block, s-git/maitred#313).
+    // (§forgejo/reconciliation/the-tracker-block, maitred#313).
     woundRoot === null && woundTracker === null,
     `A drawn forest whose root has closed wears no liveness badge on either row (got: ${JSON.stringify([woundRoot, woundTracker])})`
   ));
@@ -1747,9 +1747,9 @@ async function testOutcomesPage(page, results) {
   // forest stalled on its edges or its people. The muting says *not
   // commissioned*, never *fault*: the row keeps its ⚠️ entries, and the
   // dim never sinks below the half opacity the spec floors it at
-  // (§forgejo/observability/the-outcomes-view, s-git/maitred#285). The
+  // (§forgejo/observability/the-outcomes-view, maitred#285). The
   // dim spares the heading and the row's own background, whose colours
-  // keep the dimmed forest reading as a forest (s-git/maitred#304).
+  // keep the dimmed forest reading as a forest (maitred#304).
   const uncommissioned = await page.evaluate(() => {
     renderOutcomes({
       engine_status: 'enabled',
@@ -1793,13 +1793,13 @@ async function testOutcomesPage(page, results) {
     // Read the dim itself rather than a pixel: it hangs on the row's
     // children other than the heading, the spec floors their opacity
     // at half, and the heading and the row's own background keep
-    // their colour (s-git/maitred#304).
+    // their colour (maitred#304).
     const dim = (row) => {
       const body = [...row.children].filter(el => !el.classList.contains('outcomes-title'));
       const styles = body.map(el => getComputedStyle(el));
       // The dim hangs on each child separately, so the floor is the
       // dimmest child of them all; a filter carrying no opacity() is
-      // taken as fully opaque (s-git/maitred#304).
+      // taken as fully opaque (maitred#304).
       const floor = (s) => parseFloat(/opacity\((\d*\.?\d+)\)/.exec(s.filter)?.[1] ?? 1);
       const heading = getComputedStyle(row.querySelector('.outcomes-title'));
       return {
@@ -1853,7 +1853,7 @@ async function testOutcomesPage(page, results) {
   // The dim hangs on the row's children, so the enlarged picture — a
   // copy of the cell made outside the row — escapes it: a picture
   // enlarged from a dimmed row draws in full colour
-  // (§forgejo/observability/the-outcomes-view, s-git/maitred#304).
+  // (§forgejo/observability/the-outcomes-view, maitred#304).
   await page.waitForFunction(() => {
     const cell = document.querySelector('#outcomes-list .outcomes-row.uncommissioned .outcomes-chart');
     return !!cell && (cell.querySelector('svg') || cell.classList.contains('fallback'));

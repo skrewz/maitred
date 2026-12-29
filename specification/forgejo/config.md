@@ -82,7 +82,7 @@ defence in depth rather than enforcement, and the predicate is one read
 of the pull-request side that no graph row can substitute for — the
 delivery is not a blocker, so an issue's blocker list says nothing about
 whether its work already exists (§forgejo/reconciliation/the-state-is-the-watermark,
-§forgejo/config/canned-prompts, s-git/maitred#211).
+§forgejo/config/canned-prompts, maitred#211).
 
 Reviews are configured separately, as the ordered lens list
 (§forgejo/config/review-lenses); the retired `review` and `re-review`
@@ -262,9 +262,9 @@ deployment that ships this binary over a config that still carries
 config written for this binary run by the older one does not start
 either, but as *other fault* for want of a persona: only the newer binary
 has the key-set check that names the mismatch. The engine-side half lives
-here; the deployment half is s-puppet's, and the two land together as the
-landing set named on the forest's tracker. In the meantime the in-repo
-sample (`config/forgejoeng.yaml`) carries the new shape, so anything
+here; the deployment half belongs to the deployment repository, and the
+two land together as the landing set named on the forest's tracker. In the
+meantime the in-repo sample (`config/forgejoeng.yaml`) carries the new shape, so anything
 built from this repository is already speaking it.
 
 What the collapse does **not** touch: the queue payload's `persona`
@@ -281,7 +281,7 @@ the author of forest members:
 
 | Key | Required | Value |
 |---|---|---|
-| `decomposer_identity` | no | the login of the decomposer account; read by one guard alone — a comment on one of a forest's two **carriers** (its open `ideation` root, or its open `outcome` tracker) authored by this identity holds off, any other author's asks that forest's digest gate, save that a tracker's comment row fails closed when the key is unset (§forgejo/decisions/transition-table, §forgejo/decisions/loop-prevention, s-git/maitred#147, s-git/maitred#280); issue authorship still gates nothing (s-git/maitred#135) |
+| `decomposer_identity` | no | the login of the decomposer account; read by one guard alone — a comment on one of a forest's two **carriers** (its open `ideation` root, or its open `outcome` tracker) authored by this identity holds off, any other author's asks that forest's digest gate, save that a tracker's comment row fails closed when the key is unset (§forgejo/decisions/transition-table, §forgejo/decisions/loop-prevention, maitred#147, maitred#280); issue authorship still gates nothing (maitred#135) |
 
 The key is **optional**: an unset optional key is never a load error
 (§forgejo/config/validation). The key grants no privilege and admits
@@ -291,7 +291,7 @@ and reads it in exactly one place: the author guard on a comment at a
 forest's carrier — its open `ideation` root, or its open `outcome`
 tracker — where the decomposer's own comment must not
 re-trigger the forest (§forgejo/decisions/loop-prevention,
-s-git/maitred#147, s-git/maitred#280). The guard compares the delivery's `sender.login`
+maitred#147, maitred#280). The guard compares the delivery's `sender.login`
 against the declared key by **exact, case-sensitive equality** — the
 same rule the `fix-feedback` ownership gate applies to
 `implementer_identity` below. A declaration that does not match the
@@ -305,10 +305,10 @@ row that is the documented inert reading, but the tracker's comment
 row **fails closed**: with no composer declared the engine cannot
 tell the decomposition's report from a human's fact on the carrier
 the report lands on, so the row holds off naming the undeclared
-identity and the sweep stays the recovery (s-git/maitred#280). No
+identity and the sweep stays the recovery (maitred#280). No
 other decision compares it — what gates a forest member is still the
 `forest-seeding` hold-off, and issue authorship gates nothing
-(s-git/maitred#135). In a directory merge, files that set the key
+(maitred#135). In a directory merge, files that set the key
 must agree, exactly as with the org; a conflict is a load error.
 
 Why a config key and not a repository topic: topics mark *repositories*
@@ -318,7 +318,7 @@ repository-marking vocabulary cannot answer; and the identity must be the
 operator's declaration, not something the engine infers. The key records
 who composes forests; it gates no work item — only the author guard on a
 comment at one of a forest's two carriers
-(s-git/maitred#135, s-git/maitred#147, s-git/maitred#280).
+(maitred#135, maitred#147, maitred#280).
 
 ## Implementer identity
 
@@ -327,7 +327,7 @@ fixes review feedback:
 
 | Key | Required | Value |
 |---|---|---|
-| `implementer_identity` | no | the login of the implementer account; the `fix-feedback` dispatch compares the PR's author against it — a PR authored by anyone else holds the action off (§forgejo/decisions/loop-prevention, s-git/maitred#143) |
+| `implementer_identity` | no | the login of the implementer account; the `fix-feedback` dispatch compares the PR's author against it — a PR authored by anyone else holds the action off (§forgejo/decisions/loop-prevention, maitred#143) |
 
 The key is **optional**: an unset optional key is never a load error
 (§forgejo/config/validation). Unset, the ownership gate is **inert**:
@@ -340,12 +340,12 @@ Why a config key follows the decomposer identity's reasoning: topics
 mark repositories, not users, and the gate must be the operator's
 declaration, not something the engine infers. The two keys name
 different roles: the decomposer composes forests and its identity
-guards one row alone — a comment at a root (s-git/maitred#135,
-s-git/maitred#147); the implementer implements and fixes, and its
+guards one row alone — a comment at a root (maitred#135,
+maitred#147); the implementer implements and fixes, and its
 identity holds `fix-feedback` off the pull requests it does not own —
 the churn of an implementer dispatched onto a human's PR, answering
 reviews the human is handling themselves, is what the gate prevents
-(s-git/s-puppet#118, s-git/maitred#143).
+(maitred#143).
 
 ## Forest reviewer identity
 
@@ -353,7 +353,7 @@ One optional key names the Forgejo identity that reviews forests:
 
 | Key | Required | Value |
 |---|---|---|
-| `forest_reviewer_identity` | no | the login of the forest-reviewer account; the `forest-review` row dispatches under it and names it in its reason, and the `implement` row's forest approval leg reads it (§forgejo/decisions/transition-table, §forgejo/decisions/actions, s-git/maitred#301, s-git/maitred#332) |
+| `forest_reviewer_identity` | no | the login of the forest-reviewer account; the `forest-review` row dispatches under it and names it in its reason, and the `implement` row's forest approval leg reads it (§forgejo/decisions/transition-table, §forgejo/decisions/actions, maitred#301, maitred#332) |
 
 The key is **optional**: an unset optional key is never a load error
 (§forgejo/config/validation). Unset, the `forest-review` row is
@@ -363,7 +363,7 @@ a login nobody declared would attribute a verdict to an account whose
 credentials may not even exist. Unset, no member of a forest waits on
 the fresh read that row owes either: the `implement` row dispatches such
 a member as it dispatches a work item no verdict speaks of, and the
-rejection's hold-off stands either way (s-git/maitred#332). In a
+rejection's hold-off stands either way (maitred#332). In a
 directory merge, files that set the key must agree, exactly as with the
 org and the other identity keys; a conflict is a load error. This
 section is that rule's one statement: the rows, the predicates and the
@@ -379,7 +379,7 @@ persona the task runs as (§forgejo/config/identity-collapse) — and a
 deployment that wired them to different logins would log a dispatch
 under a name that did not perform it, so the two spellings are the
 operator's to keep identical, exactly as `decomposer_identity` and the
-`decompose` entry's identity already are (s-git/maitred#147). Like
+`decompose` entry's identity already are (maitred#147). Like
 `engine_account` the login is refused at load if it equals the engine's
 own account, and it joins the enumerated set of actor logins a review
 lens may not share (§forgejo/config/engine-account,
@@ -392,7 +392,7 @@ the identity its reads and direct writes are authored as:
 
 | Key | Required | Value |
 |---|---|---|
-| `engine_account` | yes | the login of the engine's own account; the forest's actionable-state digest excludes its comments, so the digest gate needs it to tell the engine's own reports from a human's words, and the same login is half of the exclusion that names which comments are an input to `reassess` (§forgejo/decisions/actionable-state-digest, §forgejo/decisions/actions, s-git/maitred#209, s-git/maitred#262) |
+| `engine_account` | yes | the login of the engine's own account; the forest's actionable-state digest excludes its comments, so the digest gate needs it to tell the engine's own reports from a human's words, and the same login is half of the exclusion that names which comments are an input to `reassess` (§forgejo/decisions/actionable-state-digest, §forgejo/decisions/actions, maitred#209, maitred#262) |
 
 The key is **required**: an unset one is a load error
 (§forgejo/config/validation), never a silently inert gate. Without it
@@ -400,7 +400,7 @@ the digest would fold the engine's own report comments, move on every
 sweep and re-trigger the run that wrote them — the pathology the
 digest's exclusion list exists to prevent — so a blank is worse than
 no digest at all, and the digest refuses to read a forest without an
-account (§forgejo/decisions/actionable-state-digest, s-git/maitred#209).
+account (§forgejo/decisions/actionable-state-digest, maitred#209).
 In a directory merge, files that set the key must agree, exactly as
 with the org and the scalar identity keys; a conflict is a load error.
 
@@ -408,7 +408,7 @@ The key grants no privilege and admits nothing: like the scalar identity
 keys it is the operator's declaration, and it is stale in the same way
 — a renamed account folds its old login's comments forever, a
 reproducible diagnosis in the decision log rather than a silent loop
-(§forgejo/config/decomposer-identity, s-git/maitred#147). Unlike them
+(§forgejo/config/decomposer-identity, maitred#147). Unlike them
 it names no persona that runs a task: the queue resolves the actions'
 and lenses' identities, never this one (§forgejo/config/identity-collapse).
 
@@ -472,7 +472,8 @@ placeholders at dispatch time, from the event and the re-fetched state:
 The config is loaded from a file, or from a directory of `.yaml`/`.yml`
 files merged in sorted order (an action may be defined in only one file),
 located by `MAITRED_FORGEJOENG_DIR` (default
-`/etc/maitred/forgejoeng.yaml`). The config is deployed by s-puppet.
+`/etc/maitred/forgejoeng.yaml`). The config is deployed by the
+deployment repository.
 
 ## Validation
 
@@ -548,4 +549,4 @@ Shrinking the enum is the mirror image, and the same rule: a config
 that still names an action the binary no longer dispatches fails the
 unknown-action check above, so the deployment's config must **stop**
 naming the action before the binary that has forgotten it is deployed
-(s-git/maitred#151).
+(maitred#151).

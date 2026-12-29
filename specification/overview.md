@@ -106,7 +106,8 @@ HTTP queue system.
   decides nothing — the decision loop stays a decision loop rather than becoming
   a task runner.
 - **No built-in secrets management.** Tokens and certificates come from the
-  environment or the filesystem (e.g. via s-puppet), not from maitred.
+  environment or the filesystem (e.g. via the deployment repository, which
+  owns this machine's config), not from maitred.
 
 ## Structure
 

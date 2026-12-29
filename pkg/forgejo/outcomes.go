@@ -41,7 +41,7 @@ type ForestIssue struct {
 	HTMLURL    string `json:"html_url"`
 	// UpdatedAt is the issue's last activity as the sweep's read carried
 	// it: the fact the outcomes page's liveness badge stamps from
-	// (§forgejo/observability/the-outcomes-view, s-git/maitred#312).
+	// (§forgejo/observability/the-outcomes-view, maitred#312).
 	// It is the row's own time, not the sweep's — a row the forge
 	// answered with no time carries the zero instant, which the page
 	// renders as no badge rather than as infinite age.
@@ -349,7 +349,7 @@ func (e *Engine) updateRecordedForest(forest Forest, set func(*Forest) bool) boo
 // recordForestPicture lands one forest's drawing on the recorded set, so an
 // event-path redraw reaches the outcomes payload as well as the tracker's block
 // and the two sinks of one forest never state two drawings
-// (§forgejo/reconciliation/the-tracker-block, s-git/maitred#274). It is
+// (§forgejo/reconciliation/the-tracker-block, maitred#274). It is
 // recordForestCharts' single-forest twin and shares its discipline: the pair is
 // written together, the set is replaced whole rather than mutated in place
 // (updateRecordedForest).
@@ -521,7 +521,7 @@ func (e *Engine) enumerateForests() ([]Forest, error) {
 					rootsGone++
 					// The root itself is gone; every other failure is a read
 					// of a forest that stands (§forgejo/webhook/re-fetch,
-					// s-git/maitred#268).
+					// maitred#268).
 					e.log.Info("outcomes: forest root not found; the forest is no longer listed",
 						"forest", forestRef(root.Repository, issue.Number),
 						"error", err)
@@ -603,7 +603,7 @@ func (e *Engine) Forests() ([]Forest, error) {
 // and the past ones — from one acquisition of the snapshot. One lock is
 // the point: a response built from two reads could straddle a sweep that
 // landed between them and name a forest in both tabs or in neither,
-// which is the disappearance s-git/maitred#266 was filed against,
+// which is the disappearance maitred#266 was filed against,
 // reimported as a race; one read promises the set the spec promises —
 // the one the last tick recorded (§forgejo/observability/the-outcomes-view).
 // Which rows are current is the rows' own saying (forestIsCurrent), so

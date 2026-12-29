@@ -12,7 +12,7 @@ package forgejo
 // (§forgejo/decisions/unblock-cascade): a close enters here as any other
 // event does, over the issues it newly unblocked rather than over the object
 // that closed, and the walk the event path pays is that entry resolved
-// (s-git/maitred#256).
+// (maitred#256).
 //
 // The event path consults it as a delivery ends, to ask what that delivery
 // could have left newly ready beside the object whose delivery arrived, and
@@ -29,13 +29,13 @@ var eventInvalidations = map[EventType]invalidation{
 	// an activity: a label the seeding window hangs on comes off as a
 	// labels-changed delivery, which the activity row turns into
 	// `reassess`, and the sweep is what dispatches the newly dispatchable
-	// member (§forgejo/decisions/commissioning, s-git/maitred#135).
+	// member (§forgejo/decisions/commissioning, maitred#135).
 	EventIssueOpened: {
 		ready: []Action{ActionImplement, ActionDecompose, ActionTeardownForest},
 	},
 	// An edit or a label change also asks the `forest-review` row of the
 	// tracker it relabels, which a comment never does
-	// (§forgejo/decisions/transition-table, s-git/maitred#279).
+	// (§forgejo/decisions/transition-table, maitred#279).
 	EventIssueEdited: {
 		ready: []Action{ActionReassess, ActionDecompose, ActionTeardownForest, ActionForestReview},
 	},
@@ -107,7 +107,7 @@ type invalidation struct {
 	// value is the event's own object, which is what every delivery but a
 	// close reaches; resolving the other answer is the event path's, and the
 	// cascade is what that resolution walks
-	// (§forgejo/decisions/unblock-cascade, s-git/maitred#256).
+	// (§forgejo/decisions/unblock-cascade, maitred#256).
 	over readyOver
 }
 
@@ -129,7 +129,7 @@ const (
 // the map's consumer ask: the emissions the entry resolves to, and the
 // objects it leaves for the re-check. An entry naming no action reaches
 // nothing whatever its `over` says, since there is no question left to ask
-// (§forgejo/decisions/invalidation-map, s-git/maitred#256).
+// (§forgejo/decisions/invalidation-map, maitred#256).
 func (inv invalidation) resolvesBesideItsObject() bool {
 	return len(inv.ready) > 0 && inv.over == overNewlyUnblocked
 }
@@ -150,7 +150,7 @@ func (inv invalidation) resolvesBesideItsObject() bool {
 // magnitude above that. The bound exists for the graph that is not honest:
 // wide or deep enough that the walk, bounded only by its visited set,
 // would keep the delivery reading the forge for ever
-// (§forgejo/decisions/unblock-cascade, s-git/maitred#246).
+// (§forgejo/decisions/unblock-cascade, maitred#246).
 //
 // It is charged beside the read it buys, like the cap on resolved closing
 // references beside the fan-out it bounds, so a node the visited set
@@ -165,7 +165,7 @@ func (inv invalidation) resolvesBesideItsObject() bool {
 // queue: a burst of closes reaches the same objects from several deliveries,
 // and the watermark and the dispatch's dedup key are what make that one
 // dispatch per newly ready object rather than one per delivery
-// (s-git/maitred#256).
+// (maitred#256).
 const maxCascadeWalkReads = 64
 
 // silentInputs completes the map by naming the inputs that move with no
@@ -186,7 +186,7 @@ var silentInputs = map[string][]Action{
 	// A blocking edge is authored by a person or by the decomposer: the
 	// engine's client writes none, so an edge added or removed moves a
 	// blocker's standing over the issue it gates with no delivery for that
-	// issue (§forgejo/decisions/transition-table, s-git/maitred#259).
+	// issue (§forgejo/decisions/transition-table, maitred#259).
 	"blockers.states": {ActionImplement, ActionReassess, ActionWrapUp, ActionForestReview, ActionDecompose},
 	// The same authorship seen from the root that orders a forest deleted:
 	// the member that arrives or goes quiet is a fact of the edges.
