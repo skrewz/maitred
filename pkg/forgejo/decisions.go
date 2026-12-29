@@ -303,8 +303,7 @@ type State struct {
 	// The `reassess` row is not one of those paths, and asks nothing of
 	// this gate: it dispatches an agent to read the issue, and whether
 	// that agent starts implementation work is its prompt's question —
-	// the prompt the other member of this forest rewrites
-	// (maitred#332, s-puppet#420).
+	// the prompt the other member of this forest rewrites (maitred#332).
 	ForestApproval *ForestApprovalGate
 }
 
