@@ -9,6 +9,7 @@ import (
 	"crypto/x509/pkix"
 	"encoding/json"
 	"encoding/pem"
+	"io"
 	"math/big"
 	"net"
 	"net/http"
@@ -19,6 +20,7 @@ import (
 	"reflect"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -36,7 +38,11 @@ type recordedRequest struct {
 }
 
 // newTestServer starts an httptest server that records each request and
-// serves the given handler.
+// serves the given handler. A JSON array the handler writes is answered with
+// the X-Total-Count that counts it, the way the forge reports a listing
+// (§forgejo/client/listing): with no total a listing runs to an empty page,
+// and a handler serving its rows on every page would never end. A handler that
+// reports a total of its own is served exactly as it wrote.
 func newTestServer(t *testing.T, handler http.HandlerFunc) (*httptest.Server, *recordedRequest) {
 	t.Helper()
 	rec := &recordedRequest{}
@@ -45,7 +51,25 @@ func newTestServer(t *testing.T, handler http.HandlerFunc) (*httptest.Server, *r
 		rec.path = r.URL.Path
 		rec.query = r.URL.Query()
 		rec.auth = r.Header.Get("Authorization")
-		handler(w, r)
+		written := httptest.NewRecorder()
+		handler(written, r)
+		resp := written.Result()
+		defer resp.Body.Close()
+		body, err := io.ReadAll(resp.Body)
+		if err != nil {
+			t.Fatalf("read the test server's response: %v", err)
+		}
+		var rows []json.RawMessage
+		if resp.Header.Get("X-Total-Count") == "" && json.Unmarshal(body, &rows) == nil {
+			resp.Header.Set("X-Total-Count", strconv.Itoa(len(rows)))
+		}
+		for name, values := range resp.Header {
+			for _, v := range values {
+				w.Header().Add(name, v)
+			}
+		}
+		w.WriteHeader(resp.StatusCode)
+		_, _ = w.Write(body)
 	}))
 	t.Cleanup(srv.Close)
 	return srv, rec
@@ -140,6 +164,7 @@ func TestListOrgRepositories_Pagination(t *testing.T) {
 		if page == 3 {
 			n = 10
 		}
+		w.Header().Set("X-Total-Count", "110")
 		repos := make([]map[string]any, n)
 		for i := range repos {
 			repos[i] = map[string]any{
@@ -157,6 +182,105 @@ func TestListOrgRepositories_Pagination(t *testing.T) {
 	}
 	if len(repos) != 110 {
 		t.Fatalf("got %d repos, want 110 (3 pages)", len(repos))
+	}
+}
+
+// threeRows is one page of any listing: three objects every wire type here
+// decodes, so one fixture serves every list operation.
+const threeRows = `[{"number":1,"name":"row1","body":"b1","user":{"login":"a"}},` +
+	`{"number":2,"name":"row2","body":"b2","user":{"login":"b"}},` +
+	`{"number":3,"name":"row3","body":"b3","user":{"login":"c"}}]`
+
+// TestListOperations_TruncatedPageFails: every list operation the client
+// offers is exhaustive, so a page that comes back short while the forge's
+// reported total says rows remain fails the listing instead of being walked as
+// its end (§forgejo/client/listing, maitred#340).
+func TestListOperations_TruncatedPageFails(t *testing.T) {
+	cases := []struct {
+		name string
+		call func(*Client) error
+	}{
+		{"ListOrgRepositories", func(c *Client) error { _, err := c.ListOrgRepositories("acme"); return err }},
+		{"ListOpenIssues", func(c *Client) error { _, err := c.ListOpenIssues("acme", "maitred"); return err }},
+		{"ListAllIssues", func(c *Client) error { _, err := c.ListAllIssues("acme", "maitred"); return err }},
+		{"ListOpenPullRequests", func(c *Client) error { _, err := c.ListOpenPullRequests("acme", "maitred"); return err }},
+		{"IssueBlocks", func(c *Client) error { _, err := c.IssueBlocks("acme", "maitred", 7); return err }},
+		{"IssueDependencies", func(c *Client) error { _, err := c.IssueDependencies("acme", "maitred", 7); return err }},
+		{"ListPullRequestReviews", func(c *Client) error { _, err := c.ListPullRequestReviews("acme", "maitred", 7); return err }},
+		{"ListIssueComments", func(c *Client) error { _, err := c.ListIssueComments("acme", "maitred", 7); return err }},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			srv, _ := newTestServer(t, func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("X-Total-Count", "30")
+				_, _ = w.Write([]byte(threeRows))
+			})
+			err := tc.call(New(srv.URL, "test-token", nil))
+			if err == nil {
+				t.Fatalf("%s succeeded on a listing whose total says rows are missing", tc.name)
+			}
+			if !strings.Contains(err.Error(), "enumeration") {
+				t.Errorf("%s error = %q, want it to name the enumeration", tc.name, err)
+			}
+		})
+	}
+}
+
+// TestListOpenIssues_TotalCompletesAShortPage: a page shorter than the page
+// size asked for ends a listing when the forge's reported total says every row
+// is collected, and costs no second request
+// (§forgejo/client/listing).
+func TestListOpenIssues_TotalCompletesAShortPage(t *testing.T) {
+	var requests atomic.Int64
+	srv, _ := newTestServer(t, func(w http.ResponseWriter, r *http.Request) {
+		requests.Add(1)
+		w.Header().Set("X-Total-Count", "3")
+		_, _ = w.Write([]byte(threeRows))
+	})
+
+	issues, err := New(srv.URL, "test-token", nil).ListOpenIssues("acme", "maitred")
+	if err != nil {
+		t.Fatalf("ListOpenIssues: %v", err)
+	}
+	if len(issues) != 3 {
+		t.Fatalf("got %d issues, want 3", len(issues))
+	}
+	if n := requests.Load(); n != 1 {
+		t.Errorf("%d request(s) for a listing the total says is complete, want 1", n)
+	}
+}
+
+// TestListOrgRepositories_NoTotalPagesUntilEmpty: where the forge reports no
+// total, a short page is not the end of the listing — paging continues until a
+// page arrives empty (§forgejo/client/listing). The shared test server reports
+// the total of the listing it serves, so this listing is served directly.
+func TestListOrgRepositories_NoTotalPagesUntilEmpty(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		page, _ := strconv.Atoi(r.URL.Query().Get("page"))
+		n := 50
+		if page == 3 {
+			n = 10
+		}
+		if page > 3 {
+			n = 0
+		}
+		repos := make([]map[string]any, n)
+		for i := range repos {
+			repos[i] = map[string]any{
+				"name": "r" + strconv.Itoa(i), "full_name": "acme/r" + strconv.Itoa(i),
+				"owner": map[string]any{"login": "acme"},
+			}
+		}
+		_ = json.NewEncoder(w).Encode(repos)
+	}))
+	t.Cleanup(srv.Close)
+
+	repos, err := New(srv.URL, "test-token", nil).ListOrgRepositories("acme")
+	if err != nil {
+		t.Fatalf("ListOrgRepositories: %v", err)
+	}
+	if len(repos) != 110 {
+		t.Fatalf("got %d repos, want 110 (the short third page is not the end without a total)", len(repos))
 	}
 }
 

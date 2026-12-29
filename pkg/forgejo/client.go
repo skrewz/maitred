@@ -468,7 +468,7 @@ func (c *Client) ListIssueComments(owner, repo string, number int) ([]Comment, e
 // doJSON alone, so a second operation cannot drift away from them
 // (§forgejo/client/errors).
 func (c *Client) UpdateIssueBody(owner, repo string, number int, body string) error {
-	_, err := c.doJSON(http.MethodPatch, repoPath(owner, repo)+"/issues/"+strconv.Itoa(number), map[string]any{"body": body})
+	_, _, err := c.doJSON(http.MethodPatch, repoPath(owner, repo)+"/issues/"+strconv.Itoa(number), map[string]any{"body": body})
 	return err
 }
 
@@ -478,12 +478,15 @@ func repoPath(owner, repo string) string {
 }
 
 // listAll fetches a paginated list endpoint (Forgejo "page"/"limit"
-// pagination), following pages until the server returns a short page.
-// The result is never nil.
+// pagination) exhaustively, one rule for every list operation the client
+// offers: a short page ends a listing only once the forge's reported total
+// says every row of it is collected, and where no total is reported paging
+// runs to an empty page, so a listing that cannot be proven exhausted is an
+// error rather than a narrower remit (§forgejo/client/listing). The result is
+// never nil.
 func listAll[T any](c *Client, path string, params ...string) ([]T, error) {
 	all := []T{}
-	page := 1
-	for {
+	for page := 1; ; page++ {
 		q := url.Values{}
 		q.Set("page", strconv.Itoa(page))
 		q.Set("limit", strconv.Itoa(pageLimit))
@@ -491,36 +494,71 @@ func listAll[T any](c *Client, path string, params ...string) ([]T, error) {
 			q.Set(params[i], params[i+1])
 		}
 		var batch []T
-		if err := c.getJSON(&batch, path+"?"+q.Encode()); err != nil {
+		header, err := c.getJSONHeaders(&batch, path+"?"+q.Encode())
+		if err != nil {
 			return nil, err
 		}
 		all = append(all, batch...)
-		if len(batch) < pageLimit {
+		total, reported := reportedTotal(header)
+		if reported {
+			if len(all) >= total {
+				return all, nil
+			}
+			if len(batch) < pageLimit {
+				return nil, incompleteEnumeration(path, page, len(all), total)
+			}
+			continue
+		}
+		if len(batch) == 0 {
 			return all, nil
 		}
-		page++
 	}
+}
+
+// incompleteEnumeration names a listing the client could not prove
+// exhausted: a page came back short while the forge's own total said rows of
+// it were still uncollected (§forgejo/client/listing).
+func incompleteEnumeration(path string, page, collected, total int) error {
+	return fmt.Errorf("forgejo: enumeration of %s failed: page %d came back short, ending the listing at %d rows while the forge reports %d", path, page, collected, total)
+}
+
+// reportedTotal reads the total a paginated response reports for its listing.
+// Forgejo answers a paginated request with X-Total-Count
+// (https://forgejo.org/docs/latest/user/api-usage/); a response that carries
+// no usable total reports nothing, and the listing's exhaustion is settled by
+// an empty page instead (§forgejo/client/listing).
+func reportedTotal(header http.Header) (int, bool) {
+	raw := header.Get("X-Total-Count")
+	if raw == "" {
+		return 0, false
+	}
+	total, err := strconv.Atoi(raw)
+	if err != nil || total < 0 {
+		return 0, false
+	}
+	return total, true
 }
 
 // doJSON is this file's one transport: an authenticated request with method
 // on path (relative to the "/api/v1" prefix of the base URL), whose non-nil
-// payload is sent as a JSON body, whose response body it returns, and whose
+// payload is sent as a JSON body, whose response body and headers it returns
+// — a listing reads its total from those (§forgejo/client/listing) — and whose
 // non-2xx answer is an *APIError. Every operation here — each read and the
 // engine's one mutation — goes through it, so the auth header, the response
 // ceiling and the non-2xx rule are stated once and a new operation cannot
 // drift away from them (§forgejo/client/operations, §forgejo/client/errors).
-func (c *Client) doJSON(method, path string, payload any) ([]byte, error) {
+func (c *Client) doJSON(method, path string, payload any) ([]byte, http.Header, error) {
 	var reqBody io.Reader
 	if payload != nil {
 		data, err := json.Marshal(payload)
 		if err != nil {
-			return nil, fmt.Errorf("forgejo: encode request for %s: %w", path, err)
+			return nil, nil, fmt.Errorf("forgejo: encode request for %s: %w", path, err)
 		}
 		reqBody = bytes.NewReader(data)
 	}
 	req, err := http.NewRequestWithContext(context.Background(), method, c.baseURL+"/api/v1"+path, reqBody)
 	if err != nil {
-		return nil, fmt.Errorf("forgejo: %w", err)
+		return nil, nil, fmt.Errorf("forgejo: %w", err)
 	}
 	req.Header.Set("Authorization", "Bearer "+c.token)
 	req.Header.Set("Accept", "application/json")
@@ -530,31 +568,38 @@ func (c *Client) doJSON(method, path string, payload any) ([]byte, error) {
 
 	resp, err := c.http.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("forgejo: %s %s: %w", method, path, err)
+		return nil, nil, fmt.Errorf("forgejo: %s %s: %w", method, path, err)
 	}
 	defer resp.Body.Close()
 
 	body, err := io.ReadAll(io.LimitReader(resp.Body, 10<<20))
 	if err != nil {
-		return nil, fmt.Errorf("forgejo: read response from %s: %w", path, err)
+		return nil, nil, fmt.Errorf("forgejo: read response from %s: %w", path, err)
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return nil, &APIError{StatusCode: resp.StatusCode, Message: apiErrorMessage(body)}
+		return nil, nil, &APIError{StatusCode: resp.StatusCode, Message: apiErrorMessage(body)}
 	}
-	return body, nil
+	return body, resp.Header, nil
 }
 
 // getJSON performs an authenticated GET on path and decodes the JSON
 // response into out (§forgejo/client/operations).
 func (c *Client) getJSON(out any, path string) error {
-	body, err := c.doJSON(http.MethodGet, path, nil)
+	_, err := c.getJSONHeaders(out, path)
+	return err
+}
+
+// getJSONHeaders is getJSON for a caller that also reads the response's
+// headers — a listing, whose total rides on them (§forgejo/client/listing).
+func (c *Client) getJSONHeaders(out any, path string) (http.Header, error) {
+	body, header, err := c.doJSON(http.MethodGet, path, nil)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if err := json.Unmarshal(body, out); err != nil {
-		return fmt.Errorf("forgejo: decode response from %s: %w", path, err)
+		return nil, fmt.Errorf("forgejo: decode response from %s: %w", path, err)
 	}
-	return nil
+	return header, nil
 }
 
 // apiErrorMessage extracts the "message" field from a Forgejo JSON error

@@ -1,7 +1,9 @@
 package forgejo
 
 import (
+	"bytes"
 	"errors"
+	"log/slog"
 	"strings"
 	"testing"
 	"time"
@@ -624,6 +626,37 @@ func TestReconcile_ListOrgRepositoriesError(t *testing.T) {
 
 	if len(q.all()) != 0 {
 		t.Fatalf("expected no dispatch, got %d", len(q.all()))
+	}
+}
+
+// TestReconcile_OrgEnumerationIncomplete: an org listing that reports more
+// repositories than the client collected fails the enumeration, so the sweep
+// ends without walking the part of the organisation it happened to see, and
+// the log says the enumeration failed (§forgejo/reconciliation/failure-handling,
+// §forgejo/client/listing, maitred#340).
+func TestReconcile_OrgEnumerationIncomplete(t *testing.T) {
+	var log bytes.Buffer
+	api := newFakeAPI()
+	api.listReposErr = incompleteEnumeration("/orgs/acme/repos", 1, 30, 45)
+	api.openIssues["r"] = []Issue{{Number: 7, State: "open"}}
+	q := &fakeQueue{api: api}
+	store, err := NewStore(t.TempDir())
+	if err != nil {
+		t.Fatalf("NewStore: %v", err)
+	}
+	eng := NewEngine(api, store, testConfig(), q, slog.New(slog.NewJSONHandler(&log, nil)))
+
+	eng.Reconcile()
+
+	if n := api.callCount("ListOpenIssues"); n != 0 {
+		t.Errorf("the sweep walked a repository of an enumeration that failed: %d ListOpenIssues call(s)", n)
+	}
+	if len(q.all()) != 0 {
+		t.Fatalf("expected no dispatch from an incomplete enumeration, got %d", len(q.all()))
+	}
+	entry := findEntry(t, parseLogLines(t, log.Bytes()), "reconciliation: list repositories")
+	if failed, _ := entry["error"].(string); !strings.Contains(failed, "enumeration") {
+		t.Errorf("sweep failure = %q, want the log to say the enumeration failed", failed)
 	}
 }
 
