@@ -535,8 +535,7 @@ func incompleteEnumeration(path string, page, collected, total int) error {
 	return enumerationFailed(path, fmt.Sprintf("page %d came back short, ending the listing at %d rows while the forge reports %d", page, collected, total))
 }
 
-// enumerationFailed is the one sentence every failed listing speaks; a
-// failure says which enumeration died and why in no other words
+// enumerationFailed is the one sentence every failed listing speaks
 // (§forgejo/client/listing).
 func enumerationFailed(path, why string) error {
 	return fmt.Errorf("forgejo: enumeration of %s failed: %s", path, why)
