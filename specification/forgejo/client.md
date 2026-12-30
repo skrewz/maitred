@@ -119,11 +119,6 @@ where the forge reports no total, paging continues until a page arrives
 came back short never narrows the remit
 (§forgejo/webhook/repository-roles, §forgejo/reconciliation/failure-handling).
 
-The total is the `X-Total-Count` header a paginated response carries alongside
-its rows; a response that reports no usable total is a forge that reports
-none, and its listing is settled by an empty page
-([Forgejo's API pagination](https://forgejo.org/docs/latest/user/api-usage/)).
-
 ## The one mutation
 
 `UpdateIssueBody` sends `PATCH /repos/{owner}/{repo}/issues/{index}` carrying
