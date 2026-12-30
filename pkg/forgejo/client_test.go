@@ -147,14 +147,7 @@ func TestListOrgRepositories_Pagination(t *testing.T) {
 			n = 10
 		}
 		w.Header().Set("X-Total-Count", "110")
-		repos := make([]map[string]any, n)
-		for i := range repos {
-			repos[i] = map[string]any{
-				"name": "r" + strconv.Itoa(i), "full_name": "acme/r" + strconv.Itoa(i),
-				"owner": map[string]any{"login": "acme"},
-			}
-		}
-		_ = json.NewEncoder(w).Encode(repos)
+		_, _ = w.Write([]byte(reposJSON(n)))
 	})
 
 	c := New(srv.URL, "test-token", nil)
@@ -182,6 +175,21 @@ func rowsJSON(n int) string {
 			b.WriteByte(',')
 		}
 		fmt.Fprintf(&b, `{"number":%d,"name":"row%d","body":"b","user":{"login":"a"}}`, i+1, i+1)
+	}
+	b.WriteByte(']')
+	return b.String()
+}
+
+// reposJSON is a page of n repository objects, the shape the org listing
+// serves.
+func reposJSON(n int) string {
+	var b strings.Builder
+	b.WriteByte('[')
+	for i := range n {
+		if i > 0 {
+			b.WriteByte(',')
+		}
+		fmt.Fprintf(&b, `{"name":"r%d","full_name":"acme/r%d","owner":{"login":"acme"}}`, i, i)
 	}
 	b.WriteByte(']')
 	return b.String()
@@ -291,14 +299,7 @@ func TestListOrgRepositories_NoTotalPagesUntilEmpty(t *testing.T) {
 		if page > 3 {
 			n = 0
 		}
-		repos := make([]map[string]any, n)
-		for i := range repos {
-			repos[i] = map[string]any{
-				"name": "r" + strconv.Itoa(i), "full_name": "acme/r" + strconv.Itoa(i),
-				"owner": map[string]any{"login": "acme"},
-			}
-		}
-		_ = json.NewEncoder(w).Encode(repos)
+		_, _ = w.Write([]byte(reposJSON(n)))
 	})
 
 	repos, err := New(srv.URL, "test-token", nil).ListOrgRepositories("acme")
