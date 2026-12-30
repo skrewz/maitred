@@ -394,6 +394,62 @@ func TestListOrgRepositories_ListingLargerThanTheCeilingCompletes(t *testing.T) 
 	}
 }
 
+// TestListOrgRepositories_DeadlineBoundsAStuckListing: a reported total
+// lifts the page budget, so a forge that reports a large total while
+// ignoring the page parameter would otherwise decide how many requests one
+// listing walks; the client's own clock ends it instead, as an enumeration
+// failure.
+func TestListOrgRepositories_DeadlineBoundsAStuckListing(t *testing.T) {
+	var requests atomic.Int64
+	srv, _ := newTestServer(t, func(w http.ResponseWriter, r *http.Request) {
+		requests.Add(1)
+		time.Sleep(20 * time.Millisecond)
+		w.Header().Set("X-Total-Count", "100000")
+		_, _ = w.Write([]byte(reposJSON(50)))
+	})
+	c := New(srv.URL, "test-token", nil)
+	c.listDeadline = 50 * time.Millisecond
+	_, err := c.ListOrgRepositories("acme")
+	if err == nil {
+		t.Fatal("ListOrgRepositories succeeded on a listing that outlived its deadline")
+	}
+	if !strings.Contains(err.Error(), "enumeration") {
+		t.Errorf("error = %q, want it to name the enumeration", err)
+	}
+	if n := requests.Load(); n >= 100000/pageLimit {
+		t.Errorf("%d requests, want the clock, not the reported total, to bound the listing", n)
+	}
+}
+
+// TestListOpenIssues_EmptyPageContradictedByTheTotalFails: an empty page
+// ends a listing only where nothing reports rows still uncollected against
+// it; with a reported total ahead of the rows collected, an empty page
+// fails closed rather than handing back a listing truncated at the last
+// full page — the silent narrowing maitred#340 was filed against
+// (§forgejo/client/listing).
+func TestListOpenIssues_EmptyPageContradictedByTheTotalFails(t *testing.T) {
+	var requests atomic.Int64
+	srv, _ := newTestServer(t, func(w http.ResponseWriter, r *http.Request) {
+		requests.Add(1)
+		w.Header().Set("X-Total-Count", "60")
+		if r.URL.Query().Get("page") == "1" {
+			_, _ = w.Write([]byte(rowsJSON(50)))
+			return
+		}
+		_, _ = w.Write([]byte(`[]`))
+	})
+	_, err := New(srv.URL, "test-token", nil).ListOpenIssues("acme", "maitred")
+	if err == nil {
+		t.Fatal("ListOpenIssues succeeded on an empty page whose total says 10 rows are uncollected")
+	}
+	if !strings.Contains(err.Error(), "enumeration") {
+		t.Errorf("error = %q, want it to name the enumeration", err)
+	}
+	if n := requests.Load(); n != 2 {
+		t.Errorf("%d requests, want 2", n)
+	}
+}
+
 func TestListOpenIssues(t *testing.T) {
 	srv, rec := newTestServer(t, func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Total-Count", "1")
