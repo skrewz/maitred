@@ -313,7 +313,7 @@ func TestListOrgRepositories_NoTotalPagesUntilEmpty(t *testing.T) {
 // TestListOrgRepositories_StuckPagingFailsAtTheCeiling: a forge that ignores
 // the page parameter answers every page with the same rows, so no page ever
 // arrives empty; the listing fails as an enumeration rather than appending
-// duplicates forever (§forgejo/client/listing, maitred#342 review 70378).
+// duplicates forever (§forgejo/client/listing).
 func TestListOrgRepositories_StuckPagingFailsAtTheCeiling(t *testing.T) {
 	var requests atomic.Int64
 	srv, _ := newTestServer(t, func(w http.ResponseWriter, r *http.Request) {
