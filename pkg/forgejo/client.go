@@ -26,11 +26,13 @@ import (
 // caps the limit query parameter at 50.
 const pageLimit = 50
 
-// maxListPages bounds one listing at ten thousand rows: the reported total
-// already bounds paging on the total path, but a forge that ignores the page
-// parameter — or one whose rows churn under offset paging — can keep every
-// page non-empty on the path an empty page is meant to settle, so that path
-// needs a ceiling of its own (§forgejo/client/listing).
+// maxListPages is the page budget of one listing beyond the pages a reported
+// total itself accounts for: with no total reported a listing is bounded by
+// maxListPages outright, since a forge that ignores the page parameter — or
+// one whose rows churn under offset paging — can keep every page non-empty
+// forever; where a total is reported the bound is lifted by the pages that
+// total covers, so a listing larger than a ceiling's worth of rows still
+// completes (§forgejo/client/listing).
 const maxListPages = 200
 
 // Repository is a Forgejo repository, slimmed to the fields the engine
@@ -486,14 +488,16 @@ func repoPath(owner, repo string) string {
 
 // listAll fetches a paginated list endpoint (Forgejo "page"/"limit"
 // pagination) exhaustively, one rule for every list operation the client
-// offers: a short page ends a listing only once the forge's reported total
-// says every row of it is collected, and where no total is reported paging
-// runs to an empty page, so a listing that cannot be proven exhausted is an
-// error rather than a narrower remit (§forgejo/client/listing). The result is
-// never nil.
+// offers: a listing ends only on a page observed short — a short page once
+// the forge's reported total says every row of it is collected, an empty one
+// where no total vouches against it — and never on a full page whose
+// exhaustion rests on a count nothing has verified, so a listing that cannot
+// be proven exhausted is an error rather than a narrower remit
+// (§forgejo/client/listing). The result is never nil.
 func listAll[T any](c *Client, path string, params ...string) ([]T, error) {
 	all := []T{}
-	for page := 1; page <= maxListPages; page++ {
+	ceiling := maxListPages
+	for page := 1; page <= ceiling; page++ {
 		q := url.Values{}
 		q.Set("page", strconv.Itoa(page))
 		q.Set("limit", strconv.Itoa(pageLimit))
@@ -508,26 +512,34 @@ func listAll[T any](c *Client, path string, params ...string) ([]T, error) {
 		all = append(all, batch...)
 		total, reported := reportedTotal(header)
 		if reported {
-			if len(all) >= total {
-				return all, nil
+			if pages := (total+pageLimit-1)/pageLimit + maxListPages; pages > ceiling {
+				ceiling = pages
 			}
-			if len(batch) < pageLimit {
+		}
+		if len(batch) < pageLimit {
+			if reported && len(all) < total {
 				return nil, incompleteEnumeration(path, page, len(all), total)
 			}
-			continue
-		}
-		if len(batch) == 0 {
-			return all, nil
+			if reported || len(batch) == 0 {
+				return all, nil
+			}
 		}
 	}
-	return nil, fmt.Errorf("forgejo: enumeration of %s failed: %d pages arrived without the listing ending", path, maxListPages)
+	return nil, enumerationFailed(path, fmt.Sprintf("%d pages arrived without the listing ending", ceiling))
 }
 
 // incompleteEnumeration names a listing the client could not prove
 // exhausted: a page came back short while the forge's own total said rows of
 // it were still uncollected (§forgejo/client/listing).
 func incompleteEnumeration(path string, page, collected, total int) error {
-	return fmt.Errorf("forgejo: enumeration of %s failed: page %d came back short, ending the listing at %d rows while the forge reports %d", path, page, collected, total)
+	return enumerationFailed(path, fmt.Sprintf("page %d came back short, ending the listing at %d rows while the forge reports %d", page, collected, total))
+}
+
+// enumerationFailed is the one sentence every failed listing speaks; a
+// failure says which enumeration died and why in no other words
+// (§forgejo/client/listing).
+func enumerationFailed(path, why string) error {
+	return fmt.Errorf("forgejo: enumeration of %s failed: %s", path, why)
 }
 
 // reportedTotal reads the total a paginated response reports for its listing.

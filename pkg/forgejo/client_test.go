@@ -9,6 +9,7 @@ import (
 	"crypto/x509/pkix"
 	"encoding/json"
 	"encoding/pem"
+	"fmt"
 	"math/big"
 	"net"
 	"net/http"
@@ -172,6 +173,20 @@ const threeRows = `[{"number":1,"name":"row1","body":"b1","user":{"login":"a"}},
 	`{"number":2,"name":"row2","body":"b2","user":{"login":"b"}},` +
 	`{"number":3,"name":"row3","body":"b3","user":{"login":"c"}}]`
 
+// rowsJSON is a page of n objects of the same shape as threeRows.
+func rowsJSON(n int) string {
+	var b strings.Builder
+	b.WriteByte('[')
+	for i := range n {
+		if i > 0 {
+			b.WriteByte(',')
+		}
+		fmt.Fprintf(&b, `{"number":%d,"name":"row%d","body":"b","user":{"login":"a"}}`, i+1, i+1)
+	}
+	b.WriteByte(']')
+	return b.String()
+}
+
 // TestListOperations_TruncatedPageFails: every list operation the client
 // offers is exhaustive, so a page that comes back short while the forge's
 // reported total says rows remain fails the listing instead of being walked as
@@ -314,6 +329,67 @@ func TestListOrgRepositories_StuckPagingFailsAtTheCeiling(t *testing.T) {
 	}
 	if n := requests.Load(); n != maxListPages {
 		t.Errorf("%d requests, want the ceiling of %d", n, maxListPages)
+	}
+}
+
+// TestListOpenIssues_FullPageNeverEndsAListing: only a page shorter than the
+// page size — with the reported total agreeing, or an empty one — is ever the
+// end of a listing. A reported total behind the rows served must not accept a
+// full page as the end on the count alone: that tail going uncollected is the
+// silent narrowing maitred#340 exists to remove (§forgejo/client/listing).
+func TestListOpenIssues_FullPageNeverEndsAListing(t *testing.T) {
+	var requests atomic.Int64
+	srv, _ := newTestServer(t, func(w http.ResponseWriter, r *http.Request) {
+		requests.Add(1)
+		w.Header().Set("X-Total-Count", "60")
+		switch r.URL.Query().Get("page") {
+		case "3":
+			_, _ = w.Write([]byte(rowsJSON(10)))
+		case "4":
+			_, _ = w.Write([]byte(`[]`))
+		default:
+			_, _ = w.Write([]byte(rowsJSON(50)))
+		}
+	})
+	issues, err := New(srv.URL, "test-token", nil).ListOpenIssues("acme", "maitred")
+	if err != nil {
+		t.Fatalf("ListOpenIssues: %v", err)
+	}
+	if len(issues) != 110 {
+		t.Fatalf("got %d issues, want 110: a full page is not the end of a listing", len(issues))
+	}
+	if n := requests.Load(); n != 3 {
+		t.Errorf("%d requests, want 3 (the short page the total agrees with ends it)", n)
+	}
+}
+
+// TestListOrgRepositories_ListingLargerThanTheCeilingCompletes: the ceiling
+// of pages bounds only the paging a reported total does not already account
+// for, so a listing of more rows than maxListPages pages hold still
+// completes — it ends on the empty page past the reported total, not on a
+// ceiling that would fail a healthy listing forever (§forgejo/client/listing).
+func TestListOrgRepositories_ListingLargerThanTheCeilingCompletes(t *testing.T) {
+	const rows = maxListPages*pageLimit + 100
+	var requests atomic.Int64
+	srv, _ := newTestServer(t, func(w http.ResponseWriter, r *http.Request) {
+		requests.Add(1)
+		page, _ := strconv.Atoi(r.URL.Query().Get("page"))
+		w.Header().Set("X-Total-Count", strconv.Itoa(rows))
+		n := rows - (page-1)*pageLimit
+		if n > pageLimit {
+			n = pageLimit
+		}
+		_, _ = w.Write([]byte(rowsJSON(n)))
+	})
+	repos, err := New(srv.URL, "test-token", nil).ListOrgRepositories("acme")
+	if err != nil {
+		t.Fatalf("ListOrgRepositories: %v", err)
+	}
+	if len(repos) != rows {
+		t.Fatalf("got %d repos, want %d", len(repos), rows)
+	}
+	if n, want := requests.Load(), int64(rows/pageLimit+1); n != want {
+		t.Errorf("%d requests, want %d", n, want)
 	}
 }
 
