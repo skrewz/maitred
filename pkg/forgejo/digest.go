@@ -178,17 +178,10 @@ func (e *Engine) forestFold(root *Issue, engineAccount, decomposerIdentity strin
 		} else {
 			// A member row is recorded for the coverage record beside
 			// its facts: which issues the forest holds, as this read of
-			// the graph saw them. A closed row and a pull-request row are
-			// not among them, the way every other reading of a forest's
-			// members holds closed rows and pull requests out: the record
-			// answers whose implementation work waits, and a closed row
-			// waits for nothing while a pull request is a delivery, not a
-			// member. Naming either would owe the forest a read for work
-			// no member is waiting on, and a row closed at the read and
-			// reopened later would stand covered by a verdict that never
-			// saw it (§forgejo/state/forest-digest,
-			// maitred#332).
-			if b.State == "open" && !b.IsPull {
+			// the graph saw them. forestMemberRow states the test, and the
+			// outcomes view weighs a standing approval against the same set
+			// (§forgejo/state/forest-digest, maitred#332, maitred#336).
+			if forestMemberRow(&b) {
 				f.member(ref)
 			}
 		}
@@ -374,6 +367,21 @@ func (f *fold) memberRefs() []string {
 func (f *fold) unapproved() bool {
 	_, rejected := verdictStanding(f.verdictApproved, f.verdictRejected)
 	return rejected
+}
+
+// forestMemberRow states which rows of a root's blocks listing are members
+// of the forest: a row is one while it stands open, is no delivery, and is
+// no tracker. A closed row waits for nothing and a pull request is a
+// delivery rather than a member, so naming either as one would owe the
+// forest a read for work nobody is waiting on, and a row closed at the read
+// and reopened later would stand covered by a verdict that never saw it
+// (§forgejo/state/forest-digest, maitred#332, maitred#336). The
+// fold stamps the coverage record from exactly these rows and the outcomes
+// view weighs a standing approval against them, so "who the verdict was
+// written about" is written down once
+// (§forgejo/observability/the-outcomes-view, maitred#333).
+func forestMemberRow(row *Issue) bool {
+	return row.State == "open" && !row.IsPull && !isTracker(row)
 }
 
 // verdictStanding is the precedence a forest's two verdict labels stand

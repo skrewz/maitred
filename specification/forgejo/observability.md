@@ -241,7 +241,10 @@ when it is not, beside the
 **`warnings_walked`** flag stating whether that list was walked at
 all — true for the current forests, false for the past rows, whose
 empty says "not walked", never "nobody waits"
-(§forgejo/observability/the-warnings-a-forest-carries). Without the
+(§forgejo/observability/the-warnings-a-forest-carries) — and its
+**approval**, one word from a fixed set saying whether anyone has read
+the forest, and whether that reading still covers it (see **Approval**
+below). Without the
 engine, or
 with no forests, both lists are empty — never `null`: an enumeration that
 found nothing is an honest empty, not a view that never read. A view the
@@ -264,6 +267,63 @@ and forge response bodies a caller need not be entitled to, and this
 port authenticates nothing
 (§forgejo/observability/why-the-engine-is-off). A method other than GET
 answers `405`.
+
+**Approval.** Each forest states its **approval**: whether its trackers
+stand under the forest reviewer's verdict, and whether that verdict still
+covers the forest the graph holds. The word is one of five, always present:
+`approved` — a tracker of the forest carries `approved-forest` and no member
+owed a read stands outside that approval; `rejected` — a tracker carries
+`unapproved-forest` with no approval standing beside it; `no_verdict` — no
+tracker of the forest states either verdict label; `approved_out_of_date` — a
+tracker carries `approved-forest` while the forest holds a member that reading
+does not cover, so the forest is owed the fresh read that would cover it; and
+`no_tracker` — the root blocks no outcome tracker, so no verdict can stand on
+anything, the absence stated rather than a verdict guessed.
+
+The word is a rendering of state and nothing else. It is read on the tick that
+enumerates the forest, from the labels of the tracker rows the forest holds
+and, only where an approval stands, from the coverage record the forest's slot
+keeps beside its digest (§forgejo/state/forest-digest). A forest may hold more
+than one tracker, and the verdict is weighed across them the way the fold
+folds it and the gate weighs it: one tracker standing approved carries the
+forest beside a tracker carrying nothing
+(§forgejo/decisions/transition-table). Nothing is remembered between
+refreshes: a verdict label attached or cleared by hand shows on the next
+enumeration, and no rule here compares when an issue was touched with when a
+label was written — coverage is a fact about the graph, the same rule the gate
+that consults that record follows (§forgejo/decisions/actions,
+maitred#332). A member is counted exactly as the fold counts one for the
+record it stamps — open, no pull request, no tracker, in a repository the remit
+admits — so the view and the gate never weigh one verdict's coverage against
+two different forests. A coverage record outlives the labels it was stamped
+under, since a curation update strips both verdict labels with its report while
+the forest's slot keeps what the last landed read covered
+(§forgejo/decisions/actions, maitred#309, maitred#332): under no verdict the
+word states the labels the view reads and nothing beyond them, and the wait
+such a clearing leaves an uncovered member in is the gate's sentence, not this
+word's. Which rows state a verdict is the reading the fold and the gate
+apply: while a tracker of the forest stands open the open trackers state one
+and a closed row states nothing, and the labels of the closed rows are a
+forest's verdict only where no tracker of it stands open to be read at all
+(§forgejo/decisions/actionable-state-digest). Coverage follows those same
+rows — the read is owed of an open tracker (§forgejo/decisions/actions) — so
+a forest whose trackers have all closed while one member is still open wears
+the approval its labels state, and no closed row's verdict is weighed against
+one the engine is reading. A forest owing nothing costs nothing beyond the
+labels already in hand — where no approval stands the record is not read at
+all — and a tracker row in a repository no maitred role names contributes no
+label to the word, the row the fold folds no fact from and the gate reads
+nothing of, so such a forest states
+`no_verdict` rather than a verdict of a row no role admits
+(§forgejo/webhook/repository-roles); each such row leaves a debug line naming
+it and the forest it was refused from, the level every other reader that drops
+a row for this reason uses, so the two ways a forest comes to state
+`no_verdict` are told apart in the log. What the word states is that a forest
+is owed a read, never which member waits for it: naming that member is the
+gate's sentence, and neither the drawing nor the state of a member's pull
+requests implies either (§forgejo/decisions/actions, maitred#332). Like the rest
+of the payload the field is the last tick's reading rather than a read the
+request pays (§forgejo/observability/the-dashboard-view).
 
 **Liveness.** Each open issue of a forest — its root's and its
 tracker's link — wears the age of its last activity beside its state:
@@ -429,7 +489,8 @@ tick enumerated, and a request to it — however often a later
 `/outcomes` page polls on a timer — costs no forge read at all: the
 poll interval becomes a freshness choice, not a cost one. The payload
 still enumerates the organisation's ideation roots and trackers to an
-unauthenticated port, and the warnings below add the pull requests whose
+unauthenticated port, adds the approval word that says which of those
+forests a reviewer has read, and adds the pull requests whose
 merges have gone stale and the tickets a human has claimed to what that
 port reveals — the same audience, a little more of it, and the addition
 carries text its authors wrote. The control on that disclosure is the
@@ -471,7 +532,21 @@ is empty after that strip wears its repository in the heading slot
 rather than an empty line. The row then carries the ideation root
 as a link carrying its state, and the tracker as a link carrying
 its state — or the absence of one, stated in the row rather than
-dropped. The row draws the forest's picture underneath its links —
+dropped. Beside the tracker the row wears the forest's **approval**
+as a chip, one per word a tracker may stand under, and composes nothing
+beside it: the chip's words are the payload's field and nothing else,
+so a reader of the page and a reader of the payload cannot be told two
+stories. Green says the forest stands approved, red that the reviewer
+rejected it, the neutral chip that no verdict has been recorded, and
+the amber one that an approval stands over a forest it no longer
+covers — that chip says both halves at once, because a forest whose
+approval has drifted is approved and owed a read together, not a third
+verdict. The payload's fifth word, `no_tracker`, wears no chip: the
+tracker cell of the same row already states that the root blocks no
+outcome issue, and the row states that absence once. A payload
+carrying no approval word, or a word that is no own property of the
+page's table of chips, wears no chip at all rather than the guess that
+would read as a verdict. The row draws the forest's picture underneath its links —
 see **Drawing the picture** below — and states the region's recency
 stamp beneath it, verbatim, the timezone abbreviation being the
 tracker's to choose rather than the page's.
