@@ -524,16 +524,17 @@ func incompleteEnumeration(path string, page, collected, total int) error {
 
 // reportedTotal reads the total a paginated response reports for its listing.
 // Forgejo answers a paginated request with X-Total-Count
-// (https://forgejo.org/docs/latest/user/api-usage/); a response that carries
-// no usable total reports nothing, and the listing's exhaustion is settled by
-// an empty page instead (§forgejo/client/listing).
+// (https://forgejo.org/docs/latest/user/api-usage/); a response that reports
+// no usable total — none, a malformed one, or a zero beside the rows the page
+// already holds, which proves nothing — reports nothing, and the listing's
+// exhaustion is settled by an empty page instead (§forgejo/client/listing).
 func reportedTotal(header http.Header) (int, bool) {
 	raw := header.Get("X-Total-Count")
 	if raw == "" {
 		return 0, false
 	}
 	total, err := strconv.Atoi(raw)
-	if err != nil || total < 0 {
+	if err != nil || total <= 0 {
 		return 0, false
 	}
 	return total, true

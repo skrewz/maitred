@@ -231,6 +231,38 @@ func TestListOpenIssues_TotalCompletesAShortPage(t *testing.T) {
 	}
 }
 
+// TestListOpenIssues_UnusableTotalPagesUntilEmpty: a reported total that is
+// zero, negative or malformed proves nothing about the listing — a zero
+// beside a page of rows is the silent truncation maitred#340 exists to
+// remove — so it is treated as no total reported and paging runs to an empty
+// page, neither ending early nor failing (§forgejo/client/listing).
+func TestListOpenIssues_UnusableTotalPagesUntilEmpty(t *testing.T) {
+	for _, total := range []string{"0", "-1", "abc"} {
+		t.Run(total, func(t *testing.T) {
+			var requests atomic.Int64
+			srv, _ := newTestServer(t, func(w http.ResponseWriter, r *http.Request) {
+				requests.Add(1)
+				w.Header().Set("X-Total-Count", total)
+				if r.URL.Query().Get("page") == "1" {
+					_, _ = w.Write([]byte(threeRows))
+					return
+				}
+				_, _ = w.Write([]byte(`[]`))
+			})
+			issues, err := New(srv.URL, "test-token", nil).ListOpenIssues("acme", "maitred")
+			if err != nil {
+				t.Fatalf("ListOpenIssues with total %q: %v", total, err)
+			}
+			if len(issues) != 3 {
+				t.Fatalf("got %d issues, want 3: the listing must run to the empty page", len(issues))
+			}
+			if n := requests.Load(); n != 2 {
+				t.Errorf("%d request(s), want 2: an unusable total is no total, not a fatal one", n)
+			}
+		})
+	}
+}
+
 // TestListOrgRepositories_NoTotalPagesUntilEmpty: where the forge reports no
 // total, a short page is not the end of the listing — paging continues until a
 // page arrives empty (§forgejo/client/listing). The handler reports no total.
