@@ -9,7 +9,6 @@ import (
 	"crypto/x509/pkix"
 	"encoding/json"
 	"encoding/pem"
-	"io"
 	"math/big"
 	"net"
 	"net/http"
@@ -38,11 +37,10 @@ type recordedRequest struct {
 }
 
 // newTestServer starts an httptest server that records each request and
-// serves the given handler. A JSON array the handler writes is answered with
-// the X-Total-Count that counts it, the way the forge reports a listing
-// (§forgejo/client/listing): with no total a listing runs to an empty page,
-// and a handler serving its rows on every page would never end. A handler that
-// reports a total of its own is served exactly as it wrote.
+// serves the given handler. A handler serving a listing reports its own
+// X-Total-Count, the way the forge reports a listing (§forgejo/client/listing):
+// a listing with no total runs to an empty page, so a list handler that
+// answers every page with rows must say how many rows the listing holds.
 func newTestServer(t *testing.T, handler http.HandlerFunc) (*httptest.Server, *recordedRequest) {
 	t.Helper()
 	rec := &recordedRequest{}
@@ -51,25 +49,7 @@ func newTestServer(t *testing.T, handler http.HandlerFunc) (*httptest.Server, *r
 		rec.path = r.URL.Path
 		rec.query = r.URL.Query()
 		rec.auth = r.Header.Get("Authorization")
-		written := httptest.NewRecorder()
-		handler(written, r)
-		resp := written.Result()
-		defer resp.Body.Close()
-		body, err := io.ReadAll(resp.Body)
-		if err != nil {
-			t.Fatalf("read the test server's response: %v", err)
-		}
-		var rows []json.RawMessage
-		if resp.Header.Get("X-Total-Count") == "" && json.Unmarshal(body, &rows) == nil {
-			resp.Header.Set("X-Total-Count", strconv.Itoa(len(rows)))
-		}
-		for name, values := range resp.Header {
-			for _, v := range values {
-				w.Header().Add(name, v)
-			}
-		}
-		w.WriteHeader(resp.StatusCode)
-		_, _ = w.Write(body)
+		handler(w, r)
 	}))
 	t.Cleanup(srv.Close)
 	return srv, rec
@@ -104,6 +84,7 @@ func TestNew_TrimsTrailingSlash(t *testing.T) {
 
 func TestListOrgRepositories(t *testing.T) {
 	srv, rec := newTestServer(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Total-Count", "2")
 		_ = json.NewEncoder(w).Encode([]map[string]any{
 			{
 				"id": 1, "name": "maitred", "full_name": "acme/maitred",
@@ -252,10 +233,9 @@ func TestListOpenIssues_TotalCompletesAShortPage(t *testing.T) {
 
 // TestListOrgRepositories_NoTotalPagesUntilEmpty: where the forge reports no
 // total, a short page is not the end of the listing — paging continues until a
-// page arrives empty (§forgejo/client/listing). The shared test server reports
-// the total of the listing it serves, so this listing is served directly.
+// page arrives empty (§forgejo/client/listing). The handler reports no total.
 func TestListOrgRepositories_NoTotalPagesUntilEmpty(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv, _ := newTestServer(t, func(w http.ResponseWriter, r *http.Request) {
 		page, _ := strconv.Atoi(r.URL.Query().Get("page"))
 		n := 50
 		if page == 3 {
@@ -272,8 +252,7 @@ func TestListOrgRepositories_NoTotalPagesUntilEmpty(t *testing.T) {
 			}
 		}
 		_ = json.NewEncoder(w).Encode(repos)
-	}))
-	t.Cleanup(srv.Close)
+	})
 
 	repos, err := New(srv.URL, "test-token", nil).ListOrgRepositories("acme")
 	if err != nil {
@@ -286,6 +265,7 @@ func TestListOrgRepositories_NoTotalPagesUntilEmpty(t *testing.T) {
 
 func TestListOpenIssues(t *testing.T) {
 	srv, rec := newTestServer(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Total-Count", "1")
 		_ = json.NewEncoder(w).Encode([]map[string]any{
 			issueJSON(48, "acme/maitred"),
 		})
@@ -322,6 +302,7 @@ func TestListOpenIssues(t *testing.T) {
 
 func TestListOpenPullRequests(t *testing.T) {
 	srv, rec := newTestServer(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Total-Count", "1")
 		_ = json.NewEncoder(w).Encode([]map[string]any{
 			{
 				"number": 58, "title": "a PR", "state": "open",
@@ -560,6 +541,7 @@ func TestIssueBlocks_CrossRepo(t *testing.T) {
 		}
 		blocked := issueJSON(7, "acme/other-repo")
 		blocked["labels"] = []map[string]any{{"name": "outcome"}}
+		w.Header().Set("X-Total-Count", "2")
 		_ = json.NewEncoder(w).Encode([]map[string]any{
 			pr,
 			blocked,
@@ -611,6 +593,7 @@ func TestIssueDependencies(t *testing.T) {
 			"url":    "https://forge.example.com/acme/maitred/pulls/46",
 			"merged": false,
 		}
+		w.Header().Set("X-Total-Count", "2")
 		_ = json.NewEncoder(w).Encode([]map[string]any{
 			issueJSON(47, "acme/maitred"),
 			pr,
@@ -638,6 +621,7 @@ func TestIssueDependencies(t *testing.T) {
 
 func TestListPullRequestReviews(t *testing.T) {
 	srv, rec := newTestServer(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Total-Count", "2")
 		_ = json.NewEncoder(w).Encode([]map[string]any{
 			{
 				"state":        "APPROVED",
@@ -682,6 +666,7 @@ func TestListPullRequestReviews(t *testing.T) {
 // §forgejo/decisions/actionable-state-digest).
 func TestListIssueComments(t *testing.T) {
 	srv, rec := newTestServer(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Total-Count", "2")
 		_ = json.NewEncoder(w).Encode([]map[string]any{
 			{"body": "human words", "user": map[string]any{"login": "operator"}},
 			{"body": "anonymous words"},
@@ -1213,6 +1198,7 @@ func TestStrokeHex(t *testing.T) {
 // (§forgejo/client/operations, §forgejo/observability/the-outcomes-view).
 func TestListAllIssues(t *testing.T) {
 	srv, rec := newTestServer(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Total-Count", "1")
 		_ = json.NewEncoder(w).Encode([]map[string]any{
 			issueJSON(48, "acme/maitred"),
 		})
