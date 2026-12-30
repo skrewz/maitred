@@ -26,6 +26,13 @@ import (
 // caps the limit query parameter at 50.
 const pageLimit = 50
 
+// maxListPages bounds one listing at ten thousand rows: the reported total
+// already bounds paging on the total path, but a forge that ignores the page
+// parameter — or one whose rows churn under offset paging — can keep every
+// page non-empty on the path an empty page is meant to settle, so that path
+// needs a ceiling of its own (§forgejo/client/listing).
+const maxListPages = 200
+
 // Repository is a Forgejo repository, slimmed to the fields the engine
 // needs (§forgejo/client/operations).
 type Repository struct {
@@ -486,7 +493,7 @@ func repoPath(owner, repo string) string {
 // never nil.
 func listAll[T any](c *Client, path string, params ...string) ([]T, error) {
 	all := []T{}
-	for page := 1; ; page++ {
+	for page := 1; page <= maxListPages; page++ {
 		q := url.Values{}
 		q.Set("page", strconv.Itoa(page))
 		q.Set("limit", strconv.Itoa(pageLimit))
@@ -513,6 +520,7 @@ func listAll[T any](c *Client, path string, params ...string) ([]T, error) {
 			return all, nil
 		}
 	}
+	return nil, fmt.Errorf("forgejo: enumeration of %s failed: %d pages arrived without the listing ending", path, maxListPages)
 }
 
 // incompleteEnumeration names a listing the client could not prove

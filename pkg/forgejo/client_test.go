@@ -295,6 +295,28 @@ func TestListOrgRepositories_NoTotalPagesUntilEmpty(t *testing.T) {
 	}
 }
 
+// TestListOrgRepositories_StuckPagingFailsAtTheCeiling: a forge that ignores
+// the page parameter answers every page with the same rows, so no page ever
+// arrives empty; the listing fails as an enumeration rather than appending
+// duplicates forever (§forgejo/client/listing, maitred#342 review 70378).
+func TestListOrgRepositories_StuckPagingFailsAtTheCeiling(t *testing.T) {
+	var requests atomic.Int64
+	srv, _ := newTestServer(t, func(w http.ResponseWriter, r *http.Request) {
+		requests.Add(1)
+		_, _ = w.Write([]byte(threeRows))
+	})
+	_, err := New(srv.URL, "test-token", nil).ListOrgRepositories("acme")
+	if err == nil {
+		t.Fatal("ListOrgRepositories succeeded on a forge that never ends the listing")
+	}
+	if !strings.Contains(err.Error(), "enumeration") {
+		t.Errorf("error = %q, want it to name the enumeration", err)
+	}
+	if n := requests.Load(); n != maxListPages {
+		t.Errorf("%d requests, want the ceiling of %d", n, maxListPages)
+	}
+}
+
 func TestListOpenIssues(t *testing.T) {
 	srv, rec := newTestServer(t, func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Total-Count", "1")
