@@ -576,7 +576,9 @@ func reportedTotal(header http.Header) (int, bool) {
 // Every operation here — each read and the engine's one mutation — goes
 // through it, so the auth header, the response ceiling and the non-2xx rule
 // are stated once and a new operation cannot drift away from them
-// (§forgejo/client/operations, §forgejo/client/errors).
+// (§forgejo/client/operations, §forgejo/client/errors). The listing deadline
+// is the only context the client owns: no operation takes a context, so a
+// caller can neither cancel a request nor bound it.
 func (c *Client) doJSON(ctx context.Context, method, path string, payload any) ([]byte, http.Header, error) {
 	var reqBody io.Reader
 	if payload != nil {
