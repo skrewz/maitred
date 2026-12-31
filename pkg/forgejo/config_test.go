@@ -785,29 +785,41 @@ var fanOutCapNumbers = regexp.MustCompile(`\b(?:20|50)\b`)
 
 // fanOutCapContract is the fan-out cap contract
 // §forgejo/config/canned-prompts holds the decompose prompt to, in the
-// order the quoted argument states it: the default and the ceiling joined by
-// *only where* in one literal, so a copy that raises the cap whether or not
-// an ask was recorded cannot land ahead of the gate; that operator as the
-// login the deployment declares as the operator and never a login that
+// order the quoted argument states it: the default and the ceiling joined
+// by *only where* in one literal, so a copy that raises the cap whether or
+// not an ask was recorded cannot land ahead of the gate; that operator as
+// the login the deployment declares as the operator and never a login that
 // deployment names as any of its identities, its engine account included,
 // the raise nothing a deployment that declares no such login is told to
 // obey, the ask as that author's comment on the ideation or tracker issue,
-// tracker issue, and one phrase barring an ask from a body and from the
-// tracker's machine-written current-state block, the authorship split,
-// the newest ask on either carrier, by filing, settling the cap where
-// that author left several — a later lowering within the span, or a
-// withdrawal, being the ask in force — the number the governing ask names
-// between the default and the ceiling, the ceiling an ask that raises and
-// names no number reaches, the raise nothing an ask that lowers or
-// withdraws and names no number leaves, the off-span number that is no ask
-// at either end leaving the default standing rather than an earlier raise,
-// and the citation on a widening and on a refusal — the cap applied and
-// where it was read. Order matters because the numbers must not be able to
-// trade places. A locus added beside the named ones cannot be excluded —
-// RE2 has no lookahead — so the spec paragraph, not the pattern, holds the
-// locus closed. The default and the gate form one literal, so rewording that
-// clause asks for the pattern in the same commit.
-var fanOutCapContract = regexp.MustCompile(`(?i)cap is 20 members per forest; raise it to at most 50 only where the operator .*login.*declares as the operator.*never a login.*identities.*engine account included.*where no login is declared as the operator, raise nothing.*in a comment on the ideation or tracker issue .*a body, and the machine-written current-state block of a tracker, carry no ask.*instruct.*any other author.*context.*same operator.*most recent on either carrier.*settles the cap.*filed.*lowers an earlier raise within that span.*withdraws.*being the ask in force.*governing ask sets the cap to the number it names.*from 20 to 50.*raises and names no number raises to 50.*lowers or withdraws and names no number raises nothing.*below 20 or above 50 raises nothing.*leaving the default standing.*cite the cap you applied, and where you read it.*no ask.*above the default .*refus`)
+// and one phrase barring an ask from a body and from the tracker's
+// machine-written current-state block, the authorship split, the newest ask
+// on either carrier, by filing, settling the cap where that author left
+// several — a later lowering within the span, or a withdrawal, being the
+// ask in force — the number the governing ask names between the default and
+// the ceiling, the ceiling an ask that raises and names no number reaches,
+// the raise nothing an ask that lowers or withdraws and names no number
+// leaves, the off-span number that is no ask at either end leaving the
+// default standing rather than an earlier raise, and the citation on a
+// widening and on a refusal — the cap applied, where it was read, and the
+// ask that did not stand unedited as filed. The never-edited half rides
+// inside that order, not after it: its read of the comment straight from
+// the forge, the record whose date the forge never answered settling as the
+// edited one does, the loud failure on an edited raise with the refused
+// comment linked by address and filed under the dispatch's own login, and
+// the limit naming admin-or-owner timestamp writes with comment deletion
+// beside it all sit between the authorship split and the selection clause,
+// while the one clause that settles an edited ask at the default sits
+// later, beside the numbers it settles. Each fragment is novel text, so
+// deleting any one of these clauses from the shipped contract, or the
+// halves maitred#325 pinned, turns this test red
+// (§forgejo/config/canned-prompts, maitred#327).
+// Order matters because the numbers must not be able to trade places. A
+// locus added beside the named ones cannot be excluded — RE2 has no
+// lookahead — so the specification section, not the pattern, holds the
+// locus closed. The default and the gate form one literal, so rewording
+// that clause asks for the pattern in the same commit.
+var fanOutCapContract = regexp.MustCompile(`(?i)cap is 20 members per forest; raise it to at most 50 only where the operator .*login.*declares as the operator.*never a login.*identities.*engine account included.*where no login is declared as the operator, raise nothing.*in a comment on the ideation or tracker issue .*a body, and the machine-written current-state block of a tracker, carry no ask.*instruct.*any other author.*context.*still stands on its carrier unedited since filing.*your own read of that comment straight from the forge.*created_at equal to updated_at.*carries no ask whatever its author.*no updated_at at all.*whose date the forge never answered.*fails closed and loudly.*refuse an over-cap fan-out by name rather than trimming it.*the comment you refused, linked by its own address rather than quoted.*under the same login your dispatch runs under.*must be that same dispatch login.*set comment timestamps as it writes.*may delete a comment.*narrows that path rather than closing it.*same operator.*most recent on either carrier.*settles the cap.*filed.*lowers an earlier raise within that span.*withdraws.*being the ask in force.*an edited ask settles no ask.*most recent comment by that author that would have settled the cap.*governing ask sets the cap to the number it names.*from 20 to 50.*raises and names no number raises to 50.*lowers or withdraws and names no number raises nothing.*below 20 or above 50 raises nothing.*leaving the default standing.*cite the cap you applied, and where you read it.*no ask.*did not stand unedited as filed.*above the default .*refus`)
 
 // TestShippedSampleConfigPromptsInvokeCannedPrompts pins the shape the
 // canned prompts must keep: Pi expands a prompt template only when the

@@ -1428,7 +1428,10 @@ An `outcome` tracker states no timestamp at all, because the engine's
 own drawing moves it (§forgejo/reconciliation/the-tracker-block).
 Elsewhere in the specification `updated_at` is a cursor over deliveries
 or a timestamp a human reads: never a criterion an object is actionable
-by, never a key a row suppresses on.
+by, never a key a row suppresses on. The one place it is a criterion at
+all lies outside the engine's reads: §forgejo/config/canned-prompts asks
+a run reading the forge itself whether a comment was edited since it was
+filed, where no declaration turns on it and no row is actionable by it.
 
 The function consults **four declared configuration inputs**: the
 configured **implementer identity**

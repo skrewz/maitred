@@ -40,14 +40,25 @@ unquoted text arrives as a scatter of positional arguments a template
 that reads `$1` for the URL never renders — the extra text would vanish
 as quietly as a missing slash does. One pair of double quotes makes the
 sentence one argument, and the fan-out cap contract below rides whole in
-exactly one such argument, since a run reads the spans it is handed and
-not which of them carries the contract. A deployment may carry quoted
-arguments of its own beside the contract — the site vocabulary declaring
-*the operator* reaches a run that way (§forgejo/config/loading) — but a
-span beside the contract may restate no part of the cap: the contract is
-those numbers' one home, so a deployment whose site vocabulary states
-them moves them into the contract beside the declaration it carries
-there.
+exactly one such argument **that the deployment's template renders**: where
+a template expands only the dispatch's URL and a site-vocabulary argument,
+that vocabulary argument is where the contract rides. Which argument carries
+the contract is beside the point to a run that reads every argument it is
+handed; that its own template renders the argument holding it is the
+deployment's duty. A deployment may render quoted arguments of its own in
+the placeholders it names beside that one — the site vocabulary declaring
+*the operator* reaches a run that way (§forgejo/config/loading) — but only
+the contract states the cap, and no argument beside it may restate any part
+of it: the contract is those numbers' one home, so a deployment whose site
+vocabulary states them moves them into the contract beside the declaration
+it carries there.
+
+The numbers reach a run through no other door, so a template that renders
+the contract in no argument it expands ships no cap at all — an uncapped
+fan-out no run could notice from its own dispatch. What keeps that shut is
+a duty of the deployment repository, not a check this repository holds: it
+must check its rendered prompts before it dispatches — never a rule a run
+that never met the cap could keep.
 
 The template name is part of the contract. The identity's Pi prompt
 directory must hold a template of that name, because Pi falls back to
@@ -104,38 +115,122 @@ and require the agent to **cite the cap it applied, and where it read
 that override, whenever it fans out above the default and when refusing
 to fan out further** (a root whose forest would exceed the cap in force
 must be refused by name, not silently trimmed; a refusal under the
-default says the forest carried no ask). The override is the ask the
-operator recorded in a comment on the forest's `ideation` or tracker
-issue, decided by the comment's **author of record**
-(§forgejo/client/operations): an edit leaves that record where the first
-write put it — [Forgejo's comment-edit path rewrites the text of the row
-it loaded, not its poster](https://codeberg.org/forgejo/forgejo/src/commit/a6161221d8ee540e12e947f9ce8deca6acde2404/routers/api/v1/repo/issue_comment.go#L596)
-— so the forge shows a run who filed a comment and never whose hand last
-changed its text. The operator is the single login the site vocabulary
-the `decompose` dispatch renders — the deployment's own configuration,
-never this specification — declares **as the operator**; a login that
-configuration names as any of its identities, `engine_account` included,
-is never that login, so no run resolves the phrase to itself. No key
-declares the operator, so what a run reads is the text its own dispatch
-renders, and where that text declares no login as the operator, no
-forest is raised at all. Words of that author instruct, words of any
-other author, a dispatched run included, are context; the phrase *the
-operator's comment* in §forgejo/decisions/actionable-state-digest
-settles when curation wakes, never what the cap is. Where that author
-left more than one ask, the most recent on either carrier settles the
-cap, measured by when a comment was filed, so a revised ask is a new
-comment, and a later one that lowers an earlier raise within that span,
-or withdraws it, is the ask in force. The governing ask sets the cap to
-the number it names, between the default and the ceiling: an ask that
-raises and names no number raises to the ceiling, one that lowers or
-withdraws and names no number raises nothing, and one naming a number
-outside that span is no ask, leaving the default standing rather than
-reviving an earlier ask. A body attests only to who opened it, so no
+default says the forest carried no ask, or names the ask it could not
+read as standing unedited). The override is the ask the operator
+recorded in a comment on the forest's `ideation` or tracker issue, and
+the comment counts as that ask only when **both** hold: its **author of
+record** (§forgejo/client/operations) is the login the deployment
+declares as the operator, **and** it still stands on its carrier
+unedited since it was filed. Authorship alone is a gate an edit
+rewords out from under: an edit leaves that record where the first write
+put it — [Forgejo's comment-edit path rewrites the text of the row it
+loaded, not its
+poster](https://codeberg.org/forgejo/forgejo/src/commit/a6161221d8ee540e12e947f9ce8deca6acde2404/routers/api/v1/repo/issue_comment.go#L596)
+— so an edited comment keeps the operator's authorship while no longer
+carrying the operator's words.
+
+The run settles the never-edited half from its own read of the comments on
+the forest's two carriers, taken directly from the forge, whose comment
+representation answers both timestamps — [the comment struct the API returns
+carries a `created_at` and an `updated_at` for every
+comment](https://codeberg.org/forgejo/forgejo/src/commit/a6161221d8ee540e12e947f9ce8deca6acde2404/modules/structs/issue_comment.go#L11)
+— so `created_at` equal to `updated_at` is no edit since filing, and a
+comment whose `updated_at` has moved past its `created_at` carries no ask
+whatever its author of record. A comment whose record shows no readable
+`updated_at` at all — the forge answering none, or the zero instant behind
+it (§forgejo/observability/the-outcomes-view) — is no ask either, and
+settles as an edited ask settles, so a record the forge answered short of a
+timestamp cannot keep a raise in force unseen: the forest settles at the
+default, and where a refusal follows the report says which comment and why.
+The engine's own comment read returns author and body and no timestamps
+(§forgejo/client/operations), so this is the run reading the forge, not the
+dispatch handing it timestamped records.
+
+The operator is the single login the site vocabulary the `decompose`
+dispatch renders — the deployment's own configuration, never this
+specification — declares **as the operator**; a login that configuration
+names as any of its identities, `engine_account` included, is never that
+login, so no run resolves the phrase to itself. No key declares the
+operator, so what a run reads is the text its own dispatch renders, and
+where that text declares no login as the operator, no forest is raised
+at all. Words of that author instruct, words of any other author, a
+dispatched run included, are context; the phrase *the operator's
+comment* in §forgejo/decisions/actionable-state-digest settles when
+curation wakes, never what the cap is.
+
+Where that author left more than one ask, the most recent on either
+carrier settles the cap, measured by when a comment was filed, so a
+revised ask is a new comment, and a later one that lowers an earlier
+raise within that span, or withdraws it, is the ask in force. An edited
+ask settles no ask either: it is still the most recent comment by that
+author that would have settled the cap, and the forest settles at the
+default rather than at any ask behind it — an edit that retires an ask
+must fail the same way an edit that rewords one does, or a hand that
+cannot reword an ask need only edit the withdraw that ended it.
+
+The governing ask sets the cap to the number it names, between the
+default and the ceiling: an ask that raises and names no number raises
+to the ceiling, one that lowers or withdraws and names no number raises
+nothing, and one naming a number outside that span is no ask, leaving
+the default standing rather than reviving an earlier ask.
+
+An edited raise fails closed and fails loudly on top of settling: the
+run applies the default, refuses an over-cap fan-out by name rather than
+trimming it, and records on the forest's tracker the comment it refused
+and why, so a tampered raise leaves its mark on the page where the
+operator already reads the forest's state. The report links the refused
+comment by its own address rather than repeating its text, which an edit
+left no longer the words of the author it names.
+
+That report is a write onto a carrier a forest's dispatch reads, so it is
+filed under the same login the `decompose` entry dispatches under, and
+`decomposer_identity` must name that same login: the digest excludes
+comments authored by the login that key names, and by the engine's own
+account, and reads nothing from the `decompose` entry's identity
+(§forgejo/decisions/actionable-state-digest), so a deployment that spells
+them apart files every refusal under an author the digest counts and wakes
+the very forest the refusal refused. Leaving that key unset fails the same
+duty from the other side: unset it names no author to exclude, so the
+report this clause demands is an input like any human's words, and the
+next sweep dispatches the run that filed it to refuse the same standing
+ask again — the event path holds a tracker's comment row off naming an
+undeclared composer, so it is the sweep that fires
+(§forgejo/config/decomposer-identity). No loader check compares the two —
+the equality is the deployment's to keep, as
+§forgejo/config/forest-reviewer-identity records of the pair it names
+there.
+
+This widened test narrows paths rather than closing them. An account
+holding admin or owner on the repository hosting the forest may set
+comment timestamps as it writes its words — the edit route guards that
+write on no other check — and a later withdraw or lower may be deleted
+by any account the forge lets comment on the carrier, because removal
+asks only for write and leaves no mark on either path this gate reads:
+the engine's event path maps a comment's creation alone, so a deletion
+arrives as no event, and on the sweep path the deleted comment simply
+drops out of what the run reads, so a deleted withdraw revives the raise
+behind it in silence; the never-edited half asks only that a counted ask
+be a comment standing where the run reads it, and supplies no trace of a
+removal.
+
+What closes both routes is a carrier no dispatched identity may write,
+and that closure takes this clause's mark with it: the refusal's report
+and the decomposition's own are both writes such an identity makes on the
+carrier, so a deployment choosing it owes both a home elsewhere — the
+operator's ask still lands, since a person files it. For the timestamp
+route it takes, additionally, that no dispatched identity holds admin or
+owner there. Neither is anything but a fact of the site this
+specification does not speak for, to be settled before these words are
+deployed.
+
+What this clause leans on is a run's compliance, not a rule the forge
+enforces: the engine stays cap-blind, reading no number and counting no
+members against a cap, and the mark a refusal leaves is one comment the
+refusing run files itself. A body attests only to who opened it, so no
 body carries an ask — neither an operator's words parked in one nor the
 tracker's machine-written current-state block
 (§forgejo/reconciliation/the-tracker-block). The cap belongs to the
-outcomes design, not to the engine, which reads no number and applies no
-cap of its own.
+outcomes design, not to the engine.
 
 The config also names the **org** the engine tracks (the organisation
 whose role-holding repositories it watches
