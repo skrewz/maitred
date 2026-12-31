@@ -1043,6 +1043,23 @@
             }).join('');
         }
 
+        // The forest's approval, worn beside its tracker: one chip per word
+        // the tracker can stand under, the words being the payload's field
+        // and nothing the page composes (§forgejo/observability/the-outcomes-
+        // view, maitred#333).
+        const APPROVAL_CHIPS = {
+            approved: { badge: 'badge-success', text: 'approved', title: 'the tracker stands under approved-forest, and no member owed a read stands outside it' },
+            rejected: { badge: 'badge-error', text: 'rejected', title: 'the tracker stands under unapproved-forest' },
+            no_verdict: { badge: 'badge-none', text: 'no verdict', title: 'no tracker the view reads carries either approved-forest or unapproved-forest' },
+            approved_out_of_date: { badge: 'badge-paused', text: 'approved \u00b7 owed a read', title: 'the tracker stands under approved-forest while the forest holds a member that reading does not cover' },
+        };
+
+        function approvalHtml(approval) {
+            const chip = Object.hasOwn(APPROVAL_CHIPS, approval) ? APPROVAL_CHIPS[approval] : undefined;
+            if (!chip) return '';
+            return `<div class="meta-item"><span class="meta-label">Approval</span><span class="meta-value"><span class="badge ${chip.badge}" title="${escapeHtml(chip.title)}">${escapeHtml(chip.text)}</span></span></div>`;
+        }
+
         // The forest picture the payload carries is Mermaid source
         // arriving at a port that authenticates nothing; the
         // disciplines for drawing it — escaped text, the security
@@ -1277,6 +1294,7 @@
                     <div class="trigger-meta">
                         ${issueCell('Ideation', f.root, 'no open ideation root')}
                         ${issueCell('Tracker', f.tracker, 'no tracker \u2014 this root blocks no outcome issue', Boolean(f.chart))}
+                        ${approvalHtml(f.approval)}
                     </div>
                     ${warningsHtml(f.warnings, f.warnings_walked)}
                     ${f.chart ? `<div class="outcomes-chart" tabindex="0" data-chart-source="${escapeHtml(f.chart)}" data-chart-repo="${escapeHtml(f.repository)}" title="Click to enlarge"><span class="outcomes-chart-svg"></span>${chartHtml(f.chart)}</div>` : ''}

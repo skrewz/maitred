@@ -1741,6 +1741,74 @@ async function testOutcomesPage(page, results) {
     'Switching back renders the current list again'
   ));
 
+  // One chip per word a tracker may stand under, no chip for no_tracker,
+  // which the row's tracker cell states instead, and no chip where the
+  // payload states no word or a word that names no chip
+  // (§forgejo/observability/the-outcomes-view, maitred#333).
+  const approval = await page.evaluate(() => {
+    const forest = (number, label) => ({
+      repository: 'o/out',
+      root: { number, repository: 'o/out', title: label, state: 'closed', html_url: `https://forge.example.com/o/out/issues/${number}` },
+      tracker: { number: number + 1, repository: 'o/out', title: `${label} tracker`, state: 'open', html_url: `https://forge.example.com/o/out/issues/${number + 1}` },
+      warnings: [],
+      warnings_walked: true,
+    });
+    const words = ['approved', 'rejected', 'no_verdict', 'approved_out_of_date', 'no_tracker'];
+    const rows = words.map((word, i) => {
+      const row = forest(10 + 2 * i, `forest ${i}`);
+      row.approval = word;
+      // The word the payload states for a root that blocks no outcome
+      // issue arrives with no tracker, the way the enumeration states it.
+      if (word === 'no_tracker') row.tracker = null;
+      return row;
+    });
+    // The next row is an engine older than the field: no word at all, and
+    // a guess would read as a verdict the payload never stated.
+    rows.push(forest(20, 'older engine'));
+    // And a word that names a prototype rather than a state wears no chip
+    // either.
+    const polluted = forest(22, 'a word that is no chip');
+    polluted.approval = '__proto__';
+    rows.push(polluted);
+    renderOutcomes({ engine_status: 'enabled', forests: rows, past_forests: [] });
+    return [...document.querySelectorAll('#outcomes-list .outcomes-row')].map(row => {
+      const cell = [...row.querySelectorAll('.meta-item')]
+        .find(el => el.querySelector('.meta-label')?.textContent === 'Approval');
+      const chip = cell?.querySelector('.badge');
+      return {
+        label: cell?.querySelector('.meta-label')?.textContent ?? null,
+        word: chip?.textContent ?? null,
+        colour: chip ? [...chip.classList].find(c => c !== 'badge') ?? '' : null,
+        title: chip?.getAttribute('title') ?? null,
+        texts: [...row.querySelectorAll('.meta-item')].map(el => el.textContent),
+      };
+    });
+  });
+  const approvalWords = approval.map(r => r.word);
+  results.push(assert(
+    JSON.stringify(approvalWords) === JSON.stringify(['approved', 'rejected', 'no verdict', 'approved \u00b7 owed a read', null, null, null]),
+    `One approval chip per word a tracker may stand under, and none where the payload states no word or no_tracker (got: ${JSON.stringify(approvalWords)})`
+  ));
+  results.push(assert(
+    approval.every(r => r.word === null || r.label === 'Approval')
+      && approval[0]?.colour === 'badge-success' && approval[1]?.colour === 'badge-error'
+      && approval[2]?.colour === 'badge-none',
+    `The chip is labelled and coloured by the verdict it states (got: ${JSON.stringify(approval.map(r => [r.label, r.colour]))})`
+  ));
+  results.push(assert(
+    approval[3]?.colour === 'badge-paused' && /approved/.test(approval[3]?.word ?? '')
+      && /owed a read/.test(approval[3]?.word ?? '')
+      && /does not cover/.test(approval[3]?.title ?? ''),
+    `A forest whose approval has drifted says both halves at once, in neither's colour alone (got: ${JSON.stringify(approval[3])})`
+  ));
+  // The absence the payload's fifth word states is stated once, in the
+  // tracker cell of the row, rather than twice across the row.
+  results.push(assert(
+    approval[4]?.word === null
+      && approval[4]?.texts.filter(t => /no tracker/i.test(t)).length === 1,
+    `A forest whose root blocks no tracker states that absence once, in its tracker cell (got: ${JSON.stringify(approval[4]?.texts)})`
+  ));
+
   // A forest whose ideation root is open is uncommissioned —
   // commissioning being the root's closure — and its row renders with a
   // greyed-out look, so it reads apart at a glance from a commissioned

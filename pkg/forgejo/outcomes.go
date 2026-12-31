@@ -3,6 +3,7 @@ package forgejo
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 )
@@ -47,6 +48,34 @@ type ForestIssue struct {
 	// renders as no badge rather than as infinite age.
 	UpdatedAt time.Time `json:"updated_at"`
 }
+
+// The approval words the outcomes payload states for each forest: the
+// view's own vocabulary rather than a label, and a rendering of state
+// nothing dispatches, holds off or gates on
+// (§forgejo/observability/the-outcomes-view,
+// §forgejo/decisions/transition-table, §forgejo/decisions/actions).
+const (
+	// ApprovalApproved is a tracker of the forest standing under
+	// LabelApprovedForest with no member owed a read standing outside that
+	// approval (§forgejo/observability/the-outcomes-view).
+	ApprovalApproved = "approved"
+	// ApprovalRejected is a tracker standing under LabelUnapprovedForest,
+	// no approval standing beside it (§forgejo/decisions/transition-table).
+	ApprovalRejected = "rejected"
+	// ApprovalNoVerdict is no tracker of the forest stating either verdict
+	// label (§forgejo/observability/the-outcomes-view).
+	ApprovalNoVerdict = "no_verdict"
+	// ApprovalOutOfDate is a tracker standing under LabelApprovedForest
+	// while the forest holds a member that reading does not cover, so the
+	// forest is owed the fresh read that would cover it — the fact the
+	// gate words member by member (§forgejo/decisions/actions,
+	// §forgejo/state/forest-digest, maitred#332).
+	ApprovalOutOfDate = "approved_out_of_date"
+	// ApprovalNoTracker is a forest whose root blocks no outcome issue: no
+	// verdict can stand on an object that does not exist, so the view
+	// states the absence rather than guessing (§forgejo/client/operations).
+	ApprovalNoTracker = "no_tracker"
+)
 
 // Forest is one forest of the view: the outcomes repository it grew in,
 // the ideation root it grew from, and the outcome tracker the root blocks
@@ -106,6 +135,13 @@ type Forest struct {
 	// walk that found nothing, and a finished forest's empty was never
 	// read (§forgejo/observability/the-warnings-a-forest-carries).
 	WarningsWalked bool `json:"warnings_walked"`
+	// Approval is whether anyone has read this forest, and whether that
+	// reading still covers it: one word of the set above, read from the
+	// forest's own trackers and, where an approval stands, from the coverage
+	// record the forest's slot keeps beside its digest
+	// (§forgejo/observability/the-outcomes-view, §forgejo/state/forest-
+	// digest, maitred#333).
+	Approval string `json:"approval"`
 	// heldBack is this forest's waits in the shape the held-back view
 	// serves them — the warning fields alongside the walked row's
 	// labels (§forgejo/observability/the-held-back-view).
@@ -310,15 +346,143 @@ func (e *Engine) recordForestCharts(forests []Forest, sources []string, at time.
 // a row that lives where the listing was made, so rootRepo is the fallback
 // (§forgejo/client/operations).
 func trackerBlockedBy(blocked []Issue, rootRepo string) *ForestIssue {
+	row, repo := forestTrackerRow(blocked, rootRepo)
+	if row == nil {
+		return nil
+	}
+	tracker := forestIssue(*row, repo)
+	return &tracker
+}
+
+// isForestTracker states which rows of a root's blocks listing are the
+// forest's trackers — no delivery, and a tracker rather than another
+// forest's root. forestTrackerRow picks its tracker by this test and
+// forestApproval weighs verdicts over every row that passes it, so the
+// pairing and the weighing cannot drift apart
+// (§forgejo/observability/the-outcomes-view, maitred#333).
+func isForestTracker(row *Issue) bool {
+	return !row.IsPull && isTracker(row)
+}
+
+// forestTrackerRow is the forest's tracker as the graph carries it, beside
+// the repository it lives in — the pairing trackerBlockedBy applies, spelled
+// for the readers that need the row itself or its absence rather than a
+// slimmed row. A blocks row naming no repository lives where the listing was
+// made, so rootRepo is the fallback (§forgejo/client/operations).
+func forestTrackerRow(blocked []Issue, rootRepo string) (*Issue, string) {
 	for i := range blocked {
 		row := &blocked[i]
-		if row.IsPull || !isTracker(row) {
-			continue // a delivery carries no forest, and a root's row is another forest's root
+		if !isForestTracker(row) {
+			continue
 		}
-		tracker := forestIssue(*row, rootRepo)
-		return &tracker
+		repo := rowRepository(row, rootRepo)
+		return row, repo
 	}
-	return nil
+	return nil, ""
+}
+
+// forestApproval reads the one word the outcomes view states for a forest:
+// the standing verdict of the trackers that state one, weighed the way the
+// fold folds it and the gate weighs it, and — where an approval stands and a
+// tracker still stands open to be read — whether the members that read named
+// still are the members the forest has. The words, which tracker rows state a
+// verdict, the fail-closed read of the coverage record and the remit every row
+// of the forest pays are the specification's (§forgejo/observability/the-outcomes-view,
+// §forgejo/state/forest-digest, §forgejo/decisions/actions,
+// §forgejo/webhook/repository-roles, maitred#333).
+func (e *Engine) forestApproval(rootRepo string, rootNumber int, blocked []Issue) (string, error) {
+	if tracker, _ := forestTrackerRow(blocked, rootRepo); tracker == nil {
+		return ApprovalNoTracker, nil
+	}
+	// A second tracker of the same forest carries its verdict beside the
+	// first, and an open tracker states that verdict while a closed row
+	// states nothing unless no tracker of the forest stands open at all: the
+	// labels are ORed across those rows the way the fold folds them and the
+	// gate weighs them, so a forest whose first tracker carries nothing
+	// while a second stands approved is approved here too
+	// (§forgejo/decisions/transition-table,
+	// §forgejo/decisions/actionable-state-digest, maitred#302, maitred#332).
+	var approved, unapproved, trackerOpen bool
+	var closedApproved, closedUnapproved bool
+	for i := range blocked {
+		row := &blocked[i]
+		if !isForestTracker(row) {
+			continue
+		}
+		repo := rowRepository(row, rootRepo)
+		admits, err := e.remitAdmits(repo, rootRepo)
+		if err != nil {
+			return "", fmt.Errorf("forgejo: outcomes: scope of the forest tracker %s: %w", forestRef(repo, row.Number), err)
+		}
+		if !admits {
+			e.log.Debug("outcomes: a tracker in a repository no maitred role names contributes no verdict",
+				"root", forestRef(rootRepo, rootNumber), "row", forestRef(repo, row.Number))
+			continue
+		}
+		if row.State == "open" {
+			approved = approved || hasLabel(row, LabelApprovedForest)
+			unapproved = unapproved || hasLabel(row, LabelUnapprovedForest)
+			trackerOpen = true
+			continue
+		}
+		closedApproved = closedApproved || hasLabel(row, LabelApprovedForest)
+		closedUnapproved = closedUnapproved || hasLabel(row, LabelUnapprovedForest)
+	}
+	if !trackerOpen {
+		approved, unapproved = closedApproved, closedUnapproved
+	}
+	standing, rejected := verdictStanding(approved, unapproved)
+	switch {
+	case rejected:
+		return ApprovalRejected, nil
+	case !standing:
+		return ApprovalNoVerdict, nil
+	case !trackerOpen:
+		// The read coverage is owed of an open tracker alone
+		// (§forgejo/decisions/actions).
+		return ApprovalApproved, nil
+	}
+	var owed []string
+	for i := range blocked {
+		row := &blocked[i]
+		if !forestMemberRow(row) {
+			continue
+		}
+		repo := rowRepository(row, rootRepo)
+		admits, err := e.remitAdmits(repo, rootRepo)
+		if err != nil {
+			return "", fmt.Errorf("forgejo: outcomes: scope of the forest member %s: %w", forestRef(repo, row.Number), err)
+		}
+		// The record was stamped from the rows the fold folded, and the
+		// fold read no fact from a row no role admits: counting it here
+		// would owe the forest a read for a graph the engine never read
+		// (§forgejo/webhook/repository-roles).
+		if !admits {
+			e.log.Debug("outcomes: a member in a repository no maitred role names is owed no read",
+				"root", forestRef(rootRepo, rootNumber), "row", forestRef(repo, row.Number))
+			continue
+		}
+		owed = append(owed, forestRef(repo, row.Number))
+	}
+	if len(owed) == 0 {
+		// No member the approval could have missed, and no slot to ask.
+		return ApprovalApproved, nil
+	}
+	key := ForestKey(rootRepo, rootNumber)
+	stored, err := e.store.Load(key)
+	if err != nil {
+		return "", fmt.Errorf("forgejo: outcomes: coverage record of %s: %w", key.String(), err)
+	}
+	var covered []string
+	if stored != nil {
+		covered = stored.ApprovedMembers
+	}
+	for _, member := range owed {
+		if !slices.Contains(covered, member) {
+			return ApprovalOutOfDate, nil
+		}
+	}
+	return ApprovalApproved, nil
 }
 
 // updateRecordedForest is the recorded set's one single-row update: it finds
@@ -416,10 +580,7 @@ func (e *Engine) recordForestWarnings(forest Forest, at time.Time, warnings []Fo
 // — the same rule the digest applies to that row
 // (§forgejo/client/operations, §forgejo/decisions/actionable-state-digest).
 func forestIssue(i Issue, fallback string) ForestIssue {
-	repo := i.Repository
-	if repo == "" {
-		repo = fallback
-	}
+	repo := rowRepository(&i, fallback)
 	return ForestIssue{
 		Number:     i.Number,
 		Repository: repo,
@@ -535,6 +696,11 @@ func (e *Engine) enumerateForests() ([]Forest, error) {
 			// (recordForestCharts, §forgejo/reconciliation/the-tracker-block,
 			// §forgejo/reconciliation/the-sweep).
 			forest.Tracker = trackerBlockedBy(blocked, root.Repository)
+			approval, err := e.forestApproval(root.Repository, root.Number, blocked)
+			if err != nil {
+				return nil, fmt.Errorf("forgejo: outcomes: approval of forest %s#%d: %w", root.Repository, root.Number, err)
+			}
+			forest.Approval = approval
 			// The warning walk is the digest's one hop out of the root
 			// (§forgejo/decisions/commissioning,
 			// §forgejo/observability/the-warnings-a-forest-carries). Its

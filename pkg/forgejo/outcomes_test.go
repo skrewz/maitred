@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"log/slog"
+	"os"
 	"reflect"
 	"strconv"
 	"strings"
@@ -1826,5 +1827,542 @@ func TestForests_ForestSplitIsOnePicture(t *testing.T) {
 	}
 	if len(past) != 1 || past[0].Root.Number != 52 {
 		t.Errorf("past half = %+v, want the finished forest", past)
+	}
+}
+
+// The approval each forest's row states: the reviewer's standing verdict,
+// read from the tracker's own labels, and — where an approval stands — the
+// coverage record the forest's slot keeps beside its digest. The word is a
+// rendering of state, read fresh on every enumeration and remembered
+// nowhere (§forgejo/observability/the-outcomes-view,
+// §forgejo/state/forest-digest, maitred#332).
+
+// outcomesMember builds one member row of the fixture forest: an open work
+// item of the outcomes repository, no tracker and no ideation root.
+func outcomesMember(number int, labels ...string) Issue {
+	return Issue{
+		Number:     number,
+		Title:      "member " + strconv.Itoa(number),
+		State:      "open",
+		Labels:     labels,
+		Repository: "o/out",
+		UpdatedAt:  testUpdatedAt,
+		HTMLURL:    issueURL(number),
+	}
+}
+
+// stageForestMembers stages one forest with its members beside its root and
+// tracker: the root's blocks read names the tracker first and the members
+// after it, the shape that read answers with
+// (§forgejo/observability/the-outcomes-view).
+func stageForestMembers(api *fakeAPI, root, tracker Issue, members ...Issue) {
+	stageForestRows(api, root, append([]Issue{tracker}, members...)...)
+}
+
+// stageForestRows stages one forest from every row its root blocks, in the
+// order the blocks read answers with — the shape a forest holding more than
+// one tracker arrives in (§forgejo/observability/the-outcomes-view).
+func stageForestRows(api *fakeAPI, root Issue, rows ...Issue) {
+	api.openIssues["out"] = append([]Issue{root}, rows...)
+	api.blocks[root.Number] = rows
+	for i := range rows {
+		row := rows[i]
+		api.issues[row.Number] = &row
+	}
+	api.issues[root.Number] = &root
+}
+
+// approvalCoverage writes the record the last read of the verdict covered
+// into the fixture forest's slot (§forgejo/state/forest-digest).
+func approvalCoverage(t *testing.T, store *Store, rootNumber int, members ...string) {
+	t.Helper()
+	if err := store.Save(ForestKey("o/out", rootNumber), Watermark{ApprovedMembers: members}); err != nil {
+		t.Fatalf("save forest slot: %v", err)
+	}
+}
+
+// TestForests_ApprovalVerdicts: the three words the tracker's labels state
+// on their own — the approval, the rejection, and the absence of either —
+// beside the fourth, the forest whose root blocks no tracker and so stands
+// under no verdict at all
+// (§forgejo/observability/the-outcomes-view, maitred#333).
+func TestForests_ApprovalVerdicts(t *testing.T) {
+	cases := []struct {
+		name   string
+		labels []string
+		want   string
+	}{
+		{"approval stands", []string{LabelApprovedForest}, ApprovalApproved},
+		{"rejection stands", []string{LabelUnapprovedForest}, ApprovalRejected},
+		// The approval outranks a rejection standing beside it: the
+		// reviewer wrote it in the read the rejection asked for
+		// (verdictStanding, §forgejo/decisions/transition-table).
+		{"both labels stand", []string{LabelApprovedForest, LabelUnapprovedForest}, ApprovalApproved},
+		{"neither label stands", nil, ApprovalNoVerdict},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			eng, api, _, store := newTestEngine(t)
+			api.repos = []Repository{outcomesRepo("o/out")}
+			root := outcomesRoot(51, "forest with a verdict")
+			tracker := outcomesTracker(71, "the tracker that carries it")
+			tracker.Labels = append(tracker.Labels, tc.labels...)
+			member := outcomesMember(80)
+			stageForestMembers(api, root, tracker, member)
+			approvalCoverage(t, store, 51, "o/out#80")
+
+			forests, err := eng.enumerateForests()
+			if err != nil {
+				t.Fatalf("enumerateForests: %v", err)
+			}
+			if len(forests) != 1 {
+				t.Fatalf("forests = %d, want 1", len(forests))
+			}
+			if forests[0].Approval != tc.want {
+				t.Errorf("approval = %q, want %q", forests[0].Approval, tc.want)
+			}
+		})
+	}
+
+	// A root that blocks no outcome issue states the absence rather than
+	// guessing which verdict no object could carry.
+	t.Run("no tracker", func(t *testing.T) {
+		eng, api, _, _ := newTestEngine(t)
+		api.repos = []Repository{outcomesRepo("o/out")}
+		root := outcomesRoot(51, "a root still without its gate")
+		api.openIssues["out"] = []Issue{root}
+		api.issues[root.Number] = &root
+
+		forests, err := eng.enumerateForests()
+		if err != nil {
+			t.Fatalf("enumerateForests: %v", err)
+		}
+		if len(forests) != 1 || forests[0].Approval != ApprovalNoTracker {
+			t.Errorf("forests = %+v, want one forest stating no tracker", forests)
+		}
+	})
+
+	// A forest may hold more than one tracker, and the verdict is weighed
+	// across them the way the fold folds it and the gate weighs it: the
+	// second tracker's approval carries the forest beside a tracker
+	// carrying nothing, and the view that read only the first would state
+	// no verdict while the gate released that forest's members
+	// (§forgejo/decisions/transition-table, maitred#302, maitred#332).
+	t.Run("a second tracker carries the verdict", func(t *testing.T) {
+		eng, api, _, store := newTestEngine(t)
+		api.repos = []Repository{outcomesRepo("o/out")}
+		root := outcomesRoot(51, "a forest with two gates")
+		quiet := outcomesTracker(71, "a tracker carrying neither label")
+		standing := outcomesTracker(72, "the tracker carrying the approval")
+		standing.Labels = append(standing.Labels, LabelApprovedForest)
+		stageForestRows(api, root, quiet, standing, outcomesMember(80))
+		approvalCoverage(t, store, 51, "o/out#80")
+
+		forests, err := eng.enumerateForests()
+		if err != nil {
+			t.Fatalf("enumerateForests: %v", err)
+		}
+		if len(forests) != 1 || forests[0].Approval != ApprovalApproved {
+			t.Errorf("forests = %+v, want one forest standing approved", forests)
+		}
+	})
+
+	// The approval outranks the rejection across the forest, too: one
+	// tracker standing under the reviewer's rejection beside another
+	// standing under their approval is the read the rejection asked for
+	// (verdictStanding, §forgejo/decisions/transition-table).
+	t.Run("the trackers carry both verdicts", func(t *testing.T) {
+		eng, api, _, store := newTestEngine(t)
+		api.repos = []Repository{outcomesRepo("o/out")}
+		root := outcomesRoot(51, "a forest its trackers disagree about")
+		rejected := outcomesTracker(71, "a tracker standing rejected")
+		rejected.Labels = append(rejected.Labels, LabelUnapprovedForest)
+		approved := outcomesTracker(72, "a tracker standing approved")
+		approved.Labels = append(approved.Labels, LabelApprovedForest)
+		stageForestRows(api, root, rejected, approved, outcomesMember(80))
+		approvalCoverage(t, store, 51, "o/out#80")
+
+		forests, err := eng.enumerateForests()
+		if err != nil {
+			t.Fatalf("enumerateForests: %v", err)
+		}
+		if len(forests) != 1 || forests[0].Approval != ApprovalApproved {
+			t.Errorf("forests = %+v, want one forest standing approved", forests)
+		}
+	})
+
+	// A tracker that closed while the forest gained another states no verdict
+	// against the one the engine is reading: the labels are weighed across
+	// the rows that state a verdict, the reading the fold folds and the gate
+	// weighs by, so a closed row's older read carries nothing beside a
+	// tracker still open to be read
+	// (§forgejo/decisions/actionable-state-digest, maitred#333).
+	t.Run("a closed tracker beside one that states a verdict", func(t *testing.T) {
+		eng, api, _, store := newTestEngine(t)
+		api.repos = []Repository{outcomesRepo("o/out")}
+		root := outcomesRoot(51, "a forest with a closed gate and a live one")
+		closed := outcomesTracker(71, "a tracker closed with its approval")
+		closed.State = "closed"
+		closed.Labels = append(closed.Labels, LabelApprovedForest)
+		live := outcomesTracker(72, "the tracker the engine reads")
+		member := outcomesMember(80)
+		api.openIssues["out"] = []Issue{root, live, member}
+		api.closedIssues["out"] = []Issue{closed}
+		api.blocks[51] = []Issue{closed, live, member}
+		api.issues[51] = &root
+		api.issues[71] = &closed
+		api.issues[72] = &live
+		api.issues[80] = &member
+		approvalCoverage(t, store, 51, "o/out#80")
+
+		forests, err := eng.enumerateForests()
+		if err != nil {
+			t.Fatalf("enumerateForests: %v", err)
+		}
+		if len(forests) != 1 || forests[0].Approval != ApprovalNoVerdict {
+			t.Errorf("forests = %+v, want the open tracker to state no verdict beside the closed row's approval", forests)
+		}
+
+		// The same open tracker under the reviewer's rejection is rejected:
+		// precedence is weighed among the rows that state a verdict, so the
+		// closed row's approval outranks nothing
+		// (verdictStanding, §forgejo/decisions/transition-table).
+		rejected := live
+		rejected.Labels = append(rejected.Labels, LabelUnapprovedForest)
+		api.openIssues["out"] = []Issue{root, rejected, member}
+		api.blocks[51] = []Issue{closed, rejected, member}
+		api.issues[72] = &rejected
+		forests, err = eng.enumerateForests()
+		if err != nil {
+			t.Fatalf("enumerateForests with the open tracker rejected: %v", err)
+		}
+		if len(forests) != 1 || forests[0].Approval != ApprovalRejected {
+			t.Errorf("forests = %+v, want the open tracker's rejection to stand alone", forests)
+		}
+	})
+
+	// A tracker row in a repository no maitred role names is a row the
+	// fold folds no fact from and the gate reads nothing of, so no verdict
+	// of it is the view's to publish either: the forest states no verdict
+	// rather than a verdict read of a row no role admits
+	// (§forgejo/webhook/repository-roles).
+	t.Run("the only tracker is outside the remit", func(t *testing.T) {
+		eng, api, _, _ := newTestEngine(t)
+		api.repos = []Repository{outcomesRepo("o/out"), testRepoDisabled("o/plain")}
+		root := outcomesRoot(51, "a forest gated in a repository no role names")
+		tracker := outcomesTracker(71, "a tracker no role may read")
+		tracker.Labels = append(tracker.Labels, LabelApprovedForest)
+		tracker.Repository = "o/plain"
+		stageForestRows(api, root, tracker, outcomesMember(80))
+
+		forests, err := eng.enumerateForests()
+		if err != nil {
+			t.Fatalf("enumerateForests: %v", err)
+		}
+		if len(forests) != 1 || forests[0].Approval != ApprovalNoVerdict {
+			t.Errorf("forests = %+v, want one forest stating no verdict", forests)
+		}
+	})
+}
+
+// TestForests_ApprovalCoversMembers: an approval covers the members its read
+// named and no others, so a forest that gained a member since that read is
+// owed a fresh one rather than standing approved
+// (§forgejo/observability/the-outcomes-view, maitred#332).
+// approvalOutcomesCase builds one engine and fixture forest for a state of
+// the standing approval: an outcomes repository holding a commissioned root,
+// a tracker standing under the approval and the member that read covered.
+// Each state reads its own enumeration of its own engine, because the
+// record lives in the forest's slot and a case that wants no record cannot
+// share a store with one that wrote one (§forgejo/state/forest-digest).
+func approvalOutcomesCase(t *testing.T) (eng *Engine, api *fakeAPI, store *Store, root, tracker, covered Issue) {
+	t.Helper()
+	eng, api, _, store = newTestEngine(t)
+	api.repos = []Repository{outcomesRepo("o/out")}
+	root = outcomesRoot(51, "a forest read at different times")
+	tracker = outcomesTracker(71, "an approved tracker")
+	tracker.Labels = append(tracker.Labels, LabelApprovedForest)
+	covered = outcomesMember(80)
+	return eng, api, store, root, tracker, covered
+}
+
+func TestForests_ApprovalCoversMembers(t *testing.T) {
+	t.Run("a member outside the approval", func(t *testing.T) {
+		eng, api, store, root, tracker, covered := approvalOutcomesCase(t)
+		stageForestMembers(api, root, tracker, covered, outcomesMember(82))
+		approvalCoverage(t, store, 51, "o/out#80")
+		forests, err := eng.enumerateForests()
+		if err != nil {
+			t.Fatalf("enumerateForests: %v", err)
+		}
+		if forests[0].Approval != ApprovalOutOfDate {
+			t.Errorf("approval = %q, want %q", forests[0].Approval, ApprovalOutOfDate)
+		}
+	})
+
+	t.Run("every member covered", func(t *testing.T) {
+		eng, api, store, root, tracker, covered := approvalOutcomesCase(t)
+		stageForestMembers(api, root, tracker, covered, outcomesMember(82))
+		approvalCoverage(t, store, 51, "o/out#80", "o/out#82")
+		forests, err := eng.enumerateForests()
+		if err != nil {
+			t.Fatalf("enumerateForests: %v", err)
+		}
+		if forests[0].Approval != ApprovalApproved {
+			t.Errorf("approval = %q, want %q", forests[0].Approval, ApprovalApproved)
+		}
+	})
+
+	// No record at all is no coverage: an approval that has never stood at
+	// a landed read has covered no member, so any member the forest holds
+	// is outside it (§forgejo/state/forest-digest).
+	t.Run("no record ever written", func(t *testing.T) {
+		eng, api, _, root, tracker, covered := approvalOutcomesCase(t)
+		stageForestMembers(api, root, tracker, covered)
+		forests, err := eng.enumerateForests()
+		if err != nil {
+			t.Fatalf("enumerateForests: %v", err)
+		}
+		if forests[0].Approval != ApprovalOutOfDate {
+			t.Errorf("approval = %q, want %q", forests[0].Approval, ApprovalOutOfDate)
+		}
+	})
+
+	// A forest holding no member owes no read: there is no member the
+	// approval could have missed, and the record costs no read at all.
+	t.Run("a forest with no members", func(t *testing.T) {
+		eng, api, _, root, tracker, _ := approvalOutcomesCase(t)
+		stageForestMembers(api, root, tracker)
+		forests, err := eng.enumerateForests()
+		if err != nil {
+			t.Fatalf("enumerateForests: %v", err)
+		}
+		if forests[0].Approval != ApprovalApproved {
+			t.Errorf("approval = %q, want %q", forests[0].Approval, ApprovalApproved)
+		}
+	})
+}
+
+// TestForests_ApprovalCountsMembersAsTheFoldDoes: the set the standing
+// approval is weighed against is the set the fold stamps it from — closed
+// rows and deliveries are no members, and neither is a row in a repository
+// no maitred role names — so the view never claims a read the gate would
+// owe to no one (§forgejo/state/forest-digest, §forgejo/webhook/repository-roles,
+// maitred#332, maitred#336).
+func TestForests_ApprovalCountsMembersAsTheFoldDoes(t *testing.T) {
+	eng, api, _, store := newTestEngine(t)
+	api.repos = []Repository{outcomesRepo("o/out"), testRepoDisabled("o/plain")}
+	root := outcomesRoot(51, "a forest whose rows are not all members")
+	tracker := outcomesTracker(71, "an approved tracker")
+	tracker.Labels = append(tracker.Labels, LabelApprovedForest)
+	covered := outcomesMember(80)
+	done := outcomesMember(81)
+	done.State = "closed"
+	delivery := outcomesMember(83)
+	delivery.IsPull = true
+	foreign := outcomesMember(90)
+	foreign.Repository = "o/plain"
+
+	stageForestMembers(api, root, tracker, covered, done, delivery, foreign)
+	approvalCoverage(t, store, 51, "o/out#80")
+
+	forests, err := eng.enumerateForests()
+	if err != nil {
+		t.Fatalf("enumerateForests: %v", err)
+	}
+	if forests[0].Approval != ApprovalApproved {
+		t.Errorf("approval = %q, want %q: a closed row, a delivery and a row outside the remit are no newcomers",
+			forests[0].Approval, ApprovalApproved)
+	}
+
+	// The same row counted as a member of the forest does owe the read, so
+	// the assertion above says the counting settled it and not a lucky set.
+	stageForestMembers(api, root, tracker, covered, outcomesMember(91))
+	forests, err = eng.enumerateForests()
+	if err != nil {
+		t.Fatalf("enumerateForests on a member the record does not name: %v", err)
+	}
+	if forests[0].Approval != ApprovalOutOfDate {
+		t.Errorf("approval = %q, want %q for a member the record does not name", forests[0].Approval, ApprovalOutOfDate)
+	}
+}
+
+// TestForests_ApprovalReadsTheRecordOnlyUnderAnApproval: where no verdict
+// stands the view states what the labels say and reads nothing else, so a
+// forest no approval speaks of is not held by a slot it has no need of
+// (§forgejo/observability/the-outcomes-view, §forgejo/state/forest-digest).
+func TestForests_ApprovalReadsTheRecordOnlyUnderAnApproval(t *testing.T) {
+	eng, api, _, store := newTestEngine(t)
+	api.repos = []Repository{outcomesRepo("o/out")}
+	root := outcomesRoot(51, "a forest under no verdict")
+	tracker := outcomesTracker(71, "a tracker carrying neither label")
+	stageForestMembers(api, root, tracker, outcomesMember(80))
+	if err := os.WriteFile(store.slotFile(ForestKey("o/out", 51)), []byte("{ not the slot's json"), 0o600); err != nil {
+		t.Fatalf("write the unreadable slot: %v", err)
+	}
+
+	forests, err := eng.enumerateForests()
+	if err != nil {
+		t.Fatalf("enumerateForests: %v, want an unreadable slot to matter only under an approval", err)
+	}
+	if forests[0].Approval != ApprovalNoVerdict {
+		t.Errorf("approval = %q, want %q", forests[0].Approval, ApprovalNoVerdict)
+	}
+
+	// A coverage record outlives the labels it was stamped under, the state a
+	// curation update leaves behind (§forgejo/decisions/actions, maitred#309).
+	// The word stays the labels' — no verdict — and asks the record nothing.
+	t.Run("a record stands under no verdict", func(t *testing.T) {
+		eng, api, _, store := newTestEngine(t)
+		api.repos = []Repository{outcomesRepo("o/out")}
+		root := outcomesRoot(51, "a forest read, then touched")
+		tracker := outcomesTracker(71, "a tracker whose labels a curation run cleared")
+		stageForestMembers(api, root, tracker, outcomesMember(80))
+		approvalCoverage(t, store, 51, "o/out#80")
+
+		forests, err := eng.enumerateForests()
+		if err != nil {
+			t.Fatalf("enumerateForests: %v", err)
+		}
+		if forests[0].Approval != ApprovalNoVerdict {
+			t.Errorf("approval = %q, want %q: the record says what an approval that no longer labels anything covered", forests[0].Approval, ApprovalNoVerdict)
+		}
+	})
+}
+
+// TestForests_ApprovalWeighsCoverageOnlyOfAnOpenTracker: a forest whose
+// trackers have all closed while a member is still open wears the approval the
+// labels state rather than the read a standing approval is owed of an open
+// tracker alone (§forgejo/decisions/actions,
+// §forgejo/observability/the-outcomes-view, maitred#333).
+func TestForests_ApprovalWeighsCoverageOnlyOfAnOpenTracker(t *testing.T) {
+	eng, api, _, store := newTestEngine(t)
+	api.repos = []Repository{outcomesRepo("o/out")}
+	root := outcomesRoot(51, "a forest in teardown")
+	tracker := outcomesTracker(71, "a tracker closed while a member outlived it")
+	tracker.Labels = append(tracker.Labels, LabelApprovedForest)
+	tracker.State = "closed"
+	member := outcomesMember(80)
+	api.openIssues["out"] = []Issue{root, member}
+	api.closedIssues["out"] = []Issue{tracker}
+	api.blocks[51] = []Issue{tracker, member}
+	api.issues[51] = &root
+	api.issues[71] = &tracker
+	api.issues[80] = &member
+	approvalCoverage(t, store, 51)
+
+	forests, err := eng.enumerateForests()
+	if err != nil {
+		t.Fatalf("enumerateForests: %v", err)
+	}
+	if len(forests) != 1 {
+		t.Fatalf("forests = %d, want the forest in teardown", len(forests))
+	}
+	if forests[0].Approval != ApprovalApproved {
+		t.Errorf("approval = %q, want %q: a closed tracker's approval states no read the engine still owes", forests[0].Approval, ApprovalApproved)
+	}
+
+	// The same forest with its tracker open does owe that read, so the
+	// assertion above says the tracker's state settled it and not a lucky set.
+	tracker.State = "open"
+	api.openIssues["out"] = []Issue{root, tracker, member}
+	api.closedIssues["out"] = nil
+	api.blocks[51] = []Issue{tracker, member}
+	api.issues[71] = &tracker
+	forests, err = eng.enumerateForests()
+	if err != nil {
+		t.Fatalf("enumerateForests with the tracker open: %v", err)
+	}
+	if forests[0].Approval != ApprovalOutOfDate {
+		t.Errorf("approval = %q, want %q for an open tracker and a member the record does not name", forests[0].Approval, ApprovalOutOfDate)
+	}
+}
+
+// TestForests_ApprovalUnreadableRecordFailsTheView: a standing approval whose
+// coverage cannot be read is a read that broke, not a forest standing
+// approved, so the view answers the failure rather than a verdict it has no
+// evidence for — the same stance the gate takes (§forgejo/state/lossiness,
+// §forgejo/observability/the-outcomes-view, maitred#332).
+func TestForests_ApprovalUnreadableRecordFailsTheView(t *testing.T) {
+	eng, api, _, store := newTestEngine(t)
+	api.repos = []Repository{outcomesRepo("o/out")}
+	root := outcomesRoot(51, "a forest whose record will not parse")
+	tracker := outcomesTracker(71, "an approved tracker")
+	tracker.Labels = append(tracker.Labels, LabelApprovedForest)
+	stageForestMembers(api, root, tracker, outcomesMember(80))
+	if err := os.WriteFile(store.slotFile(ForestKey("o/out", 51)), []byte("{ not the slot's json"), 0o600); err != nil {
+		t.Fatalf("write the unreadable slot: %v", err)
+	}
+
+	if _, err := eng.recordForests(); err == nil {
+		t.Error("recordForests answered no error, want the failed read to answer the view")
+	}
+	if _, err := eng.Forests(); err == nil {
+		t.Error("Forests answered no error, want the view to say it could not be read")
+	}
+}
+
+// TestForests_ApprovalIsReadAnewEachEnumeration: a verdict label cleared by
+// hand shows on the next enumeration, and one attached by hand shows on the
+// next — the word belongs to the read and nothing is remembered between
+// refreshes (§forgejo/observability/the-outcomes-view, maitred#333).
+func TestForests_ApprovalIsReadAnewEachEnumeration(t *testing.T) {
+	eng, api, _, store := newTestEngine(t)
+	api.repos = []Repository{outcomesRepo("o/out")}
+	root := outcomesRoot(51, "a forest read twice")
+	tracker := outcomesTracker(71, "an approved tracker")
+	tracker.Labels = append(tracker.Labels, LabelApprovedForest)
+	stageForestMembers(api, root, tracker, outcomesMember(80))
+	approvalCoverage(t, store, 51, "o/out#80")
+
+	forests, err := eng.enumerateForests()
+	if err != nil || forests[0].Approval != ApprovalApproved {
+		t.Fatalf("first read = %+v (%v), want the approval the labels state", forests, err)
+	}
+
+	cleared := tracker
+	cleared.Labels = []string{LabelOutcome}
+	api.issues[71] = &cleared
+	api.blocks[51] = []Issue{cleared, outcomesMember(80)}
+	api.openIssues["out"] = []Issue{root, cleared, outcomesMember(80)}
+	forests, err = eng.enumerateForests()
+	if err != nil {
+		t.Fatalf("enumerateForests after the label was cleared: %v", err)
+	}
+	if forests[0].Approval != ApprovalNoVerdict {
+		t.Errorf("approval = %q, want %q once the label is gone", forests[0].Approval, ApprovalNoVerdict)
+	}
+}
+
+// TestForests_ApprovalPastRowCarriesTheSameWord: a past forest states its
+// approval by the same reading as a current one, its tracker's labels
+// included — the shape of the row does not depend on which tab shows it
+// (§forgejo/observability/the-outcomes-view).
+func TestForests_ApprovalPastRowCarriesTheSameWord(t *testing.T) {
+	eng, api, _, _ := newTestEngine(t)
+	api.repos = []Repository{outcomesRepo("o/out")}
+	root := outcomesRoot(51, "a forest that finished approved")
+	root.State = "closed"
+	tracker := outcomesTracker(71, "closed with its forest")
+	tracker.State = "closed"
+	tracker.Labels = append(tracker.Labels, LabelApprovedForest)
+	api.closedIssues["out"] = []Issue{root, tracker}
+	api.blocks[root.Number] = []Issue{tracker}
+	api.issues[root.Number] = &root
+	api.issues[tracker.Number] = &tracker
+
+	if _, err := eng.recordForests(); err != nil {
+		t.Fatalf("recordForests: %v", err)
+	}
+	_, past, err := eng.ForestSplit()
+	if err != nil {
+		t.Fatalf("ForestSplit: %v", err)
+	}
+	if len(past) != 1 {
+		t.Fatalf("past = %+v, want the finished forest", past)
+	}
+	if past[0].Approval != ApprovalApproved {
+		t.Errorf("approval = %q, want %q: the labels a finished forest's tracker carries still say who read it",
+			past[0].Approval, ApprovalApproved)
 	}
 }

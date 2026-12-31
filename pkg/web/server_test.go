@@ -640,6 +640,7 @@ type forestJSON struct {
 	ChartRevisited string           `json:"chart_revisited"`
 	Warnings       []forestWarnJSON `json:"warnings"`
 	WarningsWalked bool             `json:"warnings_walked"`
+	Approval       string           `json:"approval"`
 }
 
 // forestWarnJSON mirrors one warning of a forest: its reference, the
@@ -777,6 +778,17 @@ func TestForgejoOutcomesEndpoint(t *testing.T) {
 	}
 	if lone.Tracker != nil {
 		t.Errorf("root 52 tracker = %+v, want the absence stated", lone.Tracker)
+	}
+	// Each forest states its approval as one word of the payload's set:
+	// the tracker that carries neither verdict label says no verdict, and
+	// the root that blocks no tracker states that absence rather than
+	// guessing a verdict (§forgejo/observability/the-outcomes-view,
+	// maitred#333).
+	if paired.Approval != "no_verdict" {
+		t.Errorf("paired approval = %q, want no_verdict: this fixture's tracker carries neither verdict label", paired.Approval)
+	}
+	if lone.Approval != "no_tracker" {
+		t.Errorf("root 52 approval = %q, want no_tracker, the absence stated rather than a verdict guessed", lone.Approval)
 	}
 	// The stated absence is spelled as a null in the body, not omitted:
 	// one check inside the shape test, since root 52 already stands
