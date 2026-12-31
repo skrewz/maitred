@@ -26,23 +26,13 @@ import (
 // caps the limit query parameter at 50.
 const pageLimit = 50
 
-// maxListPages is the page budget of one listing beyond the pages a reported
-// total itself accounts for: with no total reported a listing is bounded by
-// maxListPages outright, since a forge that ignores the page parameter — or
-// one whose rows churn under offset paging — can keep every page non-empty
-// forever; where a total is reported the bound is lifted by the pages that
-// total covers, so a listing larger than a ceiling's worth of rows still
-// completes. That lift hands the count to the forge, so
-// defaultListDeadline is the bound a reported total cannot talk past.
+// maxListPages is one listing's budget of pages beyond the pages its
+// reported total accounts for; a listing with no reported total is bounded
+// by it outright, and defaultListDeadline bounds one listing's clock.
 const maxListPages = 200
 
-// defaultListDeadline is one listing's wall-clock bound, the control a page
-// budget cannot be: no page count both admits a legitimately huge listing
-// and refuses a total inflated against it, since a real listing of that
-// size ends on a short page anyway — so paging that makes progress is left
-// to the clock, and paging that repeats dies on it. Five minutes is well
-// past any listing this engine walks that ends on a short or empty page,
-// and short beside the hour between sweep ticks (config/forgejoeng.yaml).
+// defaultListDeadline is one listing's wall-clock bound: paging that has not
+// established exhaustion within it fails as an enumeration.
 const defaultListDeadline = 5 * time.Minute
 
 // Repository is a Forgejo repository, slimmed to the fields the engine

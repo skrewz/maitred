@@ -119,6 +119,11 @@ where the forge reports no total, paging continues until a page arrives
 came back short never narrows the remit
 (§forgejo/webhook/repository-roles, §forgejo/reconciliation/failure-handling).
 
+Two bounds belong to the client rather than the forge: a budget of pages
+beyond those a reported total accounts for, and one listing's wall clock; a
+listing that reaches either without establishing exhaustion fails with the
+same error.
+
 ## The one mutation
 
 `UpdateIssueBody` sends `PATCH /repos/{owner}/{repo}/issues/{index}` carrying
