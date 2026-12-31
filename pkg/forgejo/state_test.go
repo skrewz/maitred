@@ -828,3 +828,172 @@ func TestStore_ForestDigest_DistinctFromIssueSlot(t *testing.T) {
 		t.Errorf("forest digest = %q after an issue-slot write, want %q intact", f.Digest, "cafe")
 	}
 }
+
+func TestParseSlotFileName(t *testing.T) {
+	tests := []struct {
+		name string
+		key  Key
+		ok   bool
+	}{
+		{"acme__maitred.issue.49.json", Key{Repo: "acme/maitred", Kind: KindIssue, Number: 49}, true},
+		{"acme__maitred.forest.7.json", Key{Repo: "acme/maitred", Kind: KindForest, Number: 7}, true},
+		{"acme__repo.name.pr.3.json", Key{Repo: "acme/repo.name", Kind: KindPR, Number: 3}, true},
+		{"stray.txt", Key{}, false},
+		{".acme__maitred.issue.1.tmp9", Key{}, false},
+		{"acme__maitred.issue.x.json", Key{}, false},
+		{"acme__maitred.wave.1.json", Key{}, false},
+		// Two separators escaped into one name: this is the file of
+		// both acme/a__b and acme__a/b, so it names neither.
+		{"acme__repo__name.issue.1.json", Key{}, false},
+	}
+	for _, tt := range tests {
+		got, ok := parseSlotFileName(tt.name)
+		if ok != tt.ok {
+			t.Errorf("parseSlotFileName(%q) ok = %v, want %v", tt.name, ok, tt.ok)
+			continue
+		}
+		if ok && got != tt.key {
+			t.Errorf("parseSlotFileName(%q) = %v, want %v", tt.name, got, tt.key)
+		}
+	}
+}
+
+func TestStore_Retire(t *testing.T) {
+	s, err := NewStore(t.TempDir())
+	if err != nil {
+		t.Fatalf("NewStore: %v", err)
+	}
+	keys := []Key{
+		{Repo: "o/a", Kind: KindIssue, Number: 1},
+		{Repo: "o/a", Kind: KindPR, Number: 2},
+		ForestKey("o/a", 3),
+		{Repo: "o/b", Kind: KindIssue, Number: 4},
+		{Repo: "z/c", Kind: KindIssue, Number: 5},
+	}
+	for _, k := range keys {
+		if err := s.Save(k, Watermark{Action: "implement", Revision: "r"}); err != nil {
+			t.Fatalf("Save(%v): %v", k, err)
+		}
+	}
+	// A file beside the store is none of retire's business.
+	stray := filepath.Join(s.dir, "stray.txt")
+	if err := os.WriteFile(stray, []byte("x"), 0o644); err != nil {
+		t.Fatalf("write stray file: %v", err)
+	}
+
+	counts, err := s.retire(func(k Key) bool { return k.Repo == "o/a" })
+	if err != nil {
+		t.Fatalf("retire: %v", err)
+	}
+	if want := map[string]int{"o/a": 3}; !reflect.DeepEqual(counts, want) {
+		t.Errorf("retire counts = %v, want %v", counts, want)
+	}
+	for _, k := range keys[:3] {
+		w, err := s.Load(k)
+		if err != nil {
+			t.Fatalf("Load(%v) after retire: %v", k, err)
+		}
+		if w != nil {
+			t.Errorf("retired row %v still in the store: %+v", k, w)
+		}
+	}
+	for _, k := range keys[3:] {
+		w, err := s.Load(k)
+		if err != nil {
+			t.Fatalf("Load(%v): %v", k, err)
+		}
+		if w == nil {
+			t.Errorf("row %v outside the match was retired", k)
+		}
+	}
+	if _, err := os.Stat(stray); err != nil {
+		t.Errorf("the file beside the store was touched: %v", err)
+	}
+
+	// A retirement that matches nothing changes nothing and counts nothing.
+	counts, err = s.retire(func(k Key) bool { return false })
+	if err != nil {
+		t.Fatalf("retire (no match): %v", err)
+	}
+	if len(counts) != 0 {
+		t.Errorf("retire (no match) counts = %v, want empty", counts)
+	}
+}
+
+// TestParseSlotFileName_RoundTrip is the property the retirement gate
+// stands on: wherever a slot file's name parses at all, it names the key
+// that wrote it, so a predicate over stored keys can never delete another
+// repository's row. A name it refuses is one whose escaped component holds
+// a second "__", the file of two repositories at once
+// (§forgejo/state/storage, maitred#341).
+func TestParseSlotFileName_RoundTrip(t *testing.T) {
+	tests := []struct {
+		repo string
+		ok   bool
+	}{
+		{"acme/maitred", true},
+		{"acme/repo.name", true},
+		{"Acme/MixedCase", true},
+		{"acme/a_b", true},
+		{"o/r", true},
+		{"acme/a__b", false},
+		{"acme__a/b", false},
+		{"acme/a___b", false},
+	}
+	for _, tt := range tests {
+		for _, kind := range []Kind{KindIssue, KindPR, KindForest} {
+			k := Key{Repo: tt.repo, Kind: kind, Number: 7}
+			name := k.fileName()
+			got, ok := parseSlotFileName(name)
+			if ok != tt.ok {
+				t.Errorf("parseSlotFileName(%q) ok = %v, want %v", name, ok, tt.ok)
+				continue
+			}
+			if ok && got != k {
+				t.Errorf("parseSlotFileName(%q) = %v, want %v", name, got, k)
+			}
+		}
+	}
+	// A slot number spelled otherwise than fileName spells it is not a
+	// name fileName wrote, so it keys no row at all.
+	if _, ok := parseSlotFileName("o__r.issue.05.json"); ok {
+		t.Error("parseSlotFileName keyed a row from a padded slot number")
+	}
+}
+
+// TestStore_Retire_RowThatWillNotGo: a row that cannot be deleted fails
+// the retirement rather than being counted as retired, so a stuck row is
+// never logged as gone (§forgejo/state/storage).
+func TestStore_Retire_RowThatWillNotGo(t *testing.T) {
+	s, err := NewStore(t.TempDir())
+	if err != nil {
+		t.Fatalf("NewStore: %v", err)
+	}
+	k := Key{Repo: "o/a", Kind: KindIssue, Number: 1}
+	if err := s.Save(k, Watermark{Action: "implement", Revision: "r"}); err != nil {
+		t.Fatalf("Save: %v", err)
+	}
+	want := errors.New("slot file will not go")
+	remove := s.remove
+	s.remove = func(path string) error {
+		if path == s.slotFile(k) {
+			return want
+		}
+		return remove(path)
+	}
+
+	counts, err := s.retire(func(Key) bool { return true })
+	if !errors.Is(err, want) {
+		t.Fatalf("retire over an undeletable row: got %v, want %v", err, want)
+	}
+	if counts["o/a"] != 0 {
+		t.Errorf("retire counted %d of a repository's rows, want none of them retired", counts["o/a"])
+	}
+	w, err := s.Load(k)
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if w == nil {
+		t.Error("the row the retirement could not delete is gone from the store")
+	}
+}
