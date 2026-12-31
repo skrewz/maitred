@@ -109,6 +109,21 @@ so where the unit is on a `404` stays an error.
 The operations are exposed behind an **interface** so the decision function,
 webhook handler, and reconciliation sweep can be tested against a fake.
 
+## Listing
+
+Every list operation is **exhaustive**: it returns every object the forge
+holds for that listing, or an error. A page shorter than the page size asked
+for ends a listing only when the forge's reported total says it is done;
+where the forge reports no total, paging continues until a page arrives
+**empty**. Exhaustion that cannot be established is an error, so a page that
+came back short never narrows the remit
+(§forgejo/webhook/repository-roles, §forgejo/reconciliation/failure-handling).
+
+Two bounds belong to the client rather than the forge: a budget of pages
+beyond those a reported total accounts for, and one listing's wall clock; a
+listing that reaches either without establishing exhaustion fails with the
+same error.
+
 ## The one mutation
 
 `UpdateIssueBody` sends `PATCH /repos/{owner}/{repo}/issues/{index}` carrying

@@ -375,6 +375,38 @@ func TestHandleEvent_ListingFailure_HoldsOff(t *testing.T) {
 	}
 }
 
+// TestHandleEvent_EnumerationFailure_HoldsOff: an org listing that reported
+// more repositories than the client collected fails the scope test as any
+// failed listing does — the hold-off reason names the enumeration, never a
+// repository holding no role, so a remit the engine could not establish does
+// not read as a deliberate exclusion (§forgejo/webhook/the-scope-cache,
+// §forgejo/client/listing, maitred#340).
+func TestHandleEvent_EnumerationFailure_HoldsOff(t *testing.T) {
+	var log bytes.Buffer
+	api := newFakeAPI()
+	api.listReposErr = incompleteEnumeration("/orgs/acme/repos", 1, 30, 45)
+	q := &fakeQueue{}
+	store, err := NewStore(t.TempDir())
+	if err != nil {
+		t.Fatalf("NewStore: %v", err)
+	}
+	eng := NewEngine(api, store, testConfig(), q, slog.New(slog.NewJSONHandler(&log, nil)))
+	api.issues[7] = testIssue(7, "open")
+
+	eng.HandleEvent(Event{Type: EventIssueOpened, Repo: "o/r", Kind: KindIssue, Number: 7, Sender: "alice"})
+
+	if tasks := q.all(); len(tasks) != 0 {
+		t.Fatalf("got %d tasks after an incomplete enumeration, want none", len(tasks))
+	}
+	reason, _ := findEntry(t, parseLogLines(t, log.Bytes()), "decision")["reason"].(string)
+	if !strings.Contains(reason, "enumeration") {
+		t.Errorf("hold-off reason = %q, want it to name the enumeration", reason)
+	}
+	if strings.Contains(reason, "holds no maitred role") {
+		t.Errorf("incomplete enumeration reported as an exclusion: %q", reason)
+	}
+}
+
 // TestHandleEvent_ListingFailureRetriesBackoff: a failed listing must
 // not turn into one full org listing per delivery — while the failure
 // is within the retry backoff, later deliveries hold off without
