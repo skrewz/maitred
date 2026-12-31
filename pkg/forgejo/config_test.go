@@ -48,7 +48,7 @@ actions:
     timeout: 30m
   decompose:
     prompt: "/issue-decomposer {{.IssueURL}}"
-    identity: implementer
+    identity: decomposer
     timeout: 1h
   wrap-up:
     prompt: "/issue-wrapper {{.IssueURL}}"
@@ -228,6 +228,82 @@ func TestLoadConfigDecomposerIdentityAbsent(t *testing.T) {
 	if cfg.DecomposerIdentity != "" {
 		t.Errorf("decomposer_identity = %q, want empty", cfg.DecomposerIdentity)
 	}
+}
+
+// TestDecomposerIdentityMatchesDispatchLogin pins the load-time comparison
+// between the composer's key and the login its dispatch runs under: the
+// fan-out cap's contract files a refusal report — the record naming the ask
+// a run would not read as standing — on the forest's tracker under that
+// dispatch login, and the digest that gates the forest excludes only the
+// engine's own account and this key, so a deployment spelling the pair
+// apart files every refusal under an author the digest counts, waking the
+// forest the refusal refused and re-firing the filing run each sweep
+// (§forgejo/config/decomposer-identity, §forgejo/decisions/transition-table,
+// §forgejo/decisions/actionable-state-digest, maitred#330).
+func TestDecomposerIdentityMatchesDispatchLogin(t *testing.T) {
+	// withDispatchLogin rewrites the pair's dispatch side — the identity the
+	// decompose entry runs under — leaving the key at the fixture's login.
+	withDispatchLogin := func(y, login string) string {
+		return strings.Replace(y,
+			"  decompose:\n    prompt: \"/issue-decomposer {{.IssueURL}}\"\n    identity: decomposer\n",
+			"  decompose:\n    prompt: \"/issue-decomposer {{.IssueURL}}\"\n    identity: "+login+"\n", 1)
+	}
+	// withComposerKey rewrites the pair's key side.
+	withComposerKey := func(y, login string) string {
+		return strings.Replace(y, "decomposer_identity: decomposer\n", "decomposer_identity: "+login+"\n", 1)
+	}
+	// bothSides names one login on both sides of the pair, so a case can
+	// show the rule is an equality and not a fixed name.
+	bothSides := func(login string) string {
+		return withDispatchLogin(withComposerKey(validConfigYAML, login), login)
+	}
+	wantBothLogins := func(t *testing.T, err error, key, dispatch string) {
+		t.Helper()
+		if err == nil {
+			t.Fatalf("LoadConfig: %s named by the key and %s named by the decompose entry must not load (§forgejo/config/decomposer-identity)", key, dispatch)
+		}
+		for _, login := range []string{key, dispatch} {
+			if !strings.Contains(err.Error(), login) {
+				t.Errorf("error %q does not name the login %q", err, login)
+			}
+		}
+		// A config that contradicts itself is a plain validation failure,
+		// not the config-or-binary mismatch: binary and config agree about
+		// the schema (§forgejo/config/validation).
+		if errors.Is(err, ErrActionSetMismatch) {
+			t.Errorf("a divergent pair is not a schema-key mismatch: %v", err)
+		}
+	}
+	t.Run("the dispatch side moved", func(t *testing.T) {
+		_, err := LoadConfig(validateFixturePath(t, withDispatchLogin(validConfigYAML, "other-composer")))
+		wantBothLogins(t, err, "decomposer", "other-composer")
+	})
+	t.Run("the key moved", func(t *testing.T) {
+		_, err := LoadConfig(validateFixturePath(t, withComposerKey(validConfigYAML, "other-composer")))
+		wantBothLogins(t, err, "other-composer", "decomposer")
+	})
+	t.Run("the two sides differ only in case", func(t *testing.T) {
+		// Case is no distinction the engine reads: the digest excludes an
+		// author by exact, case-sensitive equality
+		// (§forgejo/config/decomposer-identity), so a key of "Decomposer"
+		// over an entry of "decomposer" files the report under an author
+		// the digest counts just as any other divergence does. The
+		// decision layer pins the same rule with a differently cased login.
+		_, err := LoadConfig(validateFixturePath(t, withComposerKey(validConfigYAML, "Decomposer")))
+		wantBothLogins(t, err, "Decomposer", "decomposer")
+	})
+	t.Run("both sides name one login", func(t *testing.T) {
+		cfg, err := LoadConfig(validateFixturePath(t, bothSides("solo-composer")))
+		if err != nil {
+			t.Fatalf("LoadConfig: a pair naming %q on both sides must load: %v", "solo-composer", err)
+		}
+		if got := cfg.Actions[string(ActionDecompose)].Identity; got != "solo-composer" {
+			t.Errorf("decompose entry identity = %q, want %q", got, "solo-composer")
+		}
+	})
+	// A pair with one side unset is the key's optionality rather than a
+	// third state, so TestLoadConfigDecomposerIdentityAbsent already pins
+	// that load (§forgejo/config/decomposer-identity).
 }
 
 // TestLoadConfigEngineAccountRequired pins that the engine's own
@@ -1041,8 +1117,14 @@ func TestReviewLensIdentityIsNoActorLogin(t *testing.T) {
 		{"implementer_identity declares it", func(y string) string {
 			return withoutReviews(rename(y, "implementer_identity", "implementer")) + lensNaming("solo-actor")
 		}},
-		{"decomposer_identity declares it", func(y string) string {
-			return withoutReviews(rename(y, "decomposer_identity", "decomposer")) + lensNaming("solo-actor")
+		{"the composer login declares it", func(y string) string {
+			// Named on the entries' side, since the pair must be spelled
+			// together: under that equality the key can name no login the
+			// decompose entry does not too, so the entries carry this login
+			// and the key's limb in actorIdentities only chooses which
+			// refusal is reported first (§forgejo/config/decomposer-identity,
+			// §forgejo/config/review-lenses).
+			return withoutReviews(y) + lensNaming("decomposer")
 		}},
 		{"forest_reviewer_identity declares it", func(y string) string {
 			return withoutReviews(rename(y, "forest_reviewer_identity", "forest-reviewer")) + lensNaming("solo-actor")

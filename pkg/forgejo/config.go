@@ -110,10 +110,17 @@ type Config struct {
 	// DecomposerIdentity names the Forgejo identity that performs
 	// decomposition — the author of forest members
 	// (§forgejo/config/decomposer-identity). Optional: retained as the
-	// operator's declaration of who composes forests; read by nothing in
-	// the engine beyond load and merge, never as a decision gate — the
-	// forest-seeding label gates a member, not its author
-	// (maitred#135). Unset is never a load error.
+	// operator's declaration of who composes forests; unset is never a load
+	// error. The engine reads it as an author, not as a gate over a member:
+	// the author guard on a comment at a forest's carrier
+	// (§forgejo/decisions/loop-prevention, maitred#147) and the
+	// digest's exclusion of the composer's own report
+	// (§forgejo/decisions/actionable-state-digest). What gates a member is
+	// still the forest-seeding label, and issue authorship gates nothing
+	// (maitred#135). Where it is set it must name the login the
+	// decompose entry dispatches under, or that report is filed under an
+	// author the digest counts (§forgejo/config/decomposer-identity,
+	// maitred#330).
 	DecomposerIdentity string `yaml:"decomposer_identity"`
 	// ImplementerIdentity names the Forgejo identity that implements
 	// work and fixes review feedback (§forgejo/config/implementer-identity).
@@ -309,8 +316,39 @@ func (c *Config) Validate() error {
 			return fmt.Errorf("unknown action %q: the decision function does not dispatch it: %w", name, ErrActionSetMismatch)
 		}
 	}
+	if err := c.validateDecomposerIdentity(); err != nil {
+		return err
+	}
 	if err := c.validateReviewLenses(); err != nil {
 		return err
+	}
+	return nil
+}
+
+// validateDecomposerIdentity is the load-time half of the fan-out cap's
+// refusal report: the run files that record on the forest's tracker under
+// the login its dispatch runs as, while the actionable-state digest that
+// gates the forest excludes only the engine's own account and
+// `decomposer_identity`. A deployment spelling the pair apart therefore
+// files every refusal under an author the digest counts, moving the
+// digest, waking the forest the refusal refused and re-firing the filing
+// run each interval. Two keys held equal by convention alone are a fact
+// about the deployment rather than the schema, so the comparison is
+// load-time or it is nothing
+// (§forgejo/config/decomposer-identity, §forgejo/decisions/transition-table,
+// §forgejo/decisions/actionable-state-digest). An unset key declares no
+// composer for its dispatch to contradict, so the key stays optional. The
+// comparison is exact and case-sensitive, the rule the digest's own
+// exclusion applies: a pair differing only in case is a divergence
+// (§forgejo/config/decomposer-identity).
+func (c *Config) validateDecomposerIdentity() error {
+	if c.DecomposerIdentity == "" {
+		return nil
+	}
+	// The entry's presence and its declared identity are the checks over
+	// AllActions above, so only a divergent login reaches the comparison.
+	if identity := c.Actions[string(ActionDecompose)].Identity; identity != c.DecomposerIdentity {
+		return fmt.Errorf("decomposer_identity %q is not the action %q identity %q: the composer's report must be authored by the login the forest's digest excludes, so the key and the dispatch that files it must name one account (§forgejo/config/decomposer-identity)", c.DecomposerIdentity, ActionDecompose, identity)
 	}
 	return nil
 }
@@ -376,8 +414,14 @@ func (c *Config) validateEngineAccount() error {
 }
 
 // actorIdentities is the set of logins the config declares as actors:
-// the two scalar identities and every entry's declared login
-// (§forgejo/config/identity-collapse).
+// the three scalar identities and every entry's declared login
+// (§forgejo/config/identity-collapse, §forgejo/config/review-lenses).
+// The composer's key is the pair's declaration side: no config that loads
+// has it name a login the `decompose` entry's identity does not also name
+// (validateDecomposerIdentity refuses that), so the limb's work is which
+// refusal is reported first — validateEngineAccount reads this set before
+// that comparison — and it stays because §forgejo/config/review-lenses
+// enumerates the key among the actor logins.
 func (c *Config) actorIdentities() map[string]bool {
 	actors := map[string]bool{}
 	if c.DecomposerIdentity != "" {
