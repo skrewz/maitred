@@ -546,6 +546,47 @@ func TestTrackerBlock_DrawsTheGraphItGathers(t *testing.T) {
 	}
 }
 
+// TestTrackerBlock_RowLabelsRideTheDrawingAsChips: every label a gathered row
+// carries folds into a chip beside its title, coloured as the forge reports;
+// `ideation`, `outcome` and `human-task` draw no chip, and `goahead` is drawn
+// inversely — a work item without it carries ⛔, one with it carries nothing,
+// and no other row carries the mark at all
+// (§forgejo/reconciliation/the-tracker-block, §forgejo/renderer/label-chips).
+func TestTrackerBlock_RowLabelsRideTheDrawingAsChips(t *testing.T) {
+	eng, api, _ := chartForestEngine(t, chartFenced())
+	ripened := chartRow(8, "ripe work", []string{LabelGoAhead, LabelAgenticAutoMerge}, "open", time.Time{})
+	ripened.LabelColours = map[string]string{LabelAgenticAutoMerge: "#0e8a16"}
+	api.blocks[1] = append(api.blocks[1], ripened)
+	if _, err := eng.writeTrackerBlock(chartForests()[0], chartAt); err != nil {
+		t.Fatalf("writeTrackerBlock: %v", err)
+	}
+	region := regionOf(mustWritten(t, api, "out", 2))
+
+	for _, want := range []string{
+		// A work item missing `goahead` is not yet ripe: the mark leads its chips.
+		"the purge, one command</a> ⛔\"]",
+		// A label rides as a chip in the colour the forge reported.
+		"ripe work</a> <span style='background:#0e8a16;color:#ffffff'>agentic-auto-merge</span>\"]",
+		// A grouping issue's label rides too; its role is no implementation wait.
+		"</a> sync\"]",
+	} {
+		if !strings.Contains(region, want) {
+			t.Errorf("the source carries no %q:\n%s", want, region)
+		}
+	}
+	// The closed member 4 and the open member 3 carry the mark; the root, the
+	// tracker, the grouping issue, the person's task and the ripened row 8
+	// draw none.
+	if got := strings.Count(region, "⛔"); got != 2 {
+		t.Errorf("the not-ripe mark stands %d times, want twice:\n%s", got, region)
+	}
+	for _, absent := range []string{"human-task", "</a> ideation", "</a> outcome", "</a> goahead"} {
+		if strings.Contains(region, absent) {
+			t.Errorf("an excepted label was drawn as a chip %q:\n%s", absent, region)
+		}
+	}
+}
+
 // TestTrackerBlock_StampIsRenderedInTheConfiguredZone: the stamp and a closed
 // member's line both answer to the configured zone
 // (§forgejo/config/tracker-chart, §forgejo/renderer/closed-members).

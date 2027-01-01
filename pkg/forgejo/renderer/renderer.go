@@ -93,6 +93,20 @@ type Node struct {
 	HTMLURL  string
 	Closed   bool
 	ClosedAt time.Time
+	// Chips state the labels that apply to the issue, in the order the
+	// caller gathered them (§forgejo/renderer/label-chips).
+	Chips []Chip
+}
+
+// Chip is one label that applies to an issue, drawn beside the title
+// (§forgejo/renderer/label-chips). Text is the graph's free text and is
+// escaped as the summary is. Background is the forge's label colour as the
+// caller read it — the same discipline as a stroke hex, invented by nobody —
+// or the empty string, which draws the chip's text bare: the mark the graph
+// states without a label colour to draw by. A malformed colour is an error.
+type Chip struct {
+	Text       string
+	Background string
 }
 
 // Edge is a blocking edge: From blocks To (§forgejo/renderer/edge-classes). The
@@ -161,6 +175,7 @@ type node struct {
 	// which stands closed — the wait the forest now has
 	// (§forgejo/renderer/classes-and-strokes).
 	nowBlocking bool
+	chips       []Chip
 }
 
 // edge is one drawn edge between two nodes.
@@ -370,6 +385,7 @@ func declare(g Graph) ([]*node, map[string]*node, error) {
 			closedAt: row.ClosedAt,
 			url:      row.HTMLURL,
 			summary:  row.Summary,
+			chips:    row.Chips,
 			kind:     kind,
 		})
 		byKey[row.Ref.key()] = nodes[len(nodes)-1]
@@ -385,8 +401,9 @@ func declare(g Graph) ([]*node, map[string]*node, error) {
 
 // checkNode rejects the rows no drawing can be honest about: a node that names
 // no issue or cannot be linked, a repository name no source line could carry,
-// and one that says "closed" without a time
-// (§forgejo/renderer/labels, §forgejo/renderer/closed-members).
+// one that says "closed" without a time, and a chip coloured with a hex no
+// forge reported (§forgejo/renderer/labels, §forgejo/renderer/closed-members,
+// §forgejo/renderer/label-chips).
 func checkNode(row Node) error {
 	name := bareName(row.Repository)
 	if name == "" || row.Number <= 0 {
@@ -401,6 +418,12 @@ func checkNode(row Node) error {
 	}
 	if row.Closed && row.ClosedAt.IsZero() {
 		return fmt.Errorf("renderer: issue %q is closed but carries no close time", row.Ref)
+	}
+	for _, chip := range row.Chips {
+		if chip.Background != "" && !isHex(chip.Background) {
+			return fmt.Errorf("renderer: issue %q carries a chip colour %q that is not a #rrggbb travelling with the graph",
+				row.Ref, chip.Background)
+		}
 	}
 	return nil
 }

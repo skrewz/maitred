@@ -590,7 +590,7 @@ func (e *Engine) renderForestChart(forest Forest) (string, error) {
 	}
 
 	graph := renderer.Graph{
-		Root:    chartNode(&rootIssue),
+		Root:    chartRootNode(&rootIssue),
 		Members: chartNodes(rows),
 		Edges:   edges,
 		Strokes: renderer.Strokes{
@@ -725,20 +725,69 @@ func drawnEdges(peers []Issue, from Issue, blocked []Issue) []renderer.Edge {
 	return edges
 }
 
-// chartNode is an issue as the renderer draws it. The whole title travels as the
-// summary: the label carries every word of it, wrapped rather than cut
-// (§forgejo/renderer/labels). A closed row carries the forge's own close time —
-// never its `updated_at`, whose last edit is not the moment of the close
+// chartNode is an issue as the renderer draws it. The whole title travels as
+// the summary: the label carries every word of it, wrapped rather than cut
+// (§forgejo/renderer/labels), and a work item missing `goahead` leads its
+// chips with the not-ripe mark (§forgejo/reconciliation/the-tracker-block).
+// A closed row carries the forge's own close time — never its `updated_at`,
+// whose last edit is not the moment of the close
 // (§forgejo/renderer/closed-members).
 func chartNode(issue *Issue) renderer.Node {
+	role := chartRole(issue)
+	var chips []renderer.Chip
+	if role == renderer.RoleWork && !hasLabel(issue, LabelGoAhead) {
+		chips = append(chips, renderer.Chip{Text: notRipeMark})
+	}
+	chips = append(chips, chartLabelChips(issue)...)
 	return renderer.Node{
 		Ref:      renderer.Ref{Repository: issue.Repository, Number: issue.Number},
-		Role:     chartRole(issue),
+		Role:     role,
 		Summary:  issue.Title,
 		HTMLURL:  issue.HTMLURL,
 		Closed:   issue.State == "closed",
 		ClosedAt: issue.ClosedAt,
+		Chips:    chips,
 	}
+}
+
+// chartRootNode is the ideation root as the drawing draws it: the not-ripe
+// mark states which implementation work has yet to be given the go-ahead,
+// and the root is no implementation candidate — its wait is the commissioning
+// the `ideation` stroke already says (§forgejo/reconciliation/the-tracker-block,
+// maitred#350).
+func chartRootNode(issue *Issue) renderer.Node {
+	root := chartNode(issue)
+	root.Chips = chartLabelChips(issue)
+	return root
+}
+
+// notRipeMark is the inverse `goahead` chip: the colourless sign that a work
+// item carries no eligibility for implementation yet
+// (§forgejo/reconciliation/the-tracker-block, maitred#350).
+const notRipeMark = "⛔"
+
+// chartLabelChips folds a row's labels into the chips the drawing draws
+// beside its title (§forgejo/reconciliation/the-tracker-block,
+// §forgejo/renderer/label-chips): the name and the colour the forge reports,
+// in the order the row carries them — never the colour map — so the same row
+// draws the same chips every tick (§forgejo/renderer/determinism). The role
+// names the drawing already says by shape, stroke or prefix are excepted,
+// and `goahead` — present or absent — is drawn by chartNode's mark rather
+// than as its own chip. A label the forge gives no colour travels as a
+// colourless chip.
+func chartLabelChips(issue *Issue) []renderer.Chip {
+	var chips []renderer.Chip
+	for _, name := range issue.Labels {
+		switch {
+		case strings.EqualFold(name, LabelGoAhead),
+			strings.EqualFold(name, LabelIdeation),
+			strings.EqualFold(name, LabelOutcome),
+			strings.EqualFold(name, LabelHumanTask):
+			continue
+		}
+		chips = append(chips, renderer.Chip{Text: name, Background: issue.LabelColours[name]})
+	}
+	return chips
 }
 
 // chartNodes is the forest's rows as nodes.

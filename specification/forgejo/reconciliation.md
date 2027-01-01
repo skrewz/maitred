@@ -153,6 +153,23 @@ a forest whose picture an event moved states that instant in both of them
   than a forest's worth of reads; the body-write endpoint carries no conditional
   write, so within that one request the last writer wins and the next tick
   re-reads whatever it landed.
+- **The row's labels ride the drawing as chips.** Every label a gathered row
+  carries folds into a chip beside the node's title: the chip's text is the
+  label's name and its colour is the colour the forge reports for it, read
+  fresh at the gather exactly as the role strokes are, in the order the row
+  carries the labels so the same row draws the same chips every tick
+  (§forgejo/renderer/label-chips). Four reserved names are excepted from the
+  fold because the drawing already says them another way: `ideation` and
+  `outcome` are carried by the root's and the tracker's shape and stroke, and
+  `human-task` by the `🧑` prefix and the wait's border. `goahead` is drawn
+  inversely: a work item carrying it folds no chip at all, while a work item
+  missing it carries a colourless `⛔` chip before its other chips, so a reader
+  sees at a glance which members of the forest are not yet ripe for
+  implementation (maitred#343, maitred#350). The mark states implementation
+  work, so it rides no other row: the root, a tracker and a grouping issue are
+  never implementation candidates, and a human task's wait is the person the
+  `🧑` prefix already names. A label the forge reports no colour for draws its
+  chip's text bare, as a stroke-read that finds no colour draws nothing.
 - **The write goes where a role admits it.** Which repository holds a tracker,
   and which repositories the graph's rows live in, is forge data the root's
   blocking edges name rather than configuration, so the tick's one drawing pays

@@ -212,8 +212,10 @@ func classOf(kind int, closed, nowBlocking bool) string {
 }
 
 // label composes a node's label: its reference, its summary, the anchor the
-// summary is wrapped in, and — where the node is closed — the mark and the
-// stamp (§forgejo/renderer/labels, §forgejo/renderer/closed-members).
+// summary is wrapped in, the chips that state which labels apply, and — where
+// the node is closed — the mark and the stamp
+// (§forgejo/renderer/labels, §forgejo/renderer/label-chips,
+// §forgejo/renderer/closed-members).
 func (n *node) label(cfg Config) string {
 	summary := sanitizeSummary(n.summary)
 	if n.role == RoleSync && len(n.syncNumbers) > 0 {
@@ -243,10 +245,46 @@ func (n *node) label(cfg Config) string {
 		prefix += "✅ "
 	}
 	label := fmt.Sprintf("%s<a href='%s' target='_blank' style='%s'>%s</a>", prefix, n.url, style, wrapLabel(text))
+	for _, chip := range n.chips {
+		if drawn := chipHTML(chip); drawn != "" {
+			label += " " + drawn
+		}
+	}
 	if n.closed {
 		label += "<br/>closed " + n.closedAt.In(cfg.location()).Format(closedTimeLayout)
 	}
 	return label
+}
+
+// chipHTML draws one chip: coloured, as a span carrying the chip's hex and
+// the contrast that hex needs; or bare, when the chip travels with no colour
+// to draw by (§forgejo/renderer/label-chips).
+func chipHTML(chip Chip) string {
+	text := sanitizeSummary(chip.Text)
+	if text == "" {
+		return ""
+	}
+	if chip.Background == "" {
+		return text
+	}
+	return fmt.Sprintf("<span style='background:%s;color:%s'>%s</span>", chip.Background, contrastInk(chip.Background), text)
+}
+
+// contrastInk is the readable text colour for a chip background: the YIQ
+// luminance (299R + 587G + 114B) / 1000 of the background, counted light at
+// 128 and up (§forgejo/renderer/label-chips). The background is a hex the
+// graph carried — checkStrokes and checkNode vouched for its shape before
+// anything draws here.
+func contrastInk(background string) string {
+	var luminance int
+	for i, weight := range [3]int{299, 587, 114} {
+		channel, _ := strconv.ParseUint(background[1+i*2:3+i*2], 16, 32)
+		luminance += weight * int(channel)
+	}
+	if luminance/1000 >= 128 {
+		return "#000000"
+	}
+	return "#ffffff"
 }
 
 // repo is the node's repository, named bare as the chart names it
