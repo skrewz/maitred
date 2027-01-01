@@ -1,6 +1,7 @@
 package forgejo
 
 import (
+	"strings"
 	"time"
 )
 
@@ -15,11 +16,13 @@ const maitredOutcomesTopic = "maitred-outcomes-repo"
 // Reconcile runs one reconciliation sweep
 // (§forgejo/reconciliation/the-sweep): it enumerates the org's
 // repositories holding at least one role — the union of the
-// work-item and outcomes role sets — lists their open issues and pull
-// requests (a repository whose pull requests unit is off is not asked
-// for pull requests at all), and feeds each a synthetic reconcile event
-// through the same pipeline as the event path — re-fetch, decide,
-// dispatch, watermark, serialised on the watermark store's per-key lock.
+// work-item and outcomes role sets — retires the watermark rows of the
+// repositories its enumeration proves gone (§forgejo/state/storage),
+// then lists their open issues and pull requests (a repository whose pull
+// requests unit is off is not asked for pull requests at all), and feeds
+// each a synthetic reconcile event through the same pipeline as the event
+// path — re-fetch, decide, dispatch, watermark, serialised on the
+// watermark store's per-key lock.
 // Before the walk it records the forest set the outcomes view is served
 // from (§forgejo/observability/the-outcomes-view); after the walk it
 // lands each current forest's drawing on its tracker
@@ -40,6 +43,23 @@ func (e *Engine) Reconcile() {
 	// The listing is the scope cache: the event path consults it instead
 	// of fetching per delivery (§forgejo/webhook/the-scope-cache).
 	e.refreshScopeCache(repos)
+	// Absence retires only on a vouched exhaustion: a listing that errored
+	// returned above, and one that named no repository rests on an empty
+	// page rather than a reported total (§forgejo/client/listing), which
+	// names no absence at all. A listing that named one proves every org
+	// repository it omits gone, and those rows retire; a repository present
+	// but holding no role is in the set below and keeps its rows
+	// (§forgejo/state/storage, maitred#341).
+	if len(repos) > 0 {
+		present := make(map[string]bool, len(repos))
+		for i := range repos {
+			present[strings.ToLower(repos[i].FullName)] = true
+		}
+		e.retireRows(func(k Key) bool {
+			owner, _ := splitRepo(k.Repo)
+			return strings.EqualFold(owner, e.cfg.Org) && !present[strings.ToLower(k.Repo)]
+		})
+	}
 	// The tick records the forest set before the walk below dispatches
 	// any event (§forgejo/reconciliation/the-sweep,
 	// §forgejo/observability/the-outcomes-view). The same set is what the
@@ -57,6 +77,13 @@ func (e *Engine) Reconcile() {
 		issues, err := e.api.ListOpenIssues(repo.Owner, repo.Name)
 		if err != nil {
 			e.log.Error("reconciliation: list open issues", "repo", repo.FullName, "error", err)
+			// A 404 from this endpoint also refuses a caller who can read
+			// neither of the repository's trackers, so it is proof the
+			// repository has gone only where this sweep's listing reported a
+			// tracker on (§forgejo/client/operations, §forgejo/state/storage).
+			if isNotFound(err) && (repo.HasIssues || repo.HasPullRequests) {
+				e.retireRows(func(k Key) bool { return strings.EqualFold(k.Repo, repo.FullName) })
+			}
 		} else {
 			for j := range issues {
 				if issues[j].IsPull {
@@ -94,6 +121,19 @@ func (e *Engine) Reconcile() {
 	// skipped, never fatal to the tick.
 	if enumErr == nil {
 		e.writeTrackerBlocks(forests, time.Now())
+	}
+}
+
+// retireRows deletes the stored rows match selects and logs each
+// repository's count, so a retirement says how many rows left the store
+// (§forgejo/state/storage, maitred#341).
+func (e *Engine) retireRows(match func(Key) bool) {
+	counts, err := e.store.retire(match)
+	if err != nil {
+		e.log.Error("reconciliation: retire watermark rows", "error", err)
+	}
+	for repo, n := range counts {
+		e.log.Info("reconciliation: retired watermark rows", "repo", repo, "count", n)
 	}
 }
 

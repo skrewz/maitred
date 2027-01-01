@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"log/slog"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -18,9 +19,11 @@ func testRepo(fullName string) Repository {
 		FullName: fullName,
 		Owner:    owner,
 		Topics:   []string{"maitred-enabled"},
-		// The fixture repositories have the pull requests unit on, so
-		// the sweep exercises the pull-request listing unless a test
-		// restates the unit (§forgejo/reconciliation/the-sweep).
+		// The fixture repositories have both trackers on, so the sweep
+		// exercises the pull-request listing and reads a 404 from the
+		// issues listing as news unless a test restates the units
+		// (§forgejo/reconciliation/the-sweep).
+		HasIssues:       true,
 		HasPullRequests: true,
 	}
 }
@@ -1356,5 +1359,317 @@ func TestReconcile_DecomposeDigestGate_FailedReadIsAHoldOff(t *testing.T) {
 	eng.Reconcile()
 	if got := len(q.all()); got != 0 {
 		t.Fatalf("dispatched %d tasks on a failed digest read, want none", got)
+	}
+}
+
+// retiredEntry finds the retirement log line naming the repository and
+// returns how many rows it says were retired (§forgejo/state/storage).
+func retiredEntry(t *testing.T, log *bytes.Buffer, repo string) float64 {
+	t.Helper()
+	for _, e := range parseLogLines(t, log.Bytes()) {
+		if e["msg"] == "reconciliation: retired watermark rows" && e["repo"] == repo {
+			count, _ := e["count"].(float64)
+			return count
+		}
+	}
+	t.Fatalf("no retirement log line for %q in %v", repo, parseLogLines(t, log.Bytes()))
+	return 0
+}
+
+// TestReconcile_RetiresRowsOfGoneRepo: the org listing is an enumeration
+// that has established its own exhaustion, so a repository it omits has
+// provably gone — its rows leave the store and the log says how many were
+// retired (§forgejo/state/storage, maitred#341).
+func TestReconcile_RetiresRowsOfGoneRepo(t *testing.T) {
+	var log bytes.Buffer
+	api := newFakeAPI()
+	api.repos = []Repository{testRepo("o/r")}
+	q := &fakeQueue{api: api}
+	store, err := NewStore(t.TempDir())
+	if err != nil {
+		t.Fatalf("NewStore: %v", err)
+	}
+	eng := NewEngine(api, store, testConfig(), q, slog.New(slog.NewJSONHandler(&log, nil)))
+	gone := []Key{
+		{Repo: "o/gone", Kind: KindIssue, Number: 5},
+		{Repo: "o/gone", Kind: KindPR, Number: 9},
+		ForestKey("o/gone", 3),
+	}
+	kept := Key{Repo: "o/r", Kind: KindIssue, Number: 7}
+	for _, k := range append(gone, kept) {
+		if err := store.Save(k, Watermark{Action: "implement", Revision: "r"}); err != nil {
+			t.Fatalf("save watermark %v: %v", k, err)
+		}
+	}
+
+	eng.Reconcile()
+
+	for _, k := range gone {
+		w, err := store.Load(k)
+		if err != nil {
+			t.Fatalf("load %v: %v", k, err)
+		}
+		if w != nil {
+			t.Errorf("row %v of a repository the enumeration proved gone is still in the store", k)
+		}
+	}
+	w, err := store.Load(kept)
+	if err != nil {
+		t.Fatalf("load %v: %v", kept, err)
+	}
+	if w == nil {
+		t.Error("the present repository's row was retired")
+	}
+	if n := retiredEntry(t, &log, "o/gone"); n != 3 {
+		t.Errorf("the retirement log says %v rows were retired, want 3", n)
+	}
+}
+
+// TestReconcile_UnprovenEnumerationRetiresNothing: an enumeration whose
+// completeness cannot be established is an error, so no repository is
+// proven gone and no row retires (§forgejo/state/storage,
+// §forgejo/client/listing, maitred#341).
+func TestReconcile_UnprovenEnumerationRetiresNothing(t *testing.T) {
+	var log bytes.Buffer
+	api := newFakeAPI()
+	api.listReposErr = incompleteEnumeration("/orgs/o/repos", 1, 30, 45)
+	q := &fakeQueue{api: api}
+	store, err := NewStore(t.TempDir())
+	if err != nil {
+		t.Fatalf("NewStore: %v", err)
+	}
+	eng := NewEngine(api, store, testConfig(), q, slog.New(slog.NewJSONHandler(&log, nil)))
+	k := Key{Repo: "o/gone", Kind: KindIssue, Number: 5}
+	if err := store.Save(k, Watermark{Action: "implement", Revision: "r"}); err != nil {
+		t.Fatalf("save watermark: %v", err)
+	}
+
+	eng.Reconcile()
+
+	w, err := store.Load(k)
+	if err != nil {
+		t.Fatalf("load watermark: %v", err)
+	}
+	if w == nil {
+		t.Error("a row retired on an enumeration that could not prove its own exhaustion")
+	}
+}
+
+// TestReconcile_KeepsRowsTheEnumerationCannotProveGone: a repository the
+// listing reports present but holding no role keeps its rows, and so does
+// a repository under an owner the org listing says nothing about — a row
+// retires on proof and by nothing else (§forgejo/state/storage,
+// §forgejo/webhook/repository-roles, §forgejo/decisions/unblock-cascade,
+// maitred#341). The stored key of the first is cased apart from the
+// listing's full name: keys reach the store from the event path as well
+// as this one, so the listing's own casing is not a key's source.
+func TestReconcile_KeepsRowsTheEnumerationCannotProveGone(t *testing.T) {
+	eng, api, _, store := newTestEngine(t)
+	api.repos = []Repository{
+		testRepo("o/r"),
+		{Name: "idle", FullName: "o/idle", Owner: "o", Topics: []string{"other"}},
+	}
+	kept := []Key{
+		{Repo: "O/Idle", Kind: KindIssue, Number: 2},
+		{Repo: "other/x", Kind: KindIssue, Number: 4},
+	}
+	for _, k := range kept {
+		if err := store.Save(k, Watermark{Action: "implement", Revision: "r"}); err != nil {
+			t.Fatalf("save watermark %v: %v", k, err)
+		}
+	}
+
+	eng.Reconcile()
+
+	for _, k := range kept {
+		w, err := store.Load(k)
+		if err != nil {
+			t.Fatalf("load %v: %v", k, err)
+		}
+		if w == nil {
+			t.Errorf("row %v was retired, want it kept", k)
+		}
+	}
+}
+
+// TestReconcile_NotFoundRepositoryRetiresRows: a repository the listing
+// reported present with a tracker on that answers 404 proves itself gone,
+// and its rows retire with the count in the log
+// (§forgejo/state/storage, maitred#341). The repository whose issues unit
+// is off proves it through the other tracker, since a 404 that refuses a
+// caller reading neither unit is the only refusal one tracker-off can
+// mean; the repository the listing reports present and reads cleanly keeps
+// its rows, which is what makes this leg's predicate per repository rather
+// than a wipe of the org.
+func TestReconcile_NotFoundRepositoryRetiresRows(t *testing.T) {
+	var log bytes.Buffer
+	api := newFakeAPI()
+	pullsOnly := testRepo("o/pulls-only")
+	pullsOnly.HasIssues = false
+	api.repos = []Repository{testRepo("o/gone"), pullsOnly, testRepo("o/r")}
+	api.listIssuesErr["gone"] = &APIError{StatusCode: 404}
+	api.listIssuesErr["pulls-only"] = &APIError{StatusCode: 404}
+	q := &fakeQueue{api: api}
+	store, err := NewStore(t.TempDir())
+	if err != nil {
+		t.Fatalf("NewStore: %v", err)
+	}
+	eng := NewEngine(api, store, testConfig(), q, slog.New(slog.NewJSONHandler(&log, nil)))
+	gone := []Key{
+		{Repo: "o/gone", Kind: KindIssue, Number: 5},
+		{Repo: "o/pulls-only", Kind: KindIssue, Number: 6},
+	}
+	kept := Key{Repo: "o/r", Kind: KindIssue, Number: 7}
+	for _, k := range append(gone, kept) {
+		if err := store.Save(k, Watermark{Action: "implement", Revision: "r"}); err != nil {
+			t.Fatalf("save watermark %v: %v", k, err)
+		}
+	}
+
+	eng.Reconcile()
+
+	for _, k := range gone {
+		w, err := store.Load(k)
+		if err != nil {
+			t.Fatalf("load %v: %v", k, err)
+		}
+		if w != nil {
+			t.Errorf("row %v of a repository answering 404 is still in the store", k)
+		}
+	}
+	w, err := store.Load(kept)
+	if err != nil {
+		t.Fatalf("load %v: %v", kept, err)
+	}
+	if w == nil {
+		t.Error("a repository answering 404 elsewhere retired another repository's rows")
+	}
+	for _, repo := range []string{"o/gone", "o/pulls-only"} {
+		if n := retiredEntry(t, &log, repo); n != 1 {
+			t.Errorf("the retirement log for %s says %v rows were retired, want 1", repo, n)
+		}
+	}
+}
+
+// TestReconcile_EmptyEnumerationRetiresNothing: a listing that answered no
+// rows at all established its exhaustion on an empty page rather than on a
+// reported total, so it vouches nothing of the org and its absence retires
+// nothing — the reading a store holding rows of that org must take of
+// silence (§forgejo/client/listing, §forgejo/state/storage, maitred#341).
+func TestReconcile_EmptyEnumerationRetiresNothing(t *testing.T) {
+	var log bytes.Buffer
+	api := newFakeAPI()
+	api.repos = []Repository{}
+	q := &fakeQueue{api: api}
+	store, err := NewStore(t.TempDir())
+	if err != nil {
+		t.Fatalf("NewStore: %v", err)
+	}
+	eng := NewEngine(api, store, testConfig(), q, slog.New(slog.NewJSONHandler(&log, nil)))
+	kept := []Key{
+		{Repo: "o/gone", Kind: KindIssue, Number: 5},
+		{Repo: "o/gone", Kind: KindPR, Number: 9},
+	}
+	for _, k := range kept {
+		if err := store.Save(k, Watermark{Action: "implement", Revision: "r"}); err != nil {
+			t.Fatalf("save watermark %v: %v", k, err)
+		}
+	}
+
+	eng.Reconcile()
+
+	for _, k := range kept {
+		w, err := store.Load(k)
+		if err != nil {
+			t.Fatalf("load %v: %v", k, err)
+		}
+		if w == nil {
+			t.Errorf("row %v retired on an enumeration that named no repository", k)
+		}
+	}
+}
+
+// TestReconcile_NotFoundRepositoryWithBothTrackersOffKeepsRows: the issue
+// listing answers 404 to a caller who can read neither of a repository's
+// trackers, which is an ordinary state rather than news that the
+// repository is gone (§forgejo/client/operations). A repository the
+// listing reported present with both units off therefore retires nothing,
+// the same reading the pull-request walk already takes of a unit-off
+// refusal (§forgejo/state/storage, maitred#341).
+func TestReconcile_NotFoundRepositoryWithBothTrackersOffKeepsRows(t *testing.T) {
+	var log bytes.Buffer
+	off := testRepo("o/off")
+	off.HasIssues = false
+	off.HasPullRequests = false
+	api := newFakeAPI()
+	api.repos = []Repository{off}
+	api.listIssuesErr["off"] = &APIError{StatusCode: 404}
+	q := &fakeQueue{api: api}
+	store, err := NewStore(t.TempDir())
+	if err != nil {
+		t.Fatalf("NewStore: %v", err)
+	}
+	eng := NewEngine(api, store, testConfig(), q, slog.New(slog.NewJSONHandler(&log, nil)))
+	k := Key{Repo: "o/off", Kind: KindIssue, Number: 5}
+	if err := store.Save(k, Watermark{Action: "implement", Revision: "r"}); err != nil {
+		t.Fatalf("save watermark: %v", err)
+	}
+
+	eng.Reconcile()
+
+	w, err := store.Load(k)
+	if err != nil {
+		t.Fatalf("load watermark: %v", err)
+	}
+	if w == nil {
+		t.Error("a repository whose trackers are both off retired its rows on a 404")
+	}
+	for _, e := range parseLogLines(t, log.Bytes()) {
+		if e["msg"] == "reconciliation: retired watermark rows" {
+			t.Errorf("a 404 that proves nothing logged a retirement: %v", e)
+		}
+	}
+}
+
+// TestReconcile_RetirementFailureIsNeverLoggedAsRetired: a retirement that
+// cannot even scan the store says so once, naming what failed, and logs no
+// count beside the failure (§forgejo/state/storage,
+// §forgejo/observability/the-decision-log).
+func TestReconcile_RetirementFailureIsNeverLoggedAsRetired(t *testing.T) {
+	var log bytes.Buffer
+	api := newFakeAPI()
+	api.repos = []Repository{testRepo("o/r")}
+	q := &fakeQueue{api: api}
+	dir := t.TempDir()
+	store, err := NewStore(dir)
+	if err != nil {
+		t.Fatalf("NewStore: %v", err)
+	}
+	eng := NewEngine(api, store, testConfig(), q, slog.New(slog.NewJSONHandler(&log, nil)))
+	if err := store.Save(Key{Repo: "o/gone", Kind: KindIssue, Number: 5}, Watermark{Action: "implement", Revision: "r"}); err != nil {
+		t.Fatalf("save watermark: %v", err)
+	}
+	// The store's own directory is gone, so the sweep cannot say which
+	// rows it holds, let alone delete one.
+	if err := os.RemoveAll(dir); err != nil {
+		t.Fatalf("remove store directory: %v", err)
+	}
+
+	eng.Reconcile()
+
+	failures := 0
+	for _, e := range parseLogLines(t, log.Bytes()) {
+		switch e["msg"] {
+		case "reconciliation: retire watermark rows":
+			failures++
+			if s, _ := e["error"].(string); !strings.Contains(s, dir) {
+				t.Errorf("the retirement failure reads %q, want it to name %q", s, dir)
+			}
+		case "reconciliation: retired watermark rows":
+			t.Errorf("a retirement that failed logged a count: %v", e)
+		}
+	}
+	if failures != 1 {
+		t.Errorf("retirement failure lines = %d, want 1", failures)
 	}
 }

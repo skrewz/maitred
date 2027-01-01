@@ -22,7 +22,24 @@ created while the engine was down.
    refreshes the event path's **scope cache** — the snapshot of which
    roles each repository holds (§forgejo/webhook/the-scope-cache) — so the
    sweep adds no API call to the scope test, and a repository excluded
-   here is held off on the event path too.
+   here is held off on the event path too. The listing is also the one
+   enumeration that can prove a repository **gone**: having established
+   its own exhaustion (§forgejo/client/listing), it omits nothing of the
+   org that still stands, so every watermark row keyed on an org
+   repository it omits is **retired** here — deleted, the count logged
+   (§forgejo/state/storage, maitred#341). That exhaustion is the org's
+   rather than the caller's (§forgejo/client/listing), and retirement
+   rests on that vouch rather than on the listing's silence: an
+   enumeration that failed, or that named no repository at all, vouches
+   nothing and retires nothing. Attribution is the store's own: a slot
+   file is named for the repository its key escaped, so a name that could
+   belong to two repositories belongs to neither and its row keeps its
+   place, which makes the shrink guarantee partial for a
+   repository whose owner or name holds `__` of its own. A repository the
+   listing reports present but holding no role keeps its rows, which a
+   cross-repository blocker can still reach
+   (§forgejo/decisions/unblock-cascade); and a repository under
+   another owner keeps its rows, the org listing saying nothing of it.
 2. **Record the forest set.** Enumerate the forests — the
    `ideation` issues of the outcomes repositories, in either state,
    paired with the trackers their roots block — and record the set the
@@ -55,7 +72,15 @@ created while the engine was down.
    and can hold no pull request, so asking would turn an ordinary state
    into an error line and no pull-request decision can come of it
    (§forgejo/client/operations). Issues are still listed and decided as
-   usual.
+   usual. A `404` from the **issue** listing retires that repository's
+   rows only where step 1 reported one of its two trackers on: that
+   endpoint also refuses a caller who can read neither unit, so with both
+   off the refusal says nothing about whether the repository stands, and
+   retirement is on proof and by nothing else (§forgejo/state/storage,
+   maitred#341). A `404` from the **pull request** listing retires
+   nothing either way: that leg is asked only where `has_pull_requests`
+   is on, and its refusal is reported as the failed read it is
+   (§forgejo/client/errors).
 4. **Decide and dispatch.** For each listed object, feed the synthetic
    `reconcile` event (§forgejo/decisions/inputs) through the **same
    pipeline as the event path** (§forgejo/webhook/the-pipeline):
@@ -300,6 +325,11 @@ listing where the unit is on — a `404` from a renamed or deleted
 repository included — stays an error (§forgejo/client/errors). Per-object
 failures follow the event path's hold-off semantics
 (§forgejo/webhook/the-pipeline). A sweep never aborts the engine.
+
+Failure and retirement are separate questions. A retirement that fails —
+an unreadable store directory, a row the filesystem will not give up — is
+logged naming what it could not do, and costs the sweep nothing else: it
+leaves rows outliving one more tick rather than failing the tick.
 
 ## Idempotency
 

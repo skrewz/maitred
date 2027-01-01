@@ -93,8 +93,9 @@ func TestListOrgRepositories(t *testing.T) {
 				"html_url": "https://forge.example.com/acme/maitred",
 				"topics":   []string{"maitred-enabled", "engine"},
 				// The repository units the listing reports; the sweep uses
-				// the pull-requests unit to decide whether to list pulls at
-				// all (§forgejo/reconciliation/the-sweep).
+				// them to read a `404` from the issue listing and to decide
+				// whether to list pulls at all
+				// (§forgejo/reconciliation/the-sweep).
 				"has_pull_requests": true,
 				"has_issues":        true,
 			},
@@ -126,6 +127,7 @@ func TestListOrgRepositories(t *testing.T) {
 		ID: 1, Name: "maitred", FullName: "acme/maitred", Owner: "acme",
 		HTMLURL:         "https://forge.example.com/acme/maitred",
 		Topics:          []string{"maitred-enabled", "engine"},
+		HasIssues:       true,
 		HasPullRequests: true,
 	}
 	if !reflect.DeepEqual(repos[0], want) {
@@ -133,6 +135,9 @@ func TestListOrgRepositories(t *testing.T) {
 	}
 	if repos[1].HasPullRequests {
 		t.Errorf("repos[1].HasPullRequests = true, want false (the unit is off)")
+	}
+	if repos[1].HasIssues {
+		t.Errorf("repos[1].HasIssues = true, want false (the unit is off)")
 	}
 }
 

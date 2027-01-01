@@ -100,12 +100,17 @@ opt-in's issue seat is the issue that same closing grammar names in
 the body, so the body also gates every path that can dispatch
 `merge-or-wait` (§forgejo/decisions/merge-gate, maitred#196).
 
-The repository listing also reports **whether the repository has the
-pull requests unit** (`has_pull_requests`). A repository with the unit
-off refuses the pull request endpoints outright — the listing of its
-pull requests answers `404` — and can hold no pull request, so the sweep
-skips that listing where the unit is off
-(§forgejo/reconciliation/the-sweep). The client deliberately does **not**
+The repository listing also reports **whether the repository has each
+tracker unit on** (`has_issues`, `has_pull_requests`). A repository with
+the pull requests unit off refuses the pull request endpoints outright —
+the listing of its pull requests answers `404` — and can hold no pull
+request, so the sweep skips that listing where the unit is off
+(§forgejo/reconciliation/the-sweep). The two units together are also what
+one `404` can mean: the issue listing answers `404` to a caller who can
+read **neither** unit, and readability follows the caller's team grants as
+well as the repository's flags, so the flags narrow what a refusal proves
+rather than settling it (§forgejo/reconciliation/the-sweep,
+§forgejo/state/storage, maitred#341). The client deliberately does **not**
 map a `404` to an empty listing: the general mapping would also swallow
 the refusal that deserves an error — a renamed or deleted repository —
 so where the unit is on a `404` stays an error.
@@ -127,6 +132,13 @@ Two bounds belong to the client rather than the forge: a budget of pages
 beyond those a reported total accounts for, and one listing's wall clock; a
 listing that reaches either without establishing exhaustion fails with the
 same error.
+
+The total the forge reports is a count of the listing, not of what the
+caller may read: a repository kept from the asking account is missing from
+its pages while still counted in that total, which is what makes a listing
+that returned exhaustive whoever asked
+(§forgejo/reconciliation/the-sweep). That the forge counts every
+repository this way is a fact of the deployment an operator confirms.
 
 ## The one mutation
 

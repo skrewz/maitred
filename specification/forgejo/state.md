@@ -135,6 +135,19 @@ its action, the digest it dispatched at, and the instant it fired
 Writes are **atomic**: a reader never observes a torn or partially written
 watermark.
 
+A row is **retired** when an enumeration that has established its own
+exhaustion (§forgejo/client/listing) proves its object's repository gone —
+reported absent by the org listing, or answering `404` — and by nothing
+else. A repository present but out of scope (§forgejo/webhook/repository-roles)
+keeps its rows. Retirement deletes the row and logs the count.
+
+A `404` proves a repository gone through what the listing reports of its
+trackers, which are the repository's own facts; the endpoint behind that
+`404` asks about the caller too, and refuses one whose grants read neither
+tracker. A token narrowed to nothing then reads a live repository as gone,
+and its rows retire — loss, not contradiction
+(§forgejo/state/lossiness, §forgejo/reconciliation/the-sweep).
+
 ## Persistence
 
 The watermark must **survive a maitred restart**: a store newly opened on

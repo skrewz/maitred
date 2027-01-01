@@ -47,6 +47,13 @@ type Repository struct {
 	// Topics are the repository's topic tags; the engine uses them to
 	// derive the repository's roles (§forgejo/webhook/repository-roles).
 	Topics []string
+	// HasIssues reports whether the repository has the issues unit on
+	// (the listing's has_issues field). Read with HasPullRequests it is
+	// what a 404 from the issues listing can mean: that endpoint refuses a
+	// caller who can read neither unit, so the two flags narrow the refusal
+	// rather than settling it (§forgejo/client/operations,
+	// §forgejo/state/storage).
+	HasIssues bool
 	// HasPullRequests reports whether the repository has the pull
 	// requests unit on (the listing's has_pull_requests field). A
 	// repository with the unit off refuses the pull request endpoints
@@ -672,6 +679,9 @@ type wireRepository struct {
 	// HasPullRequests is the repository's pull requests unit
 	// (has_pull_requests); see Repository.HasPullRequests.
 	HasPullRequests bool `json:"has_pull_requests"`
+	// HasIssues is the repository's issues unit (has_issues); see
+	// Repository.HasIssues.
+	HasIssues bool `json:"has_issues"`
 }
 
 type wireIssue struct {
@@ -733,6 +743,7 @@ func toRepository(w wireRepository) Repository {
 		HTMLURL:  w.HTMLURL,
 		Topics:   w.Topics,
 		// The repository units the sweep consults (§forgejo/reconciliation/the-sweep).
+		HasIssues:       w.HasIssues,
 		HasPullRequests: w.HasPullRequests,
 	}
 }

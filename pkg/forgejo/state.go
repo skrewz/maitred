@@ -67,6 +67,75 @@ func (s *Store) slotFile(k Key) string {
 	return filepath.Join(s.dir, k.fileName())
 }
 
+// parseSlotFileName is fileName reversed: it reads the key a slot file
+// names, so the store can ask which repository a stored row belongs to.
+// Every name it accepts is one fileName wrote, so the key it returns
+// re-encodes to the name it was read from. A name that keys no row — a
+// file from beside the store, an in-flight save's temporary, or one
+// whose escaped repository component holds a second "__" and so is the
+// file of two repositories — reports no key.
+func parseSlotFileName(name string) (Key, bool) {
+	stem, ok := strings.CutSuffix(name, ".json")
+	if !ok {
+		return Key{}, false
+	}
+	i := strings.LastIndexByte(stem, '.')
+	if i <= 0 {
+		return Key{}, false
+	}
+	number, err := strconv.Atoi(stem[i+1:])
+	if err != nil || number < 0 || strconv.Itoa(number) != stem[i+1:] {
+		return Key{}, false
+	}
+	stem = stem[:i]
+	j := strings.LastIndexByte(stem, '.')
+	if j <= 0 {
+		return Key{}, false
+	}
+	escaped := stem[:j]
+	sep := strings.Index(escaped, "__")
+	if sep <= 0 || strings.Contains(escaped[sep+1:], "__") {
+		return Key{}, false
+	}
+	repo := escaped[:sep] + "/" + escaped[sep+2:]
+	switch kind := Kind(stem[j+1:]); kind {
+	case KindIssue, KindPR, KindForest:
+		return Key{Repo: repo, Kind: kind, Number: number}, true
+	default:
+		return Key{}, false
+	}
+}
+
+// retire deletes every stored row match selects, each under its key's
+// lock so it cannot race a dispatch's write, and counts what it deleted
+// per repository (§forgejo/state/storage). A row another path deletes
+// between the scan and the removal still counts toward the count; a row
+// that will not go fails the retirement, the rows already deleted
+// reported beside the error.
+func (s *Store) retire(match func(Key) bool) (map[string]int, error) {
+	entries, err := os.ReadDir(s.dir)
+	if err != nil {
+		return nil, fmt.Errorf("read watermark directory %q: %w", s.dir, err)
+	}
+	counts := make(map[string]int)
+	for _, entry := range entries {
+		if entry.IsDir() {
+			continue
+		}
+		k, ok := parseSlotFileName(entry.Name())
+		if !ok || !match(k) {
+			continue
+		}
+		var rmErr error
+		s.WithKeyLock(k, func() { rmErr = s.remove(s.slotFile(k)) })
+		if rmErr != nil && !errors.Is(rmErr, os.ErrNotExist) {
+			return counts, fmt.Errorf("retire watermark %s: %w", k, rmErr)
+		}
+		counts[k.Repo]++
+	}
+	return counts, nil
+}
+
 // Slot is one (action, revision) dispatch record: the shape a
 // watermark holds per subject of a fan-out dispatch
 // (§forgejo/state/watermark).
@@ -177,9 +246,12 @@ func (w *Watermark) subjectSlots() map[string]Slot {
 // Store persists watermarks as one JSON file per key under a directory
 // (§forgejo/state/storage).
 type Store struct {
-	dir   string
-	mu    sync.Mutex // guards locks
-	locks map[string]*sync.Mutex
+	dir string
+	// remove deletes one slot file: os.Remove wherever a Store is opened,
+	// a failing stand-in where a test needs a row that will not go.
+	remove func(string) error
+	mu     sync.Mutex // guards locks
+	locks  map[string]*sync.Mutex
 }
 
 // NewStore creates a watermark store rooted at dir, creating the directory
@@ -191,8 +263,9 @@ func NewStore(dir string) (*Store, error) {
 		return nil, fmt.Errorf("create watermark directory %q: %w", dir, err)
 	}
 	return &Store{
-		dir:   dir,
-		locks: make(map[string]*sync.Mutex),
+		dir:    dir,
+		remove: os.Remove,
+		locks:  make(map[string]*sync.Mutex),
 	}, nil
 }
 
