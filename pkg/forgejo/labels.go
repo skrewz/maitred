@@ -87,13 +87,6 @@ const (
 	// warning that a forest is waiting on the person the label names
 	// (§forgejo/observability/the-outcomes-view).
 	LabelHumanTask = "human-task"
-	// LabelGoAhead is the label that makes an issue eligible for
-	// implementation: its introduction is in flight (maitred#343), and the
-	// renderer of a forest's picture already reads it inversely — a work item
-	// carrying it draws no mark for it, one missing it draws ⛔, so a reader
-	// sees at a glance which members are not yet ripe
-	// (§forgejo/reconciliation/the-tracker-block, maitred#350).
-	LabelGoAhead = "goahead"
 	// LabelVIP marks the objects whose tasks forgejoeng schedules at a
 	// higher queue tier — carriers, tier and edit authority are the
 	// spec's (§forgejo/webhook/vip-priority). Unlike the kind labels

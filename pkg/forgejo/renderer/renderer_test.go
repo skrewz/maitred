@@ -466,8 +466,9 @@ func TestLabelWrapsPastThirtyCharacters(t *testing.T) {
 }
 
 // TestLabelChipsAreDrawnBesideTheTitle: chips trail the anchor in the order
-// the graph carries them, a coloured one as a span whose text colour is the
-// contrast its background needs, a colourless one as bare escaped text
+// the graph carries them, each a span whose text colour is the contrast its
+// background needs, and a node the graph states is not yet ripe for
+// implementation is led by ⛔ as its prefixes lead it
 // (§forgejo/renderer/label-chips).
 func TestLabelChipsAreDrawnBesideTheTitle(t *testing.T) {
 	t.Parallel()
@@ -477,9 +478,9 @@ func TestLabelChipsAreDrawnBesideTheTitle(t *testing.T) {
 			Ref:     ref("example/forest", 2),
 			Summary: "chippered work",
 			HTMLURL: url("forest", 2),
+			NotRipe: true,
 			Chips: []Chip{
-				{Text: "⛔"},
-				{Text: "approved-forest", Background: "#0e8a16"},
+				{Text: "agentic-auto-merge", Background: "#0e8a16"},
 				{Text: "vip", Background: "#e3f226"},
 			},
 		}},
@@ -490,8 +491,8 @@ func TestLabelChipsAreDrawnBesideTheTitle(t *testing.T) {
 		t.Fatalf("Render: %v", err)
 	}
 	for _, want := range []string{
-		">forest#2 · chippered work</a> ⛔ " +
-			"<span style='background:#0e8a16;color:#ffffff'>approved-forest</span> " +
+		"⛔ <a href='" + url("forest", 2) + "' target='_blank' style='color:inherit'>forest#2 · chippered work</a> " +
+			"<span style='background:#0e8a16;color:#ffffff'>agentic-auto-merge</span> " +
 			"<span style='background:#e3f226;color:#000000'>vip</span>\"]",
 	} {
 		if !strings.Contains(got, want) {
@@ -512,7 +513,10 @@ func TestChipTextIsEscapedLikeTheSummary(t *testing.T) {
 		Root: Node{
 			Ref:     ref("example/forest", 1),
 			HTMLURL: url("forest", 1),
-			Chips:   []Chip{{Text: "<script>alert(1)</script>", Background: "#222222"}, {Text: "a\nb"}},
+			Chips: []Chip{
+				{Text: "<script>alert(1)</script>", Background: "#222222"},
+				{Text: "a\nb", Background: "#222222"},
+			},
 		},
 		Strokes: strokes(),
 	}
@@ -526,15 +530,16 @@ func TestChipTextIsEscapedLikeTheSummary(t *testing.T) {
 	if strings.Contains(got, "<script>") {
 		t.Errorf("a chip drew live markup:\n%s", got)
 	}
-	if !strings.Contains(got, "</span> a b") {
-		t.Errorf("a colourless chip's line break was not folded away:\n%s", got)
+	if !strings.Contains(got, ">a b</span>") {
+		t.Errorf("a chip's line break was not folded away:\n%s", got)
 	}
 }
 
-// TestChipsAreDeterministic: the source states the chips in the order the
-// graph carries them, never an order the renderer made up
+// TestChipsAreDrawnInTheOrderTheGraphCarriesThem: the source states the chips
+// in the order the graph carries them, never an order the renderer made up —
+// the order the gatherer walks a row's labels is pinned on its side
 // (§forgejo/renderer/determinism).
-func TestChipsAreDeterministic(t *testing.T) {
+func TestChipsAreDrawnInTheOrderTheGraphCarriesThem(t *testing.T) {
 	t.Parallel()
 	graph := Graph{
 		Root: Node{
@@ -544,37 +549,62 @@ func TestChipsAreDeterministic(t *testing.T) {
 		},
 		Strokes: strokes(),
 	}
-	first, err := Render(graph, wideCeiling())
+	got, err := Render(graph, wideCeiling())
 	if err != nil {
 		t.Fatalf("Render: %v", err)
 	}
-	second, err := Render(graph, wideCeiling())
+	if !strings.Contains(got, "</a> <span style='background:#000000;color:#ffffff'>one</span> <span style='background:#ffffff;color:#000000'>two</span>") {
+		t.Errorf("chips were not drawn in the order the graph carried them:\n%s", got)
+	}
+}
+
+// TestChipInkStandsAtTheContrastBoundary: the spec names 128 as the YIQ
+// luminance a background becomes light at, and #808080 is one shade either
+// side of that word in each channel (§forgejo/renderer/label-chips).
+func TestChipInkStandsAtTheContrastBoundary(t *testing.T) {
+	t.Parallel()
+	graph := Graph{
+		Root: Node{
+			Ref:     ref("example/forest", 1),
+			HTMLURL: url("forest", 1),
+			Chips:   []Chip{{Text: "light", Background: "#808080"}, {Text: "dark", Background: "#7f7f7f"}},
+		},
+		Strokes: strokes(),
+	}
+	got, err := Render(graph, wideCeiling())
 	if err != nil {
-		t.Fatalf("Render again: %v", err)
+		t.Fatalf("Render: %v", err)
 	}
-	if first != second {
-		t.Error("the same graph with chips rendered twice did not answer byte-identical source")
-	}
-	if !strings.Contains(first, "</a> <span style='background:#000000;color:#ffffff'>one</span> <span style='background:#ffffff;color:#000000'>two</span>") {
-		t.Errorf("chips were not drawn in the order the graph carried them:\n%s", first)
+	for _, want := range []string{
+		"<span style='background:#808080;color:#000000'>light</span>",
+		"<span style='background:#7f7f7f;color:#ffffff'>dark</span>",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("want %q in the source, got:\n%s", want, got)
+		}
 	}
 }
 
 // TestCollapsedDrawsNoChips: a chip states one issue's labels and a collapsed
-// node stands for a repository, so the collapsed view carries none
-// (§forgejo/renderer/label-chips, §forgejo/renderer/collapsing).
+// node stands for a repository, so the collapsed view carries no chip and no
+// not-ripe mark (§forgejo/renderer/label-chips, §forgejo/renderer/collapsing).
 func TestCollapsedDrawsNoChips(t *testing.T) {
 	t.Parallel()
 	graph := Graph{
 		Root: Node{Ref: ref("example/forest", 1), Summary: "ideation", HTMLURL: url("forest", 1)},
 		Members: []Node{
 			{
-				Ref: ref("example/tasks", 10), Summary: "first tasks work", HTMLURL: url("tasks", 10),
-				Chips: []Chip{{Text: "⛔"}, {Text: "agentic-auto-merge", Background: "#0e8a16"}},
+				Ref:     ref("example/tasks", 10),
+				Summary: "first tasks work",
+				HTMLURL: url("tasks", 10),
+				NotRipe: true,
+				Chips:   []Chip{{Text: "agentic-auto-merge", Background: "#0e8a16"}},
 			},
 			{
-				Ref: ref("example/tasks", 11), Summary: "second tasks work", HTMLURL: url("tasks", 11),
-				Chips: []Chip{{Text: "vip", Background: "#edcccc"}},
+				Ref:     ref("example/tasks", 11),
+				Summary: "second tasks work",
+				HTMLURL: url("tasks", 11),
+				Chips:   []Chip{{Text: "vip", Background: "#edcccc"}},
 			},
 		},
 		Edges:   []Edge{{From: ref("example/forest", 1), To: ref("example/tasks", 10)}},
@@ -588,7 +618,7 @@ func TestCollapsedDrawsNoChips(t *testing.T) {
 		t.Fatalf("the source was not collapsed, so the test proves nothing:\n%s", got)
 	}
 	if strings.Contains(got, "<span") || strings.Contains(got, "⛔") {
-		t.Errorf("the collapsed view drew a chip:\n%s", got)
+		t.Errorf("the collapsed view drew a chip or the not-ripe mark:\n%s", got)
 	}
 }
 
@@ -1309,6 +1339,12 @@ func TestRenderErrors(t *testing.T) {
 		{
 			name:  "a chip colour the renderer did not read from the graph",
 			graph: Graph{Root: Node{Ref: one.Ref, HTMLURL: one.HTMLURL, Chips: []Chip{{Text: "x", Background: "green"}}}, Strokes: strokes()},
+			cfg:   cfg,
+			want:  "chip",
+		},
+		{
+			name:  "a chip carrying no colour at all",
+			graph: Graph{Root: Node{Ref: one.Ref, HTMLURL: one.HTMLURL, Chips: []Chip{{Text: "x"}}}, Strokes: strokes()},
 			cfg:   cfg,
 			want:  "chip",
 		},

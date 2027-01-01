@@ -2,6 +2,7 @@ package renderer
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 	"unicode"
 )
@@ -107,17 +108,26 @@ func checkStrokes(s Strokes) error {
 // isHex reports whether a stroke is a six-digit colour the forge could have
 // reported.
 func isHex(s string) bool {
-	if len(s) != 7 || s[0] != '#' {
-		return false
+	_, ok := hexChannels(s)
+	return ok
+}
+
+// hexChannels reads the three channels a `#rrggbb` carries, and reports
+// whether anything of the kind is there at all. The chip's contrast is the
+// reader that needs the channels rather than the shape
+// (§forgejo/renderer/label-chips).
+func hexChannels(hex string) (channels [3]uint8, ok bool) {
+	if len(hex) != 7 || hex[0] != '#' {
+		return channels, false
 	}
-	for _, r := range s[1:] {
-		switch {
-		case r >= '0' && r <= '9', r >= 'a' && r <= 'f', r >= 'A' && r <= 'F':
-		default:
-			return false
+	for i := range channels {
+		channel, err := strconv.ParseUint(hex[1+i*2:3+i*2], 16, 8)
+		if err != nil {
+			return channels, false
 		}
+		channels[i] = uint8(channel)
 	}
-	return true
+	return channels, true
 }
 
 // control is the character class no printer should act on: the ones below the

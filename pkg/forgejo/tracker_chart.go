@@ -590,7 +590,7 @@ func (e *Engine) renderForestChart(forest Forest) (string, error) {
 	}
 
 	graph := renderer.Graph{
-		Root:    chartRootNode(&rootIssue),
+		Root:    chartNode(&rootIssue),
 		Members: chartNodes(rows),
 		Edges:   edges,
 		Strokes: renderer.Strokes{
@@ -727,44 +727,41 @@ func drawnEdges(peers []Issue, from Issue, blocked []Issue) []renderer.Edge {
 
 // chartNode is an issue as the renderer draws it. The whole title travels as
 // the summary: the label carries every word of it, wrapped rather than cut
-// (§forgejo/renderer/labels), and a work item missing `goahead` leads its
-// chips with the not-ripe mark (§forgejo/reconciliation/the-tracker-block).
+// (§forgejo/renderer/labels), and open implementation work carrying no
+// `goahead` is led by the ⛔ prefix (§forgejo/reconciliation/the-tracker-block).
 // A closed row carries the forge's own close time — never its `updated_at`,
 // whose last edit is not the moment of the close
 // (§forgejo/renderer/closed-members).
 func chartNode(issue *Issue) renderer.Node {
-	role := chartRole(issue)
-	var chips []renderer.Chip
-	if role == renderer.RoleWork && !hasLabel(issue, LabelGoAhead) {
-		chips = append(chips, renderer.Chip{Text: notRipeMark})
-	}
-	chips = append(chips, chartLabelChips(issue)...)
 	return renderer.Node{
 		Ref:      renderer.Ref{Repository: issue.Repository, Number: issue.Number},
-		Role:     role,
+		Role:     chartRole(issue),
 		Summary:  issue.Title,
 		HTMLURL:  issue.HTMLURL,
 		Closed:   issue.State == "closed",
 		ClosedAt: issue.ClosedAt,
-		Chips:    chips,
+		NotRipe:  waitsForGoAhead(issue),
+		Chips:    chartLabelChips(issue),
 	}
 }
 
-// chartRootNode is the ideation root as the drawing draws it: the not-ripe
-// mark states which implementation work has yet to be given the go-ahead,
-// and the root is no implementation candidate — its wait is the commissioning
-// the `ideation` stroke already says (§forgejo/reconciliation/the-tracker-block,
-// maitred#350).
-func chartRootNode(issue *Issue) renderer.Node {
-	root := chartNode(issue)
-	root.Chips = chartLabelChips(issue)
-	return root
-}
+// goAheadLabel is the label that makes an issue eligible for implementation;
+// its meaning is the transition table's (§forgejo/decisions/transition-table,
+// maitred#348).
+const goAheadLabel = "goahead"
 
-// notRipeMark is the inverse `goahead` chip: the colourless sign that a work
-// item carries no eligibility for implementation yet
-// (§forgejo/reconciliation/the-tracker-block, maitred#350).
-const notRipeMark = "⛔"
+// waitsForGoAhead reports whether the row is open implementation work whose
+// go-ahead is still outstanding. A row any role names — a tracker, a grouping
+// issue, a person's task — is no implementation candidate, and neither is the
+// root, which carries `ideation`, nor a closed row, whose implementation wait
+// is over whichever way it ended (§forgejo/reconciliation/the-tracker-block,
+// maitred#350).
+func waitsForGoAhead(issue *Issue) bool {
+	return issue.State != "closed" &&
+		chartRole(issue) == renderer.RoleWork &&
+		!hasLabel(issue, LabelIdeation) &&
+		!hasLabel(issue, goAheadLabel)
+}
 
 // chartLabelChips folds a row's labels into the chips the drawing draws
 // beside its title (§forgejo/reconciliation/the-tracker-block,
@@ -772,20 +769,24 @@ const notRipeMark = "⛔"
 // in the order the row carries them — never the colour map — so the same row
 // draws the same chips every tick (§forgejo/renderer/determinism). The role
 // names the drawing already says by shape, stroke or prefix are excepted,
-// and `goahead` — present or absent — is drawn by chartNode's mark rather
-// than as its own chip. A label the forge gives no colour travels as a
-// colourless chip.
+// and `goahead` is drawn by waitsForGoAhead rather than as its own chip. A
+// label the forge reports no colour for draws no chip, as a stroke-read that
+// finds no colour draws nothing.
 func chartLabelChips(issue *Issue) []renderer.Chip {
 	var chips []renderer.Chip
 	for _, name := range issue.Labels {
 		switch {
-		case strings.EqualFold(name, LabelGoAhead),
+		case strings.EqualFold(name, goAheadLabel),
 			strings.EqualFold(name, LabelIdeation),
 			strings.EqualFold(name, LabelOutcome),
 			strings.EqualFold(name, LabelHumanTask):
 			continue
 		}
-		chips = append(chips, renderer.Chip{Text: name, Background: issue.LabelColours[name]})
+		hex, ok := labelColour(issue, name)
+		if !ok {
+			continue
+		}
+		chips = append(chips, renderer.Chip{Text: name, Background: hex})
 	}
 	return chips
 }

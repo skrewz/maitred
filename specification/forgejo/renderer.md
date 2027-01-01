@@ -123,30 +123,27 @@ produces sits inside the anchor.
 ### Label chips
 
 A node's label may carry **chips**: the marks that state which labels apply to
-the issue it draws. A chip carries its text and, optionally, a colour. Chips
-are drawn after the anchor, in the order the graph carries them, one space
-apart; the source puts no `<br/>` between them, so an overflowing line wraps as
-chips by the forge's own renderer.
-
-A chip's colour travels into the graph as the class strokes do — the forge's
-label colour, read fresh by the caller — and the renderer invents none: a
-malformed colour is an error rather than a guess, and a chip that travels with
-no colour is drawn as its escaped text bare, carrying no background. That is
-how a mark the graph states without any label colour to draw by reaches the
-source.
-
-A chip that carries a colour is drawn as
+the issue it draws. A chip carries its text and the colour the caller read from
+the forge for that label — the same discipline as a class stroke — and a chip
+carrying no `#rrggbb` is an error rather than a guess. Chips are drawn after the
+anchor, in the order the graph carries them, one space apart, each as
 `<span style='background:#<hex>;color:#<contrast>'><text></span>`, quoted with
-single quotes inside the double-quoted label as the anchor is. The contrast is
-no invention either: it is `#000000` when the background is light and
-`#ffffff` when it is not, the background counted light when its YIQ luminance
+single quotes inside the double-quoted label as the anchor is; the source puts
+no `<br/>` between them, so an overflowing line wraps as chips by the forge's
+own renderer.
+
+The contrast is `#000000` when the background is light and `#ffffff` when it is
+not, the background counted light when its YIQ luminance
 `(299R + 587G + 114B) / 1000`, over channels read `0`–`255`, reaches `128`.
 
-Which of an issue's labels fold into chips, and what the fold draws for the
-names it excepts, belongs to the gatherer rather than the drawing
-(§forgejo/reconciliation/the-tracker-block): the chip is the drawing's form and
-the fold is the graph's fact. A chip states one issue's labels, so a collapsed
-node — which stands for a repository, not an issue — draws none.
+Where the graph states a node as work whose go-ahead is outstanding, its label
+is led by `⛔` before the anchor, as the `🧑` and `✅` prefixes lead it; the mark
+carries no colour because it states an absent label. Which rows the gatherer
+states so, and which of an issue's labels fold into chips, belongs to
+§forgejo/reconciliation/the-tracker-block rather than the drawing: the chip is
+the drawing's form and the fold is the graph's fact. A chip states one issue's
+labels, so a collapsed node — which stands for a repository, not an issue —
+draws none, and no not-ripe mark with them.
 
 ## Edge classes
 
@@ -271,12 +268,12 @@ nothing of closedness otherwise: which of the issues it stands for is closed is
 the graph's, not the drawing's. No now-blocking border is drawn there either:
 the wait on a person is one issue's state, and a collapsed node stands for a
 repository, so its class follows the roles and closedness of the issues it
-stands for and no member's now-blocking state reaches it. No label chip is
-drawn there either: a chip states the labels one issue carries
-(§forgejo/renderer/label-chips).
+stands for and no member's now-blocking state reaches it.
 
 Raising the ceiling is a config decision; inventing a second, shorter drawing
-for large forests is not — one graph has one drawing at a given ceiling.
+for large forests is not — one graph has one drawing at a given ceiling. Chip
+text is source the ceiling counts, so a forest already close to it can be
+pushed into the collapsed view by its own labels, which then draw nothing.
 
 Collapsing is the remedy, not a second and unbounded drawing: where even one
 node per repository exceeds the ceiling, that is an error, so a caller that
