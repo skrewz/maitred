@@ -250,7 +250,11 @@ func (n *node) label(cfg Config) string {
 	}
 	label := fmt.Sprintf("%s<a href='%s' target='_blank' style='%s'>%s</a>", prefix, n.url, style, wrapLabel(text))
 	for _, c := range n.chips {
-		label += fmt.Sprintf(" <span style='background:%s;color:%s'>%s</span>", c.background, c.ink, sanitizeSummary(c.text))
+		text := sanitizeSummary(c.text)
+		if text == "" {
+			continue
+		}
+		label += fmt.Sprintf(" <span style='background:%s;color:%s'>%s</span>", c.background, c.ink, text)
 	}
 	if n.closed {
 		label += "<br/>closed " + n.closedAt.In(cfg.location()).Format(closedTimeLayout)

@@ -130,16 +130,16 @@ anchor, in the order the graph carries them, one space apart, each as
 `<span style='background:#<hex>;color:#<contrast>'><text></span>`, quoted with
 single quotes inside the double-quoted label as the anchor is; the source puts
 no `<br/>` between them, so an overflowing line wraps as chips by the forge's
-own renderer.
+own renderer. A chip whose text sanitises to nothing draws no span.
 
 The contrast is `#000000` when the background is light and `#ffffff` when it is
 not, the background counted light when its YIQ luminance
 `(299R + 587G + 114B) / 1000`, over channels read `0`–`255`, reaches `128`.
 
 Where the graph states a node as work whose go-ahead is outstanding, its label
-is led by `⛔` before the anchor, as the `🧑` and `✅` prefixes lead it; the mark
-carries no colour because it states an absent label. Which rows the gatherer
-states so, and which of an issue's labels fold into chips, belongs to
+is led by `⛔` before the anchor, as the `🧑` and `✅` prefixes lead it. Which
+rows the gatherer states so, and which of an issue's labels fold into chips,
+belongs to
 §forgejo/reconciliation/the-tracker-block rather than the drawing: the chip is
 the drawing's form and the fold is the graph's fact. A chip states one issue's
 labels, so a collapsed node — which stands for a repository, not an issue —

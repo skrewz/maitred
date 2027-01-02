@@ -547,16 +547,17 @@ func TestTrackerBlock_DrawsTheGraphItGathers(t *testing.T) {
 }
 
 // TestTrackerBlock_RowLabelsRideTheDrawingAsChips: every label a gathered row
-// carries with a colour the forge reports folds into a chip beside its title;
-// `ideation`, `outcome` and `human-task` draw no chip, and a label reported
-// with no colour draws none either. `goahead` is drawn inversely as the ⛔
-// prefix: an open work item without it is led by the mark, a work item with it
-// and a closed one are not, and no other row carries it
+// carries with a colour the forge reports folds into a chip beside its title,
+// in the order the row carries its labels; `ideation`, `outcome` and
+// `human-task` draw no chip, and a label reported with no colour draws none
+// either. `goahead` is drawn inversely as the ⛔ prefix: an open work item
+// without it is led by the mark, a work item with it and a closed one are not,
+// and no other row carries it
 // (§forgejo/reconciliation/the-tracker-block, §forgejo/renderer/label-chips).
 func TestTrackerBlock_RowLabelsRideTheDrawingAsChips(t *testing.T) {
 	eng, api, _ := chartForestEngine(t, chartFenced())
-	ripened := chartRow(8, "ripe work", []string{goAheadLabel, LabelAgenticAutoMerge}, "open", time.Time{})
-	ripened.LabelColours = map[string]string{LabelAgenticAutoMerge: "#0e8a16"}
+	ripened := chartRow(8, "ripe work", []string{goAheadLabel, LabelAgenticAutoMerge, LabelSync}, "open", time.Time{})
+	ripened.LabelColours = map[string]string{LabelAgenticAutoMerge: "#0e8a16", LabelSync: "#5319e7"}
 	api.blocks[1] = append(api.blocks[1], ripened)
 	// The rows the drawing carries are the ones the root's blocking edges
 	// name, so a row's labels are spelled where the gather reads them.
@@ -578,17 +579,25 @@ func TestTrackerBlock_RowLabelsRideTheDrawingAsChips(t *testing.T) {
 	region := regionOf(mustWritten(t, api, "out", 2))
 
 	for _, want := range []string{
-		// A label the forge reports no colour for draws no chip, as a
-		// stroke-read that finds no colour draws nothing.
+		// A label the forge reports no colour for folds into no chip, quietly;
+		// only a missing role colour is the draw's error.
 		"the purge, one command</a>\"]",
-		// A label rides as a chip in the colour the forge reported.
-		"ripe work</a> <span style='background:#0e8a16;color:#ffffff'>agentic-auto-merge</span>\"]",
+		// Two coloured labels on one row draw as chips in the order the row
+		// carries them, never an order the colour map picks per render
+		// (§forgejo/renderer/determinism).
+		"ripe work</a> <span style='background:#0e8a16;color:#ffffff'>agentic-auto-merge</span> <span style='background:#5319e7;color:#ffffff'>sync</span>\"]",
 		// A grouping issue's label rides too; its role is no implementation wait.
 		"</a> <span style='background:#edcccc;color:#000000'>sync</span>\"]",
 	} {
 		if !strings.Contains(region, want) {
 			t.Errorf("the source carries no %q:\n%s", want, region)
 		}
+	}
+	// The reverse order must not appear either: ranging the colour map would
+	// pick it on some renders, and the assertion above would not always catch
+	// that.
+	if strings.Contains(region, "sync</span> <span style='background:#0e8a16") {
+		t.Errorf("row 8's chips came out in a map's order, not the row's:\n%s", region)
 	}
 	// Only the open member 3 lacks a `goahead`: member 8 carries one, the
 	// closed member 4's wait is over, and the root, the tracker, the grouping

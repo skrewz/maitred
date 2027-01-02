@@ -585,6 +585,31 @@ func TestChipInkStandsAtTheContrastBoundary(t *testing.T) {
 	}
 }
 
+// TestChipTextThatSanitisesToNothingDrawsNoSpan: the drawing skips a chip
+// whose text leaves nothing behind, so no padded empty span trails the
+// anchor (§forgejo/renderer/label-chips).
+func TestChipTextThatSanitisesToNothingDrawsNoSpan(t *testing.T) {
+	t.Parallel()
+	graph := Graph{
+		Root: Node{
+			Ref:     ref("example/forest", 1),
+			HTMLURL: url("forest", 1),
+			Chips:   []Chip{{Text: "   ", Background: "#0e8a16"}, {Text: "kept", Background: "#edcccc"}},
+		},
+		Strokes: strokes(),
+	}
+	got, err := Render(graph, wideCeiling())
+	if err != nil {
+		t.Fatalf("Render: %v", err)
+	}
+	if strings.Contains(got, "></span>") {
+		t.Errorf("an empty chip drew a span:\n%s", got)
+	}
+	if !strings.Contains(got, "</a> <span style='background:#edcccc;color:#000000'>kept</span>") {
+		t.Errorf("the kept chip did not follow the anchor directly:\n%s", got)
+	}
+}
+
 // TestCollapsedDrawsNoChips: a chip states one issue's labels and a collapsed
 // node stands for a repository, so the collapsed view carries no chip and no
 // not-ripe mark (§forgejo/renderer/label-chips, §forgejo/renderer/collapsing).

@@ -159,8 +159,10 @@ a forest whose picture an event moved states that instant in both of them
   forge reports for it, read fresh at the gather exactly as the role strokes
   are, in the order the row carries the labels so the same row draws the same
   chips every tick (§forgejo/renderer/label-chips). A label the forge reports
-  no colour for folds into no chip, as a stroke-read that finds no colour
-  draws nothing. Four reserved names are excepted from the fold because the
+  no colour for folds into no chip, quietly: one fewer chip leaves the row
+  truthful, while a role colour the forge does not report leaves no honest
+  stroke and is the draw's error. Four reserved names are excepted from the
+  fold because the
   drawing already says them another way: `ideation` and `outcome` are carried
   by the root's and the tracker's shape and stroke, and `human-task` by the
   `🧑` prefix and the wait's border. `goahead` is drawn inversely: a work item
