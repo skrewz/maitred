@@ -93,6 +93,23 @@ type Node struct {
 	HTMLURL  string
 	Closed   bool
 	ClosedAt time.Time
+	// NotRipe states that this is implementation work whose go-ahead is
+	// outstanding, which the label leads with ⛔
+	// (§forgejo/reconciliation/the-tracker-block).
+	NotRipe bool
+	// Chips state the labels that apply to the issue, in the order the
+	// caller gathered them (§forgejo/renderer/label-chips).
+	Chips []Chip
+}
+
+// Chip is one label that applies to an issue, drawn beside the title
+// (§forgejo/renderer/label-chips). Text is the graph's free text and is
+// escaped as the summary is. Background is the forge's label colour as the
+// caller read it, the same discipline as a stroke hex, and a Background that
+// is no `#rrggbb` is an error rather than a guess.
+type Chip struct {
+	Text       string
+	Background string
 }
 
 // Edge is a blocking edge: From blocks To (§forgejo/renderer/edge-classes). The
@@ -161,6 +178,17 @@ type node struct {
 	// which stands closed — the wait the forest now has
 	// (§forgejo/renderer/classes-and-strokes).
 	nowBlocking bool
+	chips       []chip
+	notRipe     bool
+}
+
+// chip is a Chip folded into the drawing: the text to escape, the colour to
+// draw it on, and the ink that colour's channels were read to need
+// (§forgejo/renderer/label-chips).
+type chip struct {
+	text       string
+	background string
+	ink        string
 }
 
 // edge is one drawn edge between two nodes.
@@ -346,6 +374,10 @@ func declare(g Graph) ([]*node, map[string]*node, error) {
 		if err := checkNode(row); err != nil {
 			return nil, nil, err
 		}
+		chips, err := declaredChips(row)
+		if err != nil {
+			return nil, nil, err
+		}
 		id := nodeID(row.Ref)
 		if _, seen := byKey[row.Ref.key()]; seen {
 			return nil, nil, fmt.Errorf("renderer: the graph names issue %q twice", row.Ref)
@@ -370,6 +402,8 @@ func declare(g Graph) ([]*node, map[string]*node, error) {
 			closedAt: row.ClosedAt,
 			url:      row.HTMLURL,
 			summary:  row.Summary,
+			chips:    chips,
+			notRipe:  row.NotRipe,
 			kind:     kind,
 		})
 		byKey[row.Ref.key()] = nodes[len(nodes)-1]
@@ -403,6 +437,27 @@ func checkNode(row Node) error {
 		return fmt.Errorf("renderer: issue %q is closed but carries no close time", row.Ref)
 	}
 	return nil
+}
+
+// declaredChips reads the chips a row carries into the drawing's own form: the
+// ink each background needs is decided from the channels in that colour, where
+// the colour itself is checked
+// (§forgejo/renderer/label-chips).
+func declaredChips(row Node) ([]chip, error) {
+	var chips []chip
+	for _, carried := range row.Chips {
+		channels, ok := hexChannels(carried.Background)
+		if !ok {
+			return nil, fmt.Errorf("renderer: issue %q carries a chip colour %q that is no #rrggbb travelling with the graph",
+				row.Ref, carried.Background)
+		}
+		chips = append(chips, chip{
+			text:       carried.Text,
+			background: carried.Background,
+			ink:        contrastInk(channels),
+		})
+	}
+	return chips, nil
 }
 
 // lookup finds the node an edge names, failing when the graph holds no node for

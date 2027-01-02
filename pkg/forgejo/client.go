@@ -809,8 +809,9 @@ func labelNames(labels []wireLabel) []string {
 // normalised to the `#rrggbb` a chart's stroke must be
 // (§forgejo/renderer/classes-and-strokes). The forge reports the hex without
 // its '#'; a label whose colour is absent or is no six-digit hex is left out
-// rather than mapped to something a chart could draw with, because a missing
-// colour reads as a missing stroke and stops the write
+// rather than mapped to something a chart could draw with: a missing stroke
+// colour reads as a missing stroke and stops the write, while a chip fold that
+// finds no colour here draws no chip
 // (§forgejo/reconciliation/the-tracker-block).
 func labelColours(labels []wireLabel) map[string]string {
 	var colours map[string]string

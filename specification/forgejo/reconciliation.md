@@ -153,6 +153,31 @@ a forest whose picture an event moved states that instant in both of them
   than a forest's worth of reads; the body-write endpoint carries no conditional
   write, so within that one request the last writer wins and the next tick
   re-reads whatever it landed.
+- **The row's labels ride the drawing as chips.** Every label a gathered row
+  carries with a colour the forge reports folds into a chip beside the node's
+  title: the chip's text is the label's name and its colour is the colour the
+  forge reports for it, read fresh at the gather exactly as the role strokes
+  are, in the order the row carries the labels so the same row draws the same
+  chips every tick (§forgejo/renderer/label-chips). A label the forge reports
+  no colour for folds into no chip, quietly: one fewer chip leaves the row
+  truthful, while a role colour the forge does not report leaves no honest
+  stroke and is the draw's error. Four reserved names are excepted from the
+  fold because the
+  drawing already says them another way: `ideation` and `outcome` are carried
+  by the root's and the tracker's shape and stroke, and `human-task` by the
+  `🧑` prefix and the wait's border. `goahead` is drawn inversely: a work item
+  carrying it folds no mark at all, while an open work item missing it is led
+  by `⛔`, so a reader sees at a glance which members of the forest are not yet
+  ripe for implementation (maitred#343, maitred#350). The mark states
+  implementation work, so it rides no other row: the root, a tracker, a
+  grouping issue and a person's task are no implementation candidates, and
+  neither is a closed row, whose implementation wait is over whichever way it
+  ended. The reader that fold reaches is the tracker's own — whoever reads the
+  tracker's description, which may stand in another repository than the row's —
+  and whoever the deployment's network lets at the port the chart is served on
+  (§forgejo/observability/the-outcomes-view). The repository-admission test is
+  paid before a row becomes a node, so no label of an issue outside the
+  forest's remit is drawn.
 - **The write goes where a role admits it.** Which repository holds a tracker,
   and which repositories the graph's rows live in, is forge data the root's
   blocking edges name rather than configuration, so the tick's one drawing pays

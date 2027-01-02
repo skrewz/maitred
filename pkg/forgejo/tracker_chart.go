@@ -725,10 +725,12 @@ func drawnEdges(peers []Issue, from Issue, blocked []Issue) []renderer.Edge {
 	return edges
 }
 
-// chartNode is an issue as the renderer draws it. The whole title travels as the
-// summary: the label carries every word of it, wrapped rather than cut
-// (§forgejo/renderer/labels). A closed row carries the forge's own close time —
-// never its `updated_at`, whose last edit is not the moment of the close
+// chartNode is an issue as the renderer draws it. The whole title travels as
+// the summary: the label carries every word of it, wrapped rather than cut
+// (§forgejo/renderer/labels), and open implementation work carrying no
+// `goahead` is led by the ⛔ prefix (§forgejo/reconciliation/the-tracker-block).
+// A closed row carries the forge's own close time — never its `updated_at`,
+// whose last edit is not the moment of the close
 // (§forgejo/renderer/closed-members).
 func chartNode(issue *Issue) renderer.Node {
 	return renderer.Node{
@@ -738,7 +740,57 @@ func chartNode(issue *Issue) renderer.Node {
 		HTMLURL:  issue.HTMLURL,
 		Closed:   issue.State == "closed",
 		ClosedAt: issue.ClosedAt,
+		NotRipe:  waitsForGoAhead(issue),
+		Chips:    chartLabelChips(issue),
 	}
+}
+
+// goAheadLabel is the label that makes an issue eligible for implementation;
+// its meaning is the transition table's (§forgejo/decisions/transition-table,
+// maitred#348). maitred#348 registers this name as LabelGoAhead in labels.go;
+// once that lands, use that entry and delete this constant.
+const goAheadLabel = "goahead"
+
+// waitsForGoAhead reports whether the row is open implementation work whose
+// go-ahead is still outstanding. A row any role names — a tracker, a grouping
+// issue, a person's task — is no implementation candidate, and neither is the
+// root, which carries `ideation`, nor a closed row, whose implementation wait
+// is over whichever way it ended (§forgejo/reconciliation/the-tracker-block,
+// maitred#350).
+func waitsForGoAhead(issue *Issue) bool {
+	return issue.State != "closed" &&
+		chartRole(issue) == renderer.RoleWork &&
+		!hasLabel(issue, LabelIdeation) &&
+		!hasLabel(issue, goAheadLabel)
+}
+
+// chartLabelChips folds a row's labels into the chips the drawing draws
+// beside its title (§forgejo/reconciliation/the-tracker-block,
+// §forgejo/renderer/label-chips): the name and the colour the forge reports,
+// in the order the row carries them — never the colour map — so the same row
+// draws the same chips every tick (§forgejo/renderer/determinism). The role
+// names the drawing already says by shape, stroke or prefix are excepted,
+// and `goahead` is drawn by waitsForGoAhead rather than as its own chip. A
+// label the forge reports no colour for draws no chip, quietly: one fewer
+// chip leaves the row truthful, while a role colour the forge does not report
+// leaves no honest stroke and is the draw's error.
+func chartLabelChips(issue *Issue) []renderer.Chip {
+	var chips []renderer.Chip
+	for _, name := range issue.Labels {
+		switch {
+		case strings.EqualFold(name, goAheadLabel),
+			strings.EqualFold(name, LabelIdeation),
+			strings.EqualFold(name, LabelOutcome),
+			strings.EqualFold(name, LabelHumanTask):
+			continue
+		}
+		hex, ok := labelColour(issue, name)
+		if !ok {
+			continue
+		}
+		chips = append(chips, renderer.Chip{Text: name, Background: hex})
+	}
+	return chips
 }
 
 // chartNodes is the forest's rows as nodes.
@@ -778,14 +830,15 @@ func trackerRow(rows []Issue) *Issue {
 	return nil
 }
 
-// labelColour is the stroke hex a role label gives a node: the colour the forge
-// reports for the label, matched the way every reserved name is matched —
-// case-insensitively (§forgejo/decisions/transition-table). The label names are
-// walked in the order the row carries them, never the colour map, so a forge
-// that let one issue carry `outcome` and `Outcome` in two colours would draw
-// the same stroke every tick (§forgejo/renderer/determinism). A label the issue
-// carries with no readable colour is as good as absent
-// (§forgejo/client/operations).
+// labelColour is the hex the forge reports for a label, matched the way every
+// reserved name is matched — case-insensitively
+// (§forgejo/decisions/transition-table). Role strokes and chip folds read it:
+// the label names are walked in the order the row carries them, never the
+// colour map, so a forge that let one issue carry `outcome` and `Outcome` in
+// two colours would draw the same stroke and the same chips every tick
+// (§forgejo/renderer/determinism). A label the issue carries with no readable
+// colour is as good as absent (§forgejo/client/operations): the stroke read
+// refuses the draw over it, a chip fold draws no chip.
 func labelColour(issue *Issue, label string) (string, bool) {
 	for _, name := range issue.Labels {
 		if !strings.EqualFold(name, label) {

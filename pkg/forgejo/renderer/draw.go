@@ -212,8 +212,11 @@ func classOf(kind int, closed, nowBlocking bool) string {
 }
 
 // label composes a node's label: its reference, its summary, the anchor the
-// summary is wrapped in, and — where the node is closed — the mark and the
-// stamp (§forgejo/renderer/labels, §forgejo/renderer/closed-members).
+// summary is wrapped in, the chips that state which labels apply, and the
+// prefixes and stamp that state what the node has become — a person's task,
+// closed, or work still waiting for the go-ahead
+// (§forgejo/renderer/labels, §forgejo/renderer/label-chips,
+// §forgejo/renderer/closed-members).
 func (n *node) label(cfg Config) string {
 	summary := sanitizeSummary(n.summary)
 	if n.role == RoleSync && len(n.syncNumbers) > 0 {
@@ -242,11 +245,35 @@ func (n *node) label(cfg Config) string {
 	if n.closed {
 		prefix += "✅ "
 	}
+	if n.notRipe {
+		prefix += "⛔ "
+	}
 	label := fmt.Sprintf("%s<a href='%s' target='_blank' style='%s'>%s</a>", prefix, n.url, style, wrapLabel(text))
+	for _, c := range n.chips {
+		text := sanitizeSummary(c.text)
+		if text == "" {
+			continue
+		}
+		label += fmt.Sprintf(" <span style='background:%s;color:%s'>%s</span>", c.background, c.ink, text)
+	}
 	if n.closed {
 		label += "<br/>closed " + n.closedAt.In(cfg.location()).Format(closedTimeLayout)
 	}
 	return label
+}
+
+// contrastInk is the readable text colour for a background's three channels:
+// the YIQ luminance (299R + 587G + 114B) / 1000 of them, counted light at 128
+// and up (§forgejo/renderer/label-chips).
+func contrastInk(channels [3]uint8) string {
+	var luminance int
+	for i, weight := range [3]int{299, 587, 114} {
+		luminance += weight * int(channels[i])
+	}
+	if luminance/1000 >= 128 {
+		return "#000000"
+	}
+	return "#ffffff"
 }
 
 // repo is the node's repository, named bare as the chart names it

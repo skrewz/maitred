@@ -42,7 +42,7 @@ The source is, in this order:
 Every line but a note line is indented two spaces, and the source ends with a
 single newline so a caller may splice it into a fence pair verbatim. No
 `subgraph`, no `click` and no `/* */` comment appears anywhere, and a label
-carries no HTML beyond `<br/>` and the anchor below.
+carries no HTML beyond `<br/>`, the anchor and the chip spans below.
 
 ## Identifiers and shapes
 
@@ -100,7 +100,8 @@ this is where the answer lands.
 The summary and the repository half of the reference are the graph's text, so
 they are escaped: `&`, `<`, `>` and `"` become their HTML entity references,
 and a character below the space — every line break included — is dropped rather
-than left raw, since no printer should act on it. A label carries no other
+than left raw, since no printer should act on it — a chip's text escaped the
+same way (§forgejo/renderer/label-chips). A label carries no other
 markup. A repository name carrying whitespace or any other character that is
 not printable is an error: no source line — label or note — could carry it.
 Where the graph carries no summary for a node, its label is its reference
@@ -118,6 +119,31 @@ The label is wrapped past about 30 characters: when the wrapped text would
 exceed 30 characters the break falls after the `·` separator, and the remaining
 text then breaks at spaces so no line runs past 30 characters. The `<br/>` this
 produces sits inside the anchor.
+
+### Label chips
+
+A node's label may carry **chips**: the marks that state which labels apply to
+the issue it draws. A chip carries its text and the colour the caller read from
+the forge for that label — the same discipline as a class stroke — and a chip
+carrying no `#rrggbb` is an error rather than a guess. Chips are drawn after the
+anchor, in the order the graph carries them, one space apart, each as
+`<span style='background:#<hex>;color:#<contrast>'><text></span>`, quoted with
+single quotes inside the double-quoted label as the anchor is; the source puts
+no `<br/>` between them, so an overflowing line wraps as chips by the forge's
+own renderer. A chip whose text sanitises to nothing draws no span.
+
+The contrast is `#000000` when the background is light and `#ffffff` when it is
+not, the background counted light when its YIQ luminance
+`(299R + 587G + 114B) / 1000`, over channels read `0`–`255`, reaches `128`.
+
+Where the graph states a node as work whose go-ahead is outstanding, its label
+is led by `⛔` before the anchor, as the `🧑` and `✅` prefixes lead it. Which
+rows the gatherer states so, and which of an issue's labels fold into chips,
+belongs to
+§forgejo/reconciliation/the-tracker-block rather than the drawing: the chip is
+the drawing's form and the fold is the graph's fact. A chip states one issue's
+labels, so a collapsed node — which stands for a repository, not an issue —
+draws none, and no not-ripe mark with them.
 
 ## Edge classes
 
@@ -193,7 +219,8 @@ the way with `member`, `closed` and `human_blocking` — and travels into the
 graph as the graph's own data. The renderer reads no forge and caches no
 hex, which is what makes a label recoloured in the forge show in the next
 chart. Beyond the `closed` dim no `fill` is set, no `color` is set and no
-`stroke-width` above `2px` is set.
+`stroke-width` above `2px` is set — the inline background and contrast a
+coloured chip carries aside (§forgejo/renderer/label-chips).
 
 ## Closed members
 
@@ -244,7 +271,9 @@ repository, so its class follows the roles and closedness of the issues it
 stands for and no member's now-blocking state reaches it.
 
 Raising the ceiling is a config decision; inventing a second, shorter drawing
-for large forests is not — one graph has one drawing at a given ceiling.
+for large forests is not — one graph has one drawing at a given ceiling. Chip
+text is source the ceiling counts, so a forest already close to it can be
+pushed into the collapsed view by its own labels, which then draw nothing.
 
 Collapsing is the remedy, not a second and unbounded drawing: where even one
 node per repository exceeds the ceiling, that is an error, so a caller that
